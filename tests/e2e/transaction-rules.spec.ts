@@ -11,7 +11,6 @@ import { expect, type Page, test } from "@playwright/test";
 
 import {
     addTagToRow,
-    chooseRuleApply,
     createNewIdentity,
     createTag,
     expectTransactionCellDisplay,
@@ -91,7 +90,7 @@ async function importRows(
 }
 
 test.describe("Transaction rule inspector", () => {
-    test("imported match shows the existing rule, and a tag edit joins, splits from and rejoins it", async ({
+    test("a grouped rule applies to matching rows and splits without changing them", async ({
         page
     }) => {
         test.setTimeout(120_000);
@@ -114,7 +113,6 @@ test.describe("Transaction rule inspector", () => {
         const inspector = await openTransactionInspector(page);
         await descriptionCell.click();
         const rule = inspectorRuleCard(inspector, "descriptionAlias");
-        const proposal = inspector.getByTestId("tags-rule-proposal");
 
         await test.step("the imported rule is visible only in the active transaction inspector", async () => {
             await expect(descriptionCell).toHaveAttribute("data-cell-content", "display");
@@ -160,25 +158,15 @@ test.describe("Transaction rule inspector", () => {
             await expect(rule).toBeVisible();
         });
 
-        await test.step("a tag edit extends the description rule instead of creating a second", async () => {
-            await addTagToRow(page, row, "Coffee");
-
-            await expect(proposal).toHaveAttribute("data-kind", "extend");
-            await expect(
-                proposal.getByRole("group", {
-                    name: new RegExp(`^Adding tags to rule · ${DESCRIPTION}`)
-                })
-            ).toBeVisible();
-            // The rule it joins is folded into the proposal, with its alias output shown beside.
-            await expect(rule).toHaveCount(0, { timeout: 3_000 });
-            await expect(proposal.getByTestId("rule-output-descriptionAlias")).toBeVisible();
-            await expect(proposal.getByTestId("rule-output-tags")).toContainText("pending");
-            // Extending adds an output the rule lacks, so there is no stored value to overwrite.
-            await expect(proposal.getByTestId("rule-output-stored-tags")).toHaveCount(0);
-
-            await chooseRuleApply(proposal, { scope: "all", applyOnBlur: false });
-            await proposal.getByTestId("rule-save").click();
-            await expect(proposal).toHaveCount(0, { timeout: 3_000 });
+        await test.step("add a second output to the matching rule before splitting it", async () => {
+            await rule.getByRole("combobox", { name: "Add output" }).click();
+            await page.getByRole("option", { name: "Tags", exact: true }).click();
+            await rule
+                .getByRole("group", { name: "Tags to apply" })
+                .getByRole("button", { name: "Coffee" })
+                .click();
+            await expect(rule.getByTestId("rule-population")).toContainText("2 transactions");
+            await rule.getByTestId("rule-save").click();
         });
 
         await test.step("both outputs of the one rule now apply to another matching row", async () => {
@@ -196,7 +184,7 @@ test.describe("Transaction rule inspector", () => {
             const listbox = page.getByRole("listbox");
             await expect(splitButtons).toHaveCount(2);
 
-            await rule.getByRole("button", { name: "Edit Tags" }).click();
+            await expect(rule.getByRole("button", { name: "Done editing Tags" })).toBeVisible();
             await tagMode.click();
             await page.getByRole("option", { name: "Set tags (clear existing)" }).click();
             await expect(listbox).toHaveCount(0, { timeout: 3_000 });
@@ -228,114 +216,14 @@ test.describe("Transaction rule inspector", () => {
             await expect(descriptionDisplay).toHaveText("Coffee");
         });
 
-        await test.step("a further tag edit defaults to the split-out owner and offers moving it", async () => {
+        await test.step("an edit makes a separate exception and leaves the alias alone", async () => {
             await addTagToRow(page, row, "Dining");
-
-            await expect(proposal).toHaveAttribute("data-kind", "conflict");
-            const keep = proposal.getByTestId("rule-resolution-keep");
-            const move = proposal.getByTestId("rule-resolution-move");
-            await expect(keep).toBeChecked();
-            await expect(move).not.toBeChecked();
-            // Both rules the choice is between are folded into the proposal.
-            await expect(inspectorRuleCards(inspector)).toHaveCount(0, { timeout: 3_000 });
-        });
-
-        await test.step("moving rejoins the tags to the description rule and deletes the owner", async () => {
-            await proposal.getByTestId("rule-resolution-move").click();
-            await expect(proposal.getByTestId("rule-resolution-move")).toBeChecked();
-            await chooseRuleApply(proposal, { scope: "all", applyOnBlur: false });
-            await proposal.getByTestId("rule-save").click();
-            await expect(proposal).toHaveCount(0, { timeout: 3_000 });
-
-            await expect(inspectorRuleCards(inspector)).toHaveCount(1);
-            await expect(rule).toHaveAttribute("data-automation-field", "descriptionAlias tags");
-            await expect(transactionGridCell(otherRow, "tags")).toContainText("Dining");
-            await goToAutomations(page);
-            await expect(page.getByTestId("rule-list").getByRole("listitem")).toHaveCount(1);
-        });
-    });
-
-    test("editing the alias drives inspector drift and apply-this resolves it", async ({
-        page
-    }) => {
-        await createNewIdentity(page);
-        await createAlias(page, "Coffee");
-        await createAlias(page, "Tea");
-        await createDescriptionAliasRule(page, { description: DESCRIPTION, aliasName: "Coffee" });
-        await importRows(page, [{ date: "2026-07-01", description: DESCRIPTION }]);
-
-        const row = await stableTransactionRow(page.getByTestId("transaction-row").first());
-        const descriptionCell = transactionGridCell(row, "description");
-        const descriptionDisplay = row.getByTestId("description-display");
-        const descriptionEditor = row.getByTestId("description-editable");
-        const inspector = await openTransactionInspector(page);
-        await descriptionCell.click();
-        const rule = inspectorRuleCard(inspector, "descriptionAlias");
-        const proposal = inspector.getByTestId("description-rule-proposal");
-        const applyThis = rule.getByTestId("rule-apply-this-descriptionAlias");
-        const toggle = page.getByTestId("transaction-inspector-toggle");
-        const driftDot = page.getByTestId("transaction-inspector-drift-badge");
-
-        await expect(descriptionDisplay).toHaveText("Coffee");
-        await expect(rule).toBeVisible();
-        await expect(rule.getByTestId("transaction-rule-drift")).toHaveCount(0, { timeout: 3_000 });
-
-        await test.step("repointing the alias offers to update the rule it differs from", async () => {
-            await descriptionCell.focus();
-            await descriptionCell.press("Enter");
-            await expect(descriptionEditor).toHaveValue("Coffee");
-            await descriptionEditor.fill("Tea");
-            await descriptionEditor.press("Enter");
-
-            await expect(descriptionDisplay).toHaveText("Tea");
-            await expect(proposal).toHaveAttribute("data-kind", "update");
-            // Updating an output the rule already has edits that rule, so it is titled as the rule.
-            await expect(
-                proposal.getByRole("group", { name: new RegExp(`^Rule · ${DESCRIPTION}`) })
-            ).toBeVisible();
-            await expect(rule).toHaveCount(0, { timeout: 3_000 });
-            // The rule's card is folded away, so the proposal shows the value Apply overwrites.
-            await expect(proposal.getByTestId("rule-output-stored-descriptionAlias")).toHaveText(
-                /^Stored: .*Coffee/
-            );
-        });
-
-        await test.step("cancelling keeps the rule, which now shows amber drift", async () => {
-            await proposal.getByTestId("rule-cancel").click();
-            await expect(proposal).toHaveCount(0, { timeout: 3_000 });
-            await expect(rule.getByTestId("transaction-rule-drift")).toBeVisible();
-            await expect(rule.getByTestId("rule-output-descriptionAlias")).toHaveClass(
-                /border-amber-500/
-            );
-            await expect(applyThis).toBeVisible();
-        });
-
-        await test.step("the closed inspector's toggle carries an amber drift dot", async () => {
-            await toggle.click();
-            await expect(inspector).toBeHidden();
-            await expect(driftDot).toBeVisible();
-            await expect(toggle).toHaveAccessibleName(
-                "Inspector, a rule differs from this transaction"
-            );
-            await toggle.click();
-            await expect(inspector).toBeVisible();
-            await expect(driftDot).toHaveCount(0, { timeout: 3_000 });
-        });
-
-        await test.step("apply-this restores the rule value and clears drift", async () => {
-            await applyThis.click();
-            await expect(descriptionCell).toHaveAttribute("data-cell-content", "display");
-            await expect(descriptionEditor).toHaveCount(0, { timeout: 3_000 });
+            const pending = inspector.getByTestId("pending-reach-tags");
+            await pending.getByRole("radio", { name: "Only this transaction" }).click();
+            await pending.getByRole("button", { name: "Apply now" }).click();
             await expect(descriptionDisplay).toHaveText("Coffee");
-            await expect(rule.getByTestId("transaction-rule-drift")).toHaveCount(0, {
-                timeout: 3_000
-            });
-            await expect(rule).toBeVisible();
-
-            await toggle.click();
-            await expect(inspector).toBeHidden();
-            await expect(driftDot).toHaveCount(0, { timeout: 3_000 });
-            await expect(toggle).toHaveAccessibleName("Inspector");
+            await expect(transactionGridCell(otherRow, "tags")).not.toContainText("Dining");
+            await expect(inspectorRuleCards(inspector)).toHaveCount(2);
         });
     });
 });

@@ -14,10 +14,8 @@ import {
     activateTransactionEditor,
     addTagToRow,
     allocationGridCell,
-    chooseRuleApply,
     createNewIdentity,
     expectTransactionCellDisplay,
-    goToAutomations,
     goToImportNew,
     goToPeople,
     goToTags,
@@ -80,107 +78,178 @@ function rowsWithDescription(page: Page, description: string = MATCHING_DESCRIPT
     return rowsWithDisplayedDescription(page, description);
 }
 
-test.describe("Rule-creation controls on a transaction matching no rule", () => {
-    test("changing a tag offers to create a rule that applies to the other matching rows", async ({
-        page
-    }) => {
-        await createNewIdentity(page);
-        await createTag(page, "Coffee");
-        // Two rows share an exact description; a third differs and must never be touched.
-        await importRows(page, [
-            { date: "2026-07-01", description: MATCHING_DESCRIPTION },
-            { date: "2026-07-02", description: MATCHING_DESCRIPTION },
-            { date: "2026-07-03", description: "UNRELATED MERCHANT" }
-        ]);
-
-        const inspector = await openTransactionInspector(page);
-        const proposal = inspector.getByTestId("tags-rule-proposal");
-
-        await test.step("no rule exists yet, so no existing-rule or proposal controls are shown", async () => {
-            await expect(inspectorRuleCard(inspector, "tags")).toHaveCount(0, {
-                timeout: 3_000
-            });
-            await expect(proposal).toHaveCount(0, { timeout: 3_000 });
-        });
-
-        await test.step("adding a tag surfaces the creation controls", async () => {
-            await addTagToRow(page, rowsWithDescription(page).first(), "Coffee");
-
-            await expect(proposal).toBeVisible();
-            // This is a CREATE, not an edit of an existing rule.
-            await expect(proposal).toHaveAttribute("data-kind", "create");
-            // The control set: the scope radios, Apply on blur, Apply, and both restrictions.
-            await expect(
-                proposal.getByRole("radiogroup", { name: /which transactions/i })
-            ).toBeVisible();
-            await expect(proposal.getByTestId("rule-apply-on-blur")).toBeVisible();
-            await expect(proposal.getByTestId("rule-save")).toBeVisible();
-            await expect(proposal.getByTestId("rule-amount-toggle")).toBeVisible();
-            await expect(proposal.getByTestId("rule-account-toggle")).toBeVisible();
-            await expect(proposal.getByTestId("rule-tag-mode")).toBeVisible();
-        });
-
-        await test.step("confirming with update all applies the tag to the other matching row", async () => {
-            await chooseRuleApply(proposal, { scope: "all", applyOnBlur: false });
-            await proposal.getByTestId("rule-save").click();
-
-            await expect(proposal).toHaveCount(0, { timeout: 3_000 });
-            // The SECOND matching row now carries the tag, applied by the rule the controls created.
-            const secondRow = rowsWithDescription(page).nth(1);
-            await expectTransactionCellDisplay(secondRow, "tags", "Coffee");
-            // The non-matching row is untouched: the rule keys on the exact description text.
-            const unrelated = rowsWithDescription(page, "UNRELATED MERCHANT");
-            await expect(transactionGridCell(unrelated, "tags")).not.toContainText("Coffee");
-        });
-
-        await test.step("the active transaction now exposes the existing rule in the inspector", async () => {
-            await expect(inspectorRuleCard(inspector, "tags")).toBeVisible();
-        });
+test("rule reach follows the matching transaction timeline", async ({ page }) => {
+    test.setTimeout(180_000);
+    await createNewIdentity(page);
+    for (const tag of ["work", "home", "food", "coffee"]) await createTag(page, tag);
+    const imported = (date: string) => ({ date, description: MATCHING_DESCRIPTION });
+    await importRows(page, [
+        imported("2026-07-02"),
+        imported("2026-07-25"),
+        imported("2026-08-03"),
+        { date: "2026-07-01", description: "BOOKSTORE 99" }
+    ]);
+    const inspector = await openTransactionInspector(page);
+    const pending = inspector.getByTestId("pending-reach-tags");
+    const tags = (row: Locator) => transactionGridCell(row, "tags");
+    const focus = async (row: Locator) => transactionGridCell(row, "date").click();
+    const choose = async (name: string) => pending.getByRole("radio", { name }).click();
+    const apply = async () => pending.getByRole("button", { name: "Apply now" }).click();
+    const only = async () => {
+        await choose("Only this transaction");
+        await apply();
+    };
+    const c = await stableTransactionRow(rowsWithDescription(page).nth(0));
+    const b = await stableTransactionRow(rowsWithDescription(page).nth(1));
+    const a = await stableTransactionRow(rowsWithDescription(page).nth(2));
+    const removeTag = async (row: Locator, name: string, replacement?: string) => {
+        await activateTransactionEditor(row, "tags");
+        await page.getByRole("option", { name, exact: true }).click();
+        if (replacement) await page.getByRole("option", { name: replacement, exact: true }).click();
+        await focus(row);
+        await expect(tags(row)).not.toContainText(name);
+    };
+    const card = inspectorRuleCard(inspector, "tags");
+    await test.step("E1 keep work on B alone", async () => {
+        await addTagToRow(page, b, "work");
+        await expect(pending.getByRole("checkbox", { name: /automatically/ })).not.toBeChecked();
+        await only();
+        await expect(tags(a)).not.toContainText("work");
+        await expect(tags(c)).not.toContainText("work");
     });
-
-    test("changing a description alias offers to create a rule that applies to the other rows", async ({
-        page
-    }) => {
-        await createNewIdentity(page);
-        await importRows(page, [
-            { date: "2026-07-01", description: MATCHING_DESCRIPTION },
-            { date: "2026-07-02", description: MATCHING_DESCRIPTION }
-        ]);
-
-        const inspector = await openTransactionInspector(page);
-        const proposal = inspector.getByTestId("description-rule-proposal");
-
-        await test.step("renaming the description surfaces the creation controls", async () => {
-            // Positional for the same reason as the Enter-commit journey below: this step renames
-            // the description, so a locator filtering on the old one would stop matching this row.
-            // Nothing here re-uses it after the rename, so it survives — but by accident of ordering
-            // rather than by construction, which is not a property worth relying on.
-            const firstRow = page.getByTestId("transaction-row").first();
-            const description = await activateTransactionEditor(firstRow, "description");
-            await description.fill("Coffee");
-            await description.press("Enter");
-            await expectTransactionCellDisplay(firstRow, "description", "Coffee");
-
-            await expect(proposal).toBeVisible();
-            await expect(proposal).toHaveAttribute("data-kind", "create");
-            // Description rules carry no add/set select: that is a tags-only control.
-            await expect(proposal.getByTestId("rule-tag-mode")).toHaveCount(0, {
-                timeout: 3_000
-            });
-            await expect(inspector).toHaveRole("complementary");
-            await expect(page.getByRole("dialog")).toHaveCount(0, { timeout: 3_000 });
-        });
-
-        await test.step("confirming with update all repoints the other matching row", async () => {
-            await chooseRuleApply(proposal, { scope: "all", applyOnBlur: false });
-            await proposal.getByTestId("rule-save").click();
-
-            await expect(proposal).toHaveCount(0, { timeout: 3_000 });
-            const secondRow = page.getByTestId("transaction-row").nth(1);
-            await expectTransactionCellDisplay(secondRow, "description", "Coffee");
-        });
+    await test.step("E2 keep home on A separately", async () => {
+        await addTagToRow(page, a, "home");
+        await expect(pending.getByRole("radio", { name: "Only this transaction" })).toBeChecked();
+        await apply();
+        await expect(tags(b)).toContainText("work");
     });
+    await test.step("E3 widen B from 25 July", async () => {
+        await focus(b);
+        await card.getByRole("radio", { name: "From this date" }).click();
+        await expect(card.getByLabel("Reach start date")).toHaveValue("2026-07-25");
+        await expect(card.getByTestId("rule-population")).toContainText("1 transaction");
+        await card.getByTestId("rule-save").click();
+        await expect(tags(c)).toContainText("work");
+        await expect(tags(a)).toContainText("home");
+    });
+    await test.step("E4 import an earlier row outside the dated rule", async () => {
+        await importRows(page, [
+            imported("2026-06-01"),
+            { date: "2026-06-02", description: "EARLY CONTROL" }
+        ]);
+        await expect(rowsWithDescription(page)).toHaveCount(4);
+        await expect(tags(rowsWithDescription(page).last())).not.toContainText("work");
+    });
+    const june = await stableTransactionRow(rowsWithDescription(page).last());
+    await test.step("E5 import a later row inside the dated rule", async () => {
+        await importRows(page, [
+            imported("2026-08-10"),
+            { date: "2026-08-11", description: "LATE CONTROL" }
+        ]);
+        await expect(rowsWithDescription(page)).toHaveCount(5);
+        await expect(tags(rowsWithDescription(page).first())).toContainText("work");
+    });
+    const august = await stableTransactionRow(rowsWithDescription(page).first());
+    await openTransactionInspector(page);
+    await test.step("E6 widen to all and preserve A", async () => {
+        await focus(b);
+        await card.getByRole("radio", { name: "All matching" }).click();
+        await card.getByTestId("rule-save").click();
+        await expect(tags(june)).toContainText("work");
+        await expect(tags(a)).not.toContainText("work");
+    });
+    await test.step("E7 removing work from C records an empty exception", async () => {
+        await removeTag(c, "work");
+        await only();
+        await expect(card.getByTestId("transaction-rule-drift")).toHaveCount(0);
+        await expect(tags(b)).toContainText("work");
+    });
+    await test.step("E8 change A from home to food", async () => {
+        await removeTag(a, "home", "food");
+        await only();
+        await expect(tags(a)).toContainText("food");
+    });
+    await test.step("E9 clearing A keeps the exception", async () => {
+        await removeTag(a, "food");
+        await only();
+        await expect(card).toBeVisible();
+        await expect(card.getByTestId("transaction-rule-drift")).toHaveCount(0);
+    });
+    await test.step("E10 deleting June hides its exception", async () => {
+        await addTagToRow(page, june, "food");
+        await only();
+        await focus(june);
+        await page.keyboard.press("ControlOrMeta+Backspace");
+        await page
+            .getByTestId("delete-transactions-dialog")
+            .getByRole("button", { name: "Delete" })
+            .click();
+        await expect(june).toHaveCount(0);
+    });
+    await test.step("E11 an alias on B offers extension on C", async () => {
+        const editor = await activateTransactionEditor(b, "description");
+        await editor.fill("Coffee");
+        await expect(inspector.getByTestId("rule-live-preview")).toBeVisible();
+        await editor.press("Enter");
+        await focus(b);
+        const alias = inspector.getByTestId("pending-reach-descriptionAlias");
+        await expect(alias.getByRole("radio", { name: "Only this transaction" })).toBeChecked();
+        await alias.getByRole("button", { name: "Apply now" }).click();
+        await focus(c);
+        await expect(
+            inspector.getByRole("button", { name: /Extend to this transaction/ })
+        ).toBeVisible();
+    });
+    await test.step("E12 add the Coffee alias to the wide rule and split it back out", async () => {
+        await focus(b);
+        await inspector.getByTestId("rule-fold").click();
+        for (const row of [a, b, c, august])
+            await expect(row.getByTestId("description-display")).toHaveText("Coffee");
+        await card.getByRole("button", { name: "Split Description into its own rule" }).click();
+        await card.getByRole("button", { name: "Confirm split" }).click();
+        await expect(
+            inspectorRuleCard(inspector, "descriptionAlias").getByTestId("rule-reach-all")
+        ).toBeChecked();
+        await expect(card.getByTestId("rule-reach-all")).toBeChecked();
+        for (const row of [a, b, c, august])
+            await expect(row.getByTestId("description-display")).toHaveText("Coffee");
+    });
+    await test.step("E14 all and automatic update the wide rule on row exit", async () => {
+        await addTagToRow(page, august, "coffee");
+        await choose("All matching");
+        await pending.getByRole("checkbox", { name: /automatically/ }).click();
+        await expect(pending.getByTestId("rule-automatic")).toBeChecked();
+        await expect(tags(b)).not.toContainText("coffee");
+        await focus(b);
+        await expect(tags(b)).toContainText("coffee");
+        await expect(tags(a)).not.toContainText("coffee");
+        await expect(tags(c)).not.toContainText("coffee");
+    });
+    await test.step("E15 a later version propagates a removal and governs a future import", async () => {
+        await removeTag(august, "work");
+        await choose("From this date");
+        await focus(b);
+        await expect(tags(b)).toContainText("work");
+        await importRows(page, [
+            imported("2026-08-20"),
+            { date: "2026-08-21", description: "CONTROL" }
+        ]);
+        await expect(tags(rowsWithDescription(page, "Coffee").first())).toContainText("coffee");
+        await expect(tags(rowsWithDescription(page, "Coffee").first())).not.toContainText("work");
+    });
+    await test.step("E16 replace two exceptions on an explicit Apply", async () => {
+        await openTransactionInspector(page);
+        await addTagToRow(page, b, "home");
+        await choose("All matching");
+        await pending.getByRole("checkbox", { name: /automatically/ }).click();
+        await pending.getByRole("checkbox", { name: /Also replace 2 exceptions/ }).click();
+        await apply();
+        for (const row of [a, b, c]) await expect(tags(row)).toContainText("home");
+        await expect(tags(august)).not.toContainText("home");
+    });
+});
 
+test.describe("Pending rule reach", () => {
     test("changing a person percentage offers to create a rule spanning the whole set", async ({
         page
     }) => {
@@ -193,7 +262,7 @@ test.describe("Rule-creation controls on a transaction matching no rule", () => 
         ]);
 
         const inspector = await openTransactionInspector(page);
-        const proposal = inspector.getByTestId("allocation-rule-proposal");
+        const proposal = inspector.getByTestId("pending-reach-allocation");
         const firstRow = rowsWithDescription(page).first();
 
         await test.step("editing one person's column surfaces the creation controls", async () => {
@@ -211,15 +280,15 @@ test.describe("Rule-creation controls on a transaction matching no rule", () => 
             await expect(allocationCell).toContainText("60%");
 
             await expect(proposal).toBeVisible();
-            await expect(proposal).toHaveAttribute("data-kind", "create");
+
             await expect(proposal.getByTestId("rule-tag-mode")).toHaveCount(0, {
                 timeout: 3_000
             });
         });
 
         await test.step("confirming with update all applies the whole percentage set to the other row", async () => {
-            await chooseRuleApply(proposal, { scope: "all", applyOnBlur: false });
-            await proposal.getByTestId("rule-save").click();
+            await proposal.getByRole("radio", { name: "All matching" }).click();
+            await proposal.getByRole("button", { name: "Apply now" }).click();
 
             await expect(proposal).toHaveCount(0, { timeout: 3_000 });
             const secondRow = rowsWithDescription(page).nth(1);
@@ -236,7 +305,8 @@ test.describe("Rule-creation controls on a transaction matching no rule", () => 
             await transactionGridCell(firstRow, "date").click();
             await expect(alexCell).toContainText("40%");
             await expect(proposal).toBeVisible();
-            await proposal.getByTestId("rule-cancel").click();
+            await proposal.getByRole("radio", { name: "Only this transaction" }).click();
+            await proposal.getByRole("button", { name: "Apply now" }).click();
             await expect(proposal).toHaveCount(0, { timeout: 3_000 });
         });
 
@@ -283,51 +353,10 @@ test.describe("Rule-creation controls on a transaction matching no rule", () => 
         const inspector = await openTransactionInspector(page);
         await addTagToRow(page, row, "Coffee");
 
-        await expect(inspector.getByTestId("tags-rule-proposal")).toBeVisible();
-        await expect(inspector.getByTestId("description-rule-proposal")).toHaveCount(0, {
+        await expect(inspector.getByTestId("pending-reach-tags")).toBeVisible();
+        await expect(inspector.getByTestId("pending-reach-descriptionAlias")).toHaveCount(0, {
             timeout: 3_000
         });
-    });
-});
-
-test.describe("The proposal must not disturb the edit that summoned it", () => {
-    // Regression pin for P30 rev 01 F-1. The proposal used to be mounted by switching the element
-    // type at the cell's position, which remounted the cell and closed the tag picker on the very
-    // gesture that opened the proposal — so adding a second tag meant reopening the dropdown.
-    test("the tag dropdown stays open after selecting a tag while a proposal appears", async ({
-        page
-    }) => {
-        await createNewIdentity(page);
-        await createTag(page, "Coffee");
-        await createTag(page, "Dining");
-        await importRows(page, [{ date: "2026-07-01", description: MATCHING_DESCRIPTION }]);
-
-        const row = rowsWithDescription(page).first();
-        const inspector = await openTransactionInspector(page);
-        const tagsEditor = await activateTransactionEditor(row, "tags");
-
-        const searchInput = page.getByPlaceholder("Search tags...");
-        await expect(searchInput).toBeVisible({ timeout: 15_000 });
-        await page.getByRole("option", { name: "Coffee", exact: true }).click();
-
-        // F-1's actual property: the cell is not remounted, so the picker survives its own
-        // selection. The proposal deliberately stays away until the picker closes (see the
-        // occlusion suite below), so this asserts the PICKER, not the proposal.
-        await expect(searchInput).toBeVisible();
-
-        // The multi-select still works without reopening: a second tag can be picked directly.
-        // Before F-1 this was impossible — the first selection remounted the cell and closed the
-        // picker, forcing the user to reopen it for every additional tag.
-        await page.getByRole("option", { name: "Dining", exact: true }).click();
-        await expect(tagsEditor).toContainText("Dining");
-        await expect(tagsEditor).toContainText("Coffee");
-
-        // And once the edit is finished the proposal does arrive, carrying both tags.
-        await transactionGridCell(row, "date").click();
-        await expect(searchInput).toHaveCount(0, { timeout: 3_000 });
-        await expectTransactionCellDisplay(row, "tags", "Coffee");
-        await expect(transactionGridCell(row, "tags")).toContainText("Dining");
-        await expect(inspector.getByTestId("tags-rule-proposal")).toBeVisible();
     });
 });
 
@@ -341,7 +370,7 @@ test.describe("Proposal publication and inspector persistence", () => {
 
         const row = rowsWithDescription(page).first();
         const inspector = await openTransactionInspector(page);
-        const proposal = inspector.getByTestId("tags-rule-proposal");
+        const proposal = inspector.getByTestId("pending-reach-tags");
         const searchInput = page.getByPlaceholder("Search tags...");
 
         await activateTransactionEditor(row, "tags");
@@ -374,303 +403,8 @@ test.describe("Proposal publication and inspector persistence", () => {
         });
 
         await test.step("the restored proposal controls remain operable", async () => {
-            await chooseRuleApply(proposal, { scope: "all", applyOnBlur: false });
-            await expect(proposal.getByTestId("rule-save")).toBeEnabled();
-        });
-    });
-});
-
-test.describe("Apply on blur waits for true automation-owner exit", () => {
-    test("unchecked writes nothing on row exit; checked writes only when focus leaves the row", async ({
-        page
-    }) => {
-        await createNewIdentity(page);
-        await createTag(page, "Coffee");
-        await importRows(page, [
-            { date: "2026-07-01", description: MATCHING_DESCRIPTION },
-            { date: "2026-07-02", description: MATCHING_DESCRIPTION }
-        ]);
-
-        const firstRow = rowsWithDescription(page).first();
-        const secondRow = rowsWithDescription(page).nth(1);
-        const inspector = await openTransactionInspector(page);
-        const proposal = inspector.getByTestId("tags-rule-proposal");
-        const outside = page.getByRole("textbox", { name: /search description/i });
-
-        await addTagToRow(page, firstRow, "Coffee");
-        await expect(proposal).toBeVisible();
-
-        await test.step("with Apply on blur unchecked, leaving the row writes nothing", async () => {
-            await chooseRuleApply(proposal, { scope: "all", applyOnBlur: false });
-            await outside.click();
-
-            await expect(transactionGridCell(secondRow, "tags")).not.toContainText("Coffee");
-            // The proposal is still pending, waiting for an explicit Apply.
-            await expect(proposal).toBeVisible();
-        });
-
-        await test.step("checking Apply on blur does not itself apply anything", async () => {
-            await chooseRuleApply(proposal, { scope: "all", applyOnBlur: true });
-
-            // The inspector and its controls are part of the same logical automation owner.
-            await expect(proposal).toBeVisible();
-            await expect(transactionGridCell(secondRow, "tags")).not.toContainText("Coffee");
-        });
-
-        await test.step("moving focus outside the row and inspector applies it", async () => {
-            // Focus something outside both owned surfaces — a genuine automation-owner exit.
-            await outside.click();
-
-            await expect(proposal).toHaveCount(0, { timeout: 3_000 });
-            await expectTransactionCellDisplay(secondRow, "tags", "Coffee");
-        });
-    });
-});
-
-test.describe("The restrictions actually restrict", () => {
-    // Frozen `:258-260` gives each checkbox a specific behaviour — restrict to that exact amount,
-    // restrict to that account. Before this test both were asserted to EXIST and never operated, so
-    // a rule that ignored them entirely would have passed the whole suite (review F-10).
-    //
-    // The import gives each row a different amount (-1.00, -2.00), so ticking "only if $x" on the
-    // first row must scope the rule to that amount alone and leave the second row untouched — even
-    // though its description matches exactly.
-    test("ticking only-if-amount scopes the rule to that amount and spares the other row", async ({
-        page
-    }) => {
-        await createNewIdentity(page);
-        await createTag(page, "Coffee");
-        await importRows(page, [
-            { date: "2026-07-01", description: MATCHING_DESCRIPTION },
-            { date: "2026-07-02", description: MATCHING_DESCRIPTION }
-        ]);
-
-        const firstRow = rowsWithDescription(page).first();
-        const secondRow = rowsWithDescription(page).nth(1);
-        const inspector = await openTransactionInspector(page);
-        const proposal = inspector.getByTestId("tags-rule-proposal");
-
-        await addTagToRow(page, firstRow, "Coffee");
-        await expect(proposal).toBeVisible();
-
-        await test.step("restrict the rule to this row's amount, then apply to all", async () => {
-            await proposal.getByTestId("rule-amount-toggle").click();
-            await expect(proposal.getByTestId("rule-amount-toggle")).toBeChecked();
-            await chooseRuleApply(proposal, { scope: "all", applyOnBlur: false });
-            await proposal.getByTestId("rule-save").click();
-            await expect(proposal).toHaveCount(0, { timeout: 3_000 });
-        });
-
-        await test.step("the amount-scoped rule reaches only the matching amount", async () => {
-            // The edited row keeps its tag.
-            await expectTransactionCellDisplay(firstRow, "tags", "Coffee");
-            // The other row has the same description but a different amount, so the restriction
-            // must exclude it. Without the restriction being honoured it would have been tagged.
-            await expect(transactionGridCell(secondRow, "tags")).not.toContainText("Coffee");
-            await transactionGridCell(secondRow, "description").click();
-            await expect(inspectorRuleCard(inspector, "tags")).toHaveCount(0, {
-                timeout: 3_000
-            });
-        });
-    });
-});
-
-test.describe("Destination movement and external chrome finalize automatic modes", () => {
-    // Enter moves to a destination editor; non-focusable page chrome exits to the document body.
-    // Both must synchronously finalize the current automation owner before another owner is published.
-    test("a description alias committed with Enter applies an Apply on blur rule", async ({
-        page
-    }) => {
-        await createNewIdentity(page);
-        await importRows(page, [
-            { date: "2026-07-01", description: MATCHING_DESCRIPTION },
-            { date: "2026-07-02", description: MATCHING_DESCRIPTION }
-        ]);
-
-        // Keep positional row identity because this journey changes the description used by the
-        // display-based row filter. Reusing a locator keyed to the old text would re-resolve to the
-        // untouched matching row after the first commit.
-        const firstRow = page.getByTestId("transaction-row").first();
-        const secondRow = page.getByTestId("transaction-row").nth(1);
-        const inspector = await openTransactionInspector(page);
-        const description = await activateTransactionEditor(firstRow, "description");
-
-        await description.fill("Coffee");
-        await description.press("Enter");
-        await expectTransactionCellDisplay(firstRow, "description", "Coffee");
-
-        const proposal = inspector.getByTestId("description-rule-proposal");
-        await expect(proposal).toBeVisible();
-
-        await test.step("Apply on blur applies on the Enter blur itself", async () => {
-            await chooseRuleApply(proposal, { scope: "all", applyOnBlur: true });
-            // Re-commit with Enter. Focusing the same row and using its explicit keyboard activation
-            // keeps the row live until the editor's own Enter blur fires.
-            const descriptionCell = transactionGridCell(firstRow, "description");
-            await descriptionCell.click();
-            await descriptionCell.press("Enter");
-            await expect(descriptionCell).toHaveAttribute("data-cell-content", "editor");
-            const reopenedDescription = firstRow.getByTestId("description-editable");
-            await expect(reopenedDescription).toBeFocused();
-            await reopenedDescription.press("Enter");
-
-            await expect(proposal).toHaveCount(0, { timeout: 3_000 });
-            await expectTransactionCellDisplay(firstRow, "description", "Coffee");
-            const continuedEditor = secondRow.getByTestId("description-editable");
-            await expect(continuedEditor).toBeFocused();
-            await continuedEditor.press("Escape");
-            await expectTransactionCellDisplay(secondRow, "description", "Coffee");
-        });
-    });
-
-    // Clicking empty page chrome is the ordinary way a user dismisses attention from a row, and it
-    // is not focusable, so focus lands on <body>.
-    test("a tag change applies when the user clicks non-focusable page chrome", async ({
-        page
-    }) => {
-        await createNewIdentity(page);
-        await createTag(page, "Coffee");
-        await importRows(page, [
-            { date: "2026-07-01", description: MATCHING_DESCRIPTION },
-            { date: "2026-07-02", description: MATCHING_DESCRIPTION }
-        ]);
-
-        const secondRow = rowsWithDescription(page).nth(1);
-        const inspector = await openTransactionInspector(page);
-        await addTagToRow(page, rowsWithDescription(page).first(), "Coffee");
-
-        const proposal = inspector.getByTestId("tags-rule-proposal");
-        await expect(proposal).toBeVisible();
-        await chooseRuleApply(proposal, { scope: "all", applyOnBlur: true });
-
-        await test.step("nothing is written while the automation owner still holds focus", async () => {
-            await expect(transactionGridCell(secondRow, "tags")).not.toContainText("Coffee");
-        });
-
-        await test.step("clicking a column header, which takes no focus, applies it", async () => {
-            // A non-focusable target: focus goes to <body>, firing focusout and no focusin. The
-            // "Date" column header is a plain div with role=columnheader and no tabindex.
-            await page.getByRole("columnheader", { name: "Date", exact: true }).click();
-            await expect(proposal).toHaveCount(0, { timeout: 3_000 });
-            await expectTransactionCellDisplay(secondRow, "tags", "Coffee");
-        });
-    });
-});
-
-test.describe("The blur path at a mobile viewport", () => {
-    // MF-005 addition, for the audit's MA-BLUR-01 row.
-    //
-    // Every other journey in this file runs at the project's default desktop Chromium viewport, and
-    // the component tests run in jsdom, which has no layout at all. Neither is viewport evidence, so
-    // before this case the audit could only record mobile behaviour as UNVERIFIED.
-    //
-    // The gesture is the same one the desktop journey above drives; only the viewport differs. At
-    // 390px the grid scrolls horizontally and the inspector occupies a much narrower
-    // page, so this is a real question rather than a restatement: the controls have to be reachable
-    // and the blur still has to reach the automatic mode.
-    test("Apply on blur still applies on a genuine row exit at 390x844", async ({ page }) => {
-        await page.setViewportSize({ width: 390, height: 844 });
-        await createNewIdentity(page);
-        await createTag(page, "Coffee");
-        await importRows(page, [
-            { date: "2026-07-01", description: MATCHING_DESCRIPTION },
-            { date: "2026-07-02", description: MATCHING_DESCRIPTION }
-        ]);
-
-        const secondRow = rowsWithDescription(page).nth(1);
-        const inspector = await openTransactionInspector(page);
-        const proposal = inspector.getByTestId("tags-rule-proposal");
-
-        await addTagToRow(page, rowsWithDescription(page).first(), "Coffee");
-
-        await test.step("the proposal controls are reachable at this width", async () => {
-            await expect(proposal).toBeVisible();
-            await expect(proposal.getByTestId("rule-scope-all")).toBeVisible();
-            await chooseRuleApply(proposal, { scope: "all", applyOnBlur: true });
-            // Nothing is written while the automation owner still holds focus.
-            await expect(transactionGridCell(secondRow, "tags")).not.toContainText("Coffee");
-        });
-
-        await test.step("moving focus out of the row applies it", async () => {
-            // The search box sits above the grid, so it is on-screen at this width without any
-            // horizontal scrolling — a genuine row blur to a focusable target outside the table.
-            await page.getByRole("textbox", { name: /search description/i }).click();
-
-            await expect(proposal).toHaveCount(0);
-            await expect(transactionGridCell(secondRow, "tags")).toContainText("Coffee");
-        });
-    });
-});
-
-test.describe("Updating an existing rule from the same controls", () => {
-    // Frozen `:287-289`: when the changed field already has a matching rule, the same choices are
-    // offered but applying UPDATES that rule rather than creating a second one.
-    test("changing a tag on a row that already matches offers an update, not a duplicate", async ({
-        page
-    }) => {
-        await createNewIdentity(page);
-        await createTag(page, "Coffee");
-        await createTag(page, "Dining");
-        // Two rows share the newest date; Update new from either must include the other.
-        await importRows(page, [
-            { date: "2026-07-01", description: MATCHING_DESCRIPTION },
-            { date: "2026-07-03", description: MATCHING_DESCRIPTION },
-            { date: "2026-07-03", description: MATCHING_DESCRIPTION }
-        ]);
-        const inspector = await openTransactionInspector(page);
-        const proposal = inspector.getByTestId("tags-rule-proposal");
-        const editedRow = await stableTransactionRow(rowsWithDescription(page).first());
-
-        await test.step("create the rule from the first tag change", async () => {
-            await addTagToRow(page, editedRow, "Coffee");
-            await chooseRuleApply(proposal, { scope: "all", applyOnBlur: false });
-            await proposal.getByTestId("rule-save").click();
-            await expect(inspectorRuleCard(inspector, "tags")).toBeVisible();
-            for (const row of await rowsWithDescription(page).all()) {
-                await expectTransactionCellDisplay(row, "tags", "Coffee");
-            }
-        });
-
-        await test.step("a further tag change offers an UPDATE of that same rule", async () => {
-            await addTagToRow(page, editedRow, "Dining");
-
-            await expect(proposal).toBeVisible();
-            await expect(proposal).toHaveAttribute("data-kind", "update");
-            // The rule is folded into the proposal while it is pending, never shown twice.
-            await expect(inspectorRuleCard(inspector, "tags")).toHaveCount(0, { timeout: 3_000 });
-        });
-
-        // `data-kind` only proves the component DECIDED to update. Clause `:287-289` is entirely
-        // about which write happens, so the outcome has to be asserted too: the same-date row must
-        // gain the new tag, the older row must not, and no SECOND rule may appear.
-        await test.step("Update new performs the update and includes the same-date row", async () => {
-            await chooseRuleApply(proposal, { scope: "new", applyOnBlur: false });
-            await proposal.getByTestId("rule-save").click();
-            await expect(proposal).toHaveCount(0, { timeout: 3_000 });
-
-            const rows = rowsWithDescription(page);
-            await expect(rows).toHaveCount(3);
-            const editedId = await editedRow.getAttribute("data-transaction-id");
-            const editedDate = (await transactionGridCell(editedRow, "date").innerText()).trim();
-            const outcomes: string[] = [];
-            for (const row of await rows.all()) {
-                if ((await row.getAttribute("data-transaction-id")) === editedId) continue;
-                const date = (await transactionGridCell(row, "date").innerText()).trim();
-                const tags = transactionGridCell(row, "tags");
-                if (date === editedDate) {
-                    // Same date as the edited row: the cutoff is inclusive, so it is updated.
-                    await expect(tags).toContainText("Dining");
-                    outcomes.push("same date updated");
-                } else {
-                    await expect(tags).not.toContainText("Dining");
-                    outcomes.push("older row untouched");
-                }
-            }
-            expect(outcomes.sort()).toEqual(["older row untouched", "same date updated"]);
-
-            await expect(inspectorRuleCard(inspector, "tags")).toBeVisible();
-            await goToAutomations(page);
-            await expect(page.getByTestId("rule-list").getByRole("listitem")).toHaveCount(1);
+            await proposal.getByRole("radio", { name: "All matching" }).click();
+            await expect(proposal.getByRole("button", { name: "Apply now" })).toBeEnabled();
         });
     });
 });

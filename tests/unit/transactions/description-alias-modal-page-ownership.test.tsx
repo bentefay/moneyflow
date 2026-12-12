@@ -37,7 +37,7 @@ const controllerCapture = vi.hoisted<{
 
 vi.mock("next/navigation", () => routerMock);
 vi.mock("@/lib/crdt/context", () => createCrdtContextMock());
-vi.mock("@/hooks/use-identity", () => ({ usePubkeyHash: () => null }));
+vi.mock("@/hooks/use-identity", () => ({ usePubkeyHash: () => "viewer" }));
 vi.mock("@/components/providers/vault-presence-provider", () => ({
     useVaultPresenceContext: () => presenceMock
 }));
@@ -200,7 +200,7 @@ describe("page-level shared description alias modal ownership", () => {
         }
         const controller = controllerCapture.current;
         if (controller == null) throw new Error("Expected the page grid controller");
-        const registerFinalizer = vi.spyOn(controller, "registerAutomationFinalizer");
+        const registerFinalizer = vi.spyOn(controller, "registerRuleReachHandlers");
         fireEvent.change(input, { target: { value: "Coffee" } });
 
         fireEvent.keyDown(input, { key: "Enter" });
@@ -209,21 +209,21 @@ describe("page-level shared description alias modal ownership", () => {
             expect(storedTransactionDescriptionAliasId(FIRST_TRANSACTION_ID)).toBeDefined()
         );
         expect(cell).toHaveAttribute("data-cell-content", "display");
-        expect(controller.getSnapshot().automation.proposal).toMatchObject({
+        expect(controller.getSnapshot().automation.pending.values().next().value).toMatchObject({
             owner: {
                 field: "descriptionAlias",
                 transactionId: asTransactionId(FIRST_TRANSACTION_ID)
             },
-            renderable: true
+            choice: "from"
         });
         expect(controller.getSnapshot().activeTransactionId).toBe(FIRST_TRANSACTION_ID);
-        expect(screen.getByTestId("description-rule-proposal")).toBeVisible();
+        expect(screen.getByTestId("pending-reach-descriptionAlias")).toBeVisible();
         const registrationsBeforeModeChange = registerFinalizer.mock.calls.length;
 
-        fireEvent.click(screen.getByTestId("rule-scope-all"));
-        fireEvent.click(screen.getByTestId("rule-apply-on-blur"));
-        expect(screen.getByTestId("rule-scope-all")).toHaveAttribute("aria-checked", "true");
-        expect(screen.getByTestId("rule-apply-on-blur")).toHaveAttribute("aria-checked", "true");
+        fireEvent.click(screen.getByTestId("rule-reach-all"));
+        fireEvent.click(screen.getByTestId("rule-automatic"));
+        expect(screen.getByTestId("rule-reach-all")).toHaveAttribute("aria-checked", "true");
+        expect(screen.getByTestId("rule-automatic")).toHaveAttribute("aria-checked", "true");
         await waitFor(() =>
             expect(registerFinalizer.mock.calls.length).toBeGreaterThan(
                 registrationsBeforeModeChange
@@ -237,11 +237,11 @@ describe("page-level shared description alias modal ownership", () => {
         const reopenedInput = await screen.findByTestId("description-editable");
         fireEvent.keyDown(reopenedInput, { key: "Enter" });
 
-        expect(controller.getSnapshot().automation.proposal).toBeNull();
+        expect(controller.getSnapshot().automation.pending.size).toBe(0);
         await waitFor(() =>
             expect(controller.getSnapshot().activeTransactionId).toBe(SECOND_TRANSACTION_ID)
         );
-        expect(controller.getSnapshot().automation.proposal).toBeNull();
+        expect(controller.getSnapshot().automation.pending.size).toBe(0);
         expect(descriptionCell(SECOND_TRANSACTION_ID)).toHaveAttribute(
             "data-cell-content",
             "editor"
@@ -293,7 +293,7 @@ describe("page-level shared description alias modal ownership", () => {
         ).toBe(false);
         expect(cell).toHaveAttribute("data-cell-content", "editor");
         expect(input.isConnected).toBe(true);
-        expect(controller.getSnapshot().automation.proposal).toBeNull();
+        expect(controller.getSnapshot().automation.pending.size).toBe(0);
 
         fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
 
@@ -305,7 +305,7 @@ describe("page-level shared description alias modal ownership", () => {
         expect(input).toHaveValue("A novel shared name");
         expect(input.selectionStart).toBe(2);
         expect(input.selectionEnd).toBe(8);
-        expect(controller.getSnapshot().automation.proposal).toBeNull();
+        expect(controller.getSnapshot().automation.pending.size).toBe(0);
     });
 
     it.each(["Escape", "overlay"] as const)(
@@ -509,7 +509,7 @@ describe("page-level shared description alias modal ownership", () => {
             input.setSelectionRange(1, 2);
             fireEvent.click(await screen.findByRole("option", { name: "Target" }));
             const action = await screen.findByRole("button", { name: actionName });
-            expect(controller.getSnapshot().automation.proposal).toBeNull();
+            expect(controller.getSnapshot().automation.pending.size).toBe(0);
 
             act(() => {
                 action.click();
@@ -530,15 +530,15 @@ describe("page-level shared description alias modal ownership", () => {
             expect(input).toHaveValue("Target");
             expect(input.selectionStart).toBe(1);
             expect(input.selectionEnd).toBe(2);
-            expect(controller.getSnapshot().automation.proposal).toEqual({
-                draftOverride: null,
-                errorOverride: null,
-                owner: {
-                    field: "descriptionAlias",
-                    transactionId: asTransactionId(FIRST_TRANSACTION_ID)
-                },
-                renderable: true
-            });
+            expect(controller.getSnapshot().automation.pending.values().next().value).toMatchObject(
+                {
+                    owner: {
+                        field: "descriptionAlias",
+                        transactionId: asTransactionId(FIRST_TRANSACTION_ID)
+                    },
+                    choice: "from"
+                }
+            );
         }
     );
 
@@ -600,8 +600,8 @@ describe("page-level shared description alias modal ownership", () => {
         );
         const controller = controllerCapture.current;
         if (controller == null) throw new Error("Expected the page grid controller");
-        await waitFor(() => expect(controller.getSnapshot().automation.proposal).toBeNull());
-        expect(screen.queryByTestId("description-rule-proposal")).not.toBeInTheDocument();
+        await waitFor(() => expect(controller.getSnapshot().automation.pending.size).toBe(0));
+        expect(screen.queryByTestId("pending-reach-descriptionAlias")).not.toBeInTheDocument();
         expect(
             screen.queryByTestId("transaction-inspector-automation-badge")
         ).not.toBeInTheDocument();

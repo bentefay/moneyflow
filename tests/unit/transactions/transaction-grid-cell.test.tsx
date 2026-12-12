@@ -1836,6 +1836,12 @@ describe("TransactionGridCell", () => {
                 transactionId: asTransactionId("transaction-1")
             } satisfies TransactionGridAddress;
             const publish = vi.spyOn(controller, "publishAutomationEditorCommit");
+            const recordEdit = vi.fn(() => null);
+            controller.registerRuleReachHandlers({
+                automatic: false,
+                commit: recordEdit,
+                apply: () => null
+            });
             const onCommitText = vi.fn(() => commitResult);
             const external = document.createElement("button");
             document.body.append(external);
@@ -1882,7 +1888,7 @@ describe("TransactionGridCell", () => {
             expect(publish).toHaveBeenCalledOnce();
             expect(publish).toHaveBeenCalledWith(address, commitResult);
             expect(onCommitText).toHaveBeenCalledTimes(expectedCommitCalls);
-            expect(controller.getSnapshot().automation.proposal != null).toBe(expectedProposal);
+            expect(recordEdit).toHaveBeenCalledTimes(expectedProposal ? 1 : 0);
             expect(controller.getInteractionState().kind === "editing").toBe(expectedEditing);
             if (expectedEditing) expect(editor).toHaveFocus();
             else expect(external).toHaveFocus();
@@ -1924,6 +1930,12 @@ describe("TransactionGridCell", () => {
                 transactionId: asTransactionId("transaction-1")
             } satisfies TransactionGridAddress;
             const publish = vi.spyOn(controller, "publishAutomationEditorCommit");
+            const recordEdit = vi.fn(() => null);
+            controller.registerRuleReachHandlers({
+                automatic: false,
+                commit: recordEdit,
+                apply: () => null
+            });
             const onCommit = vi.fn(() => commitResult);
             const external = document.createElement("button");
             document.body.append(external);
@@ -1970,7 +1982,7 @@ describe("TransactionGridCell", () => {
             expect(publish).toHaveBeenCalledOnce();
             expect(publish).toHaveBeenCalledWith(address, commitResult);
             expect(onCommit).toHaveBeenCalledTimes(expectedCommitCalls);
-            expect(controller.getSnapshot().automation.proposal != null).toBe(expectedProposal);
+            expect(recordEdit).toHaveBeenCalledTimes(expectedProposal ? 1 : 0);
             expect(controller.getInteractionState().kind === "editing").toBe(expectedEditing);
             if (expectedEditing) expect(editor).toHaveFocus();
             else expect(external).toHaveFocus();

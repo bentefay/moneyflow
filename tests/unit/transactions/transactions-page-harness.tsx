@@ -1,3 +1,11 @@
+import { fireEvent, render, screen } from "@testing-library/react";
+import { Temporal } from "temporal-polyfill";
+
+import type { TransactionGridEditorCommitResult } from "@/components/features/transactions/cells/editor-lifecycle";
+import type {
+    AllocationBoundaryResult,
+    SetTransactionAllocationInput
+} from "@/lib/crdt/allocations";
 /**
  * Mounting the *real* transactions page over a fake vault.
  *
@@ -13,29 +21,31 @@
  * `vi.mock` calls are hoisted per file and cannot live here, so each test file keeps its own
  * one-liners and delegates to the factories below.
  */
-
-import { fireEvent, render, screen } from "@testing-library/react";
-import { Temporal } from "temporal-polyfill";
-
-import type { TransactionGridEditorCommitResult } from "@/components/features/transactions/cells/editor-lifecycle";
-import type {
-    AllocationBoundaryResult,
-    SetTransactionAllocationInput
-} from "@/lib/crdt/allocations";
 import type {
     AssignDescriptionAliasByExactNameInput,
     RemoveOneDescriptionAliasInput
 } from "@/lib/crdt/description-aliases";
+import type {
+    CreateFieldRuleFromEditInput,
+    ApplyPendingFieldRuleInput
+} from "@/lib/crdt/field-rule-mutations";
 import type { CreateFieldRuleInput } from "@/lib/crdt/field-rule-mutations";
 import type { UpdateTransactionInput } from "@/lib/crdt/mutations";
 import type { TransactionInput, TransactionStore } from "@/lib/crdt/schema";
 import { buildTransactionIndex } from "@/lib/crdt/transaction-cursor";
+import { readRememberedChoice } from "@/lib/domain/automation/preferences";
 import {
     DEFAULT_REMEMBERED_CHOICE,
     type RememberedRuleChoice
 } from "@/lib/domain/automation/preferences";
 import { buildRuleIndex } from "@/lib/domain/automation/rule-index";
+import {
+    buildFieldRule,
+    type FieldRule,
+    projectRuleMatchSubject
+} from "@/lib/domain/automation/rules";
 import { asMinorUnits } from "@/lib/domain/currency";
+import { asTransactionId } from "@/lib/domain/transaction-id";
 
 import { buildFakeTransactionStore } from "./virtual-grid-harness";
 
@@ -58,8 +68,9 @@ interface TransactionTagCommitInput {
 }
 
 /** The fake document, replaced per test and observed through a revision counter. */
+
 export const vault = {
-    store: {} as Record<string, unknown>,
+    store: buildFakeTransactionStore([]),
     /** Bumped whenever the store is replaced, so the mocked index hook re-derives exactly once. */
     revision: 0,
     listeners: new Set<() => void>()
@@ -88,19 +99,19 @@ export function seedRememberedAutomationChoice(choice: RememberedRuleChoice): vo
 }
 
 export function storedTransactionTagIds(transactionId: string): readonly string[] {
-    const index = buildTransactionIndex(vault.store as TransactionStore);
+    const index = buildTransactionIndex(vault.store);
     return index.canonicalById.get(transactionId)?.tagIds ?? [];
 }
 
 export function storedTransactionAllocations(
     transactionId: string
 ): Readonly<Record<string, unknown>> {
-    const index = buildTransactionIndex(vault.store as TransactionStore);
+    const index = buildTransactionIndex(vault.store);
     return index.canonicalById.get(transactionId)?.allocations ?? {};
 }
 
 export function storedTransactionDescriptionAliasId(transactionId: string): string | undefined {
-    const index = buildTransactionIndex(vault.store as TransactionStore);
+    const index = buildTransactionIndex(vault.store);
     return index.canonicalById.get(transactionId)?.descriptionAliasId;
 }
 
@@ -145,7 +156,7 @@ export function seedVaultDescriptionAliases(aliases: Record<string, unknown>): v
 const noop = () => {};
 const empty = {};
 const noRules: readonly never[] = [];
-const noRuleIndex = buildRuleIndex(noRules);
+let storedRules: readonly FieldRule[] = [];
 const accounts = {
     [ACCOUNT_ID]: {
         id: ACCOUNT_ID,
@@ -246,10 +257,7 @@ export async function createCrdtContextMock() {
         (input: TransactionTagCommitInput): TransactionGridEditorCommitResult => {
             vaultActionCalls.push(input);
             const mode = transactionTagCommitBoundaryMode.current;
-            const store =
-                mode === "missing"
-                    ? buildFakeTransactionStore([])
-                    : (vault.store as TransactionStore);
+            const store = mode === "missing" ? buildFakeTransactionStore([]) : vault.store;
             if (mode === "unchanged") {
                 updateStoredTransaction(store, {
                     location: input.location,
@@ -275,7 +283,7 @@ export async function createCrdtContextMock() {
                     ?.getAttribute("data-transaction-owner") ?? null,
             kind
         });
-        const store = vault.store as TransactionStore;
+        const store = vault.store;
         const index = buildTransactionIndex(store);
         for (const transaction of index.canonicalById.values()) {
             if (
@@ -323,7 +331,7 @@ export async function createCrdtContextMock() {
         ...aliasActions,
         assignDescriptionAliasByExactName: (input: AssignDescriptionAliasByExactNameInput) => {
             if (descriptionAliasCommitBoundaryMode.current === "persist") {
-                const store = vault.store as TransactionStore;
+                const store = vault.store;
                 const transactions = findTransactionsInStore(store, input.location);
                 const transactionIds: Record<string, true> = {};
                 for (const transaction of transactions) {
@@ -347,7 +355,7 @@ export async function createCrdtContextMock() {
         removeOneDescriptionAlias: (input: RemoveOneDescriptionAliasInput) => {
             removeOneDescriptionAliasCalls.push(input);
             if (descriptionAliasCommitBoundaryMode.current === "persist") {
-                const store = vault.store as TransactionStore;
+                const store = vault.store;
                 const transactions = findTransactionsInStore(store, input.location);
                 for (const transaction of transactions) transaction.descriptionAliasId = undefined;
                 publishStore(store);
@@ -363,7 +371,7 @@ export async function createCrdtContextMock() {
         // keyed on cursor identity would then never settle.
         useTransactionIndex: () => {
             useSyncExternalStore(subscribe, readRevision, readRevision);
-            const store = vault.store as TransactionStore;
+            const store = vault.store;
             return useMemo(() => buildTransactionIndex(store), [store]);
         },
         useActiveAccounts: () => accounts,
@@ -373,8 +381,8 @@ export async function createCrdtContextMock() {
         useStatuses: () => statuses,
         useActivePeople: () => vaultPeople.active,
         usePeople: () => vaultPeople.all,
-        useActiveFieldRules: () => noRules,
-        useActiveFieldRuleIndex: () => noRuleIndex,
+        useActiveFieldRules: () => storedRules,
+        useActiveFieldRuleIndex: () => buildRuleIndex(storedRules),
         // The editor's "would change now" line counts over this; no rules means nothing changes.
         useRulePopulation: () => noRules,
         useTransactionActions: () => ({
@@ -392,7 +400,7 @@ export async function createCrdtContextMock() {
                         notes: input.updates.notes
                     });
                 }
-                const store = vault.store as TransactionStore;
+                const store = vault.store;
                 updateStoredTransaction(store, input);
                 vault.store = { ...store };
                 vault.revision += 1;
@@ -402,10 +410,7 @@ export async function createCrdtContextMock() {
                 (input: SetTransactionAllocationInput): AllocationBoundaryResult => {
                     transactionAllocationCalls.push(input);
                     const mode = transactionAllocationCommitBoundaryMode.current;
-                    const store =
-                        mode === "missing"
-                            ? buildFakeTransactionStore([])
-                            : (vault.store as TransactionStore);
+                    const store = mode === "missing" ? buildFakeTransactionStore([]) : vault.store;
                     if (mode === "unchanged") setStoredTransactionAllocation(store, input);
                     const result = setStoredTransactionAllocation(store, input);
                     if (mode !== "missing" && result.ok) publishStore(store);
@@ -420,8 +425,68 @@ export async function createCrdtContextMock() {
         useDescriptionAliasActions: () => descriptionAliasActions,
         useVaultAction: useVaultActionMock,
         useApplyFieldRulesToTransaction: () => noop,
-        useUserAutomationChoice: () => rememberedAutomationChoice.current,
-        usePersistAutomationPreference: () => noop,
+        useUserAutomationChoice: () => ({
+            ...readRememberedChoice({
+                pubkeyHash: "test",
+                lastApplyMode: rememberedAutomationChoice.current.applyMode
+            }),
+            ...rememberedAutomationChoice.current
+        }),
+        useFieldRuleReachActions: () => ({
+            readRow: (id: string) => {
+                const store = vault.store;
+                if (!store) return null;
+                const row = buildTransactionIndex(store).canonicalById.get(id);
+                return row
+                    ? {
+                          subject: projectRuleMatchSubject({
+                              ...row,
+                              transactionId: id,
+                              resolvedAliasName: null
+                          }),
+                          tagIds: row.tagIds,
+                          aliasId: row.descriptionAliasId ?? null,
+                          allocations: row.allocations
+                      }
+                    : null;
+            },
+            createFromEdit: (input: CreateFieldRuleFromEditInput) => {
+                if (
+                    (input.field === "tags" && input.edit.value.tagIds.length === 0) ||
+                    (input.field === "descriptionAlias" && input.edit.value.aliasId === "") ||
+                    (input.field === "allocation" &&
+                        Object.keys(input.edit.value.allocations).length === 0)
+                )
+                    return { ok: true, value: { rule: null } };
+                const candidate: CreateFieldRuleInput = {
+                    ...input,
+                    outputs: { [input.field]: input.edit.value },
+                    reach: {
+                        kind: "transactions",
+                        ids: new Set([asTransactionId(input.transactionId)])
+                    }
+                };
+                fieldRuleCreateCalls.push(candidate);
+                const result = buildFieldRule(candidate);
+                if (!result.ok) return result;
+                storedRules = [...storedRules, result.value];
+                return { ok: true, value: { rule: result.value } };
+            },
+            applyPending: (input: ApplyPendingFieldRuleInput) => {
+                if (fieldRuleCreateFailure.current)
+                    return {
+                        ok: false,
+                        error: { type: "duplicate-key", existingRuleId: "existing" }
+                    };
+                if (input.choice === "all") applyCreatedTagRule("all");
+                return { ok: true };
+            }
+        }),
+        usePersistAutomationPreference:
+            () =>
+            ({ choice }: { choice: RememberedRuleChoice }) => {
+                rememberedAutomationChoice.current = choice;
+            },
         useUserTransactionInspectorOpen: () =>
             useSyncExternalStore(
                 subscribe,
@@ -501,6 +566,7 @@ export function seedVaultWith(transactions: readonly TransactionInput[]): void {
     statusUpdates.length = 0;
     notesUpdates.length = 0;
     vaultActionCalls.length = 0;
+    storedRules = [];
     fieldRuleCreateCalls.length = 0;
     fieldRuleCreateFailure.current = false;
     fieldRuleApplicationCalls.length = 0;

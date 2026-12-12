@@ -10,18 +10,16 @@
  * Matching, precedence and application stay in the engine; nothing here re-implements them.
  */
 
+import { Temporal } from "temporal-polyfill";
+import { z } from "zod";
+
 import { type FieldRuleOutputsInput } from "@/lib/crdt/field-rule-mutations";
-import { type ApplyMode, applyModeFrom, type ApplyScope } from "@/lib/domain/automation/apply-mode";
-import {
-    type RememberedRuleChoice,
-    rememberedApplyOnBlur,
-    rememberedScope
-} from "@/lib/domain/automation/preferences";
+import type { RuleReachChange } from "@/lib/crdt/field-rule-mutations";
+import type { RememberedRuleChoice } from "@/lib/domain/automation/preferences";
+import type { RuleReachKind } from "@/lib/domain/automation/rules";
 import { RULE_FIELDS, type RuleField, type TagRuleMode } from "@/lib/domain/automation/rules";
 import { toMinorUnitsForCurrency } from "@/lib/domain/currency";
 import { assertNever } from "@/lib/utils/exhaustive";
-
-export type { ApplyScope };
 
 /** One draft tags output: the explicit add/set mode and the chosen tag ids. */
 export interface RuleEditorTagsDraft {
@@ -50,14 +48,16 @@ export interface RuleEditorDraft {
     /** Raw major-units amount text when {@link useAmountScope}. */
     readonly amountText: string;
     readonly outputs: RuleEditorOutputsDraft;
-    /** Which transactions Apply updates. Not a property of the rule: the user's remembered choice. */
-    readonly scope: ApplyScope;
-    /** Whether the inspector applies when focus leaves the row. Also a remembered choice. */
-    readonly applyOnBlur: boolean;
+    /** A saved clear remains a valid output when changing reach. */
+    readonly storedOutputs?: RuleEditorOutputsDraft;
+    readonly reach: RuleReachKind;
+    readonly reachDate: string;
+    readonly replaceExceptions: boolean;
 }
 
 /** Per-field validation messages. A missing key means that part of the draft is valid. */
 export interface RuleEditorFieldErrors {
+    readonly reachDate?: string;
     readonly descriptionText?: string;
     readonly accountId?: string;
     readonly amount?: string;
@@ -83,10 +83,10 @@ export type RuleEditorValidation =
     | { readonly ok: false; readonly errors: RuleEditorFieldErrors };
 
 /**
- * An empty draft for a rule created from scratch: no description, no restriction, no output. Scope
- * and Apply on blur are the user's remembered choices.
+ * An empty draft for a rule created from scratch: no description, no restriction, no output. New rules
+ * apply to all matching dates by default.
  */
-export function emptyRuleDraft(remembered: RememberedRuleChoice): RuleEditorDraft {
+export function emptyRuleDraft(_remembered: RememberedRuleChoice): RuleEditorDraft {
     return {
         descriptionText: "",
         useAccountScope: false,
@@ -94,8 +94,9 @@ export function emptyRuleDraft(remembered: RememberedRuleChoice): RuleEditorDraf
         useAmountScope: false,
         amountText: "",
         outputs: {},
-        scope: rememberedScope(remembered),
-        applyOnBlur: rememberedApplyOnBlur(remembered)
+        reach: "all",
+        reachDate: "",
+        replaceExceptions: false
     };
 }
 
@@ -175,12 +176,14 @@ function sameOutputsDraft(left: RuleEditorOutputsDraft, right: RuleEditorOutputs
 }
 
 /**
- * Whether two drafts describe the same rule: identical conditions and outputs. Scope and Apply on
- * blur are the user's apply choice, not the rule, so they never make a draft differ. Tag order and
+ * Whether two drafts describe the same rule: identical conditions, reach and outputs.
+ * The per-save exception choice does not change the rule. Tag order and
  * blank allocation answers are ignored because neither changes what is written.
  */
 export function draftRuleContentEquals(left: RuleEditorDraft, right: RuleEditorDraft): boolean {
     return (
+        left.reach === right.reach &&
+        (left.reach !== "from" || left.reachDate === right.reachDate) &&
         left.descriptionText === right.descriptionText &&
         left.useAccountScope === right.useAccountScope &&
         (!left.useAccountScope || left.accountId === right.accountId) &&
@@ -201,9 +204,10 @@ export function unsavedOutputField(
     return draftOutputFields(draft).find((field) => stored[field] == null);
 }
 
-/** The four-mode value the preference wire stores for the draft's scope and Apply on blur. */
-export function draftApplyMode(draft: Pick<RuleEditorDraft, "scope" | "applyOnBlur">): ApplyMode {
-    return applyModeFrom(draft.scope, draft.applyOnBlur);
+export function draftReach(draft: RuleEditorDraft): RuleReachChange | null {
+    if (draft.reach !== "from") return { kind: draft.reach };
+    const date = z.iso.date().safeParse(draft.reachDate);
+    return date.success ? { kind: "from", date: Temporal.PlainDate.from(date.data) } : null;
 }
 
 /**
@@ -219,7 +223,9 @@ export function rememberedChoiceFromDraft(
         tagMode: draft.outputs.tags?.mode ?? previous.tagMode,
         useAccountScope: draft.useAccountScope,
         useAmountScope: draft.useAmountScope,
-        applyMode: draftApplyMode(draft)
+        applyMode: previous.applyMode,
+        reach: previous.reach,
+        applyOnLeaveRow: previous.applyOnLeaveRow
     };
 }
 
@@ -235,6 +241,7 @@ export function validateRuleDraft(
 ): RuleEditorValidation {
     const errors: Mutable<RuleEditorFieldErrors> = {};
 
+    if (draftReach(draft) == null) errors.reachDate = "Choose a valid start date.";
     if (draft.descriptionText.trim().length === 0) {
         errors.descriptionText = "Enter the exact description text this rule matches.";
     }
@@ -245,7 +252,7 @@ export function validateRuleDraft(
     }
 
     const amount = parseAmount(draft, currencyCode, errors);
-    const outputs = parseOutputs(draft.outputs, errors);
+    const outputs = parseOutputs(draft.outputs, errors, draft.storedOutputs);
 
     if (Object.values(errors).some((message) => message != null)) return { ok: false, errors };
 
@@ -282,7 +289,8 @@ function parseAmount(
 
 function parseOutputs(
     draft: RuleEditorOutputsDraft,
-    errors: Mutable<RuleEditorFieldErrors>
+    errors: Mutable<RuleEditorFieldErrors>,
+    stored?: RuleEditorOutputsDraft
 ): FieldRuleOutputsInput {
     if (draftOutputFields({ outputs: draft }).length === 0) {
         errors.outputs = "Add at least one output.";
@@ -292,14 +300,15 @@ function parseOutputs(
 
     if (draft.descriptionAlias != null) {
         const aliasId = draft.descriptionAlias.aliasId.trim();
-        if (aliasId.length === 0) errors.aliasId = "Choose the description alias to apply.";
+        if (aliasId.length === 0 && stored?.descriptionAlias?.aliasId !== "")
+            errors.aliasId = "Choose the description alias to apply.";
         else outputs.descriptionAlias = { aliasId };
     }
 
     if (draft.tags != null) {
         const tagIds = draft.tags.tagIds.filter((id) => id.length > 0);
         // An empty set-mode output is meaningful: it clears the row's tags.
-        if (draft.tags.mode === "add" && tagIds.length === 0) {
+        if (draft.tags.mode === "add" && tagIds.length === 0 && stored?.tags?.tagIds.length !== 0) {
             errors.tagIds = "Choose at least one tag to add.";
         } else {
             outputs.tags = { mode: draft.tags.mode, tagIds };
@@ -307,7 +316,11 @@ function parseOutputs(
     }
 
     if (draft.allocation != null) {
-        const allocations = parseAllocations(draft.allocation, errors);
+        const allocations = parseAllocations(
+            draft.allocation,
+            errors,
+            stored?.allocation != null && Object.keys(stored.allocation).length === 0
+        );
         if (allocations != null) outputs.allocation = { allocations };
     }
 
@@ -316,7 +329,8 @@ function parseOutputs(
 
 function parseAllocations(
     raw: Readonly<Record<string, string>>,
-    errors: Mutable<RuleEditorFieldErrors>
+    errors: Mutable<RuleEditorFieldErrors>,
+    allowClear: boolean
 ): Readonly<Record<string, number>> | null {
     const allocations: Record<string, number> = {};
     for (const [personId, text] of Object.entries(raw)) {
@@ -330,7 +344,7 @@ function parseAllocations(
         }
         allocations[personId] = value;
     }
-    if (Object.keys(allocations).length === 0) {
+    if (!allowClear && Object.keys(allocations).length === 0) {
         errors.allocations = "Enter at least one person's percentage.";
         return null;
     }

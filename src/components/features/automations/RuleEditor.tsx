@@ -17,7 +17,6 @@ import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import {
     Select,
     SelectContent,
@@ -37,11 +36,11 @@ import {
     type RuleEditorOption
 } from "./rule-editor-data";
 import {
-    type ApplyScope,
     draftOutputFields,
     type RuleEditorDraft,
     type RuleEditorFieldErrors
 } from "./rule-editor-model";
+import { RuleReachControl } from "./RuleReachControl";
 
 /** What the editor's title names: a new rule, an existing rule, or a rule an output joins. */
 export type RuleEditorTitle =
@@ -64,33 +63,6 @@ export interface RuleEditorDivergence {
     readonly rowValue: string;
 }
 
-/**
- * A required choice about which rule takes the pending output. `conflict`: the field already belongs
- * to another rule, and the user keeps it there (default) or moves it into the host. `ambiguous`:
- * several rules could take it and the user must pick one before Apply.
- */
-export type RuleEditorResolution =
-    | {
-          readonly kind: "conflict";
-          readonly owner: RuleEditorOption;
-          readonly host: RuleEditorOption;
-          readonly choice: "keep" | "move";
-          readonly onChoose: (choice: "keep" | "move") => void;
-          /**
-           * Whether the owner keeps other outputs after the move. `moveFieldRuleOutput` deletes the
-           * owner only when the move empties it, so the move hint must state whichever fate applies.
-           * Required: a default would state the wrong fate for one of the two cases.
-           */
-          readonly ownerKeepsOutputs: boolean;
-      }
-    | {
-          readonly kind: "ambiguous";
-          readonly candidates: readonly (RuleEditorOption & { readonly summary: string })[];
-          readonly choice: string | null;
-          readonly onChoose: (id: string) => void;
-      };
-
-/** An open "Split <field> into its own rule" preview. Nothing is written until Confirm split. */
 export interface RuleEditorSplitPreview {
     readonly field: RuleField;
     readonly onConfirm: () => void;
@@ -136,10 +108,10 @@ export interface RuleEditorProps {
     readonly lockOtherOutputs?: boolean;
     /** Outputs whose rule value disagrees with the transaction. Information, so amber, not red. */
     readonly divergence?: Partial<Record<RuleField, RuleEditorDivergence>>;
-    /** A required choice of target rule, rendered above the conditions. */
-    readonly resolution?: RuleEditorResolution;
     /** How many transactions Apply would change now. The line is hidden when undefined. */
     readonly populationCount?: number;
+    readonly exceptions?: number;
+    readonly narrower?: number;
     /** True only when the rule exists, has more than one output and nothing is pending. */
     readonly canSplit: boolean;
     /** Asks to split `field` out. The caller opens {@link splitPreview}; it acts only on confirm. */
@@ -193,10 +165,6 @@ function titleText(title: RuleEditorTitle): { readonly heading: string; readonly
     }
 }
 
-function formatReferenceDate(date: Temporal.PlainDate): string {
-    return date.toLocaleString(undefined, { day: "numeric", month: "short", year: "numeric" });
-}
-
 export function RuleEditor(props: RuleEditorProps): React.JSX.Element {
     const {
         mode,
@@ -217,7 +185,6 @@ export function RuleEditor(props: RuleEditorProps): React.JSX.Element {
         pendingStoredSummary,
         lockOtherOutputs = false,
         divergence,
-        resolution,
         populationCount,
         canSplit,
         onSplit,
@@ -227,7 +194,7 @@ export function RuleEditor(props: RuleEditorProps): React.JSX.Element {
         onCancel,
         onDelete,
         onApplyThis,
-        applyLabel = "Apply",
+        applyLabel = "Save",
         applyDisabled = false,
         idPrefix,
         registerPortal,
@@ -248,7 +215,7 @@ export function RuleEditor(props: RuleEditorProps): React.JSX.Element {
     const locked = lockOtherOutputs && pendingField != null;
     const absentFields = locked ? [] : RULE_FIELDS.filter((field) => !fields.includes(field));
     const splitAvailable = canSplit && pendingField == null && onSplit != null;
-    const unresolved = resolution?.kind === "ambiguous" && resolution.choice == null;
+
     const rowConditions = context === "transaction" ? transaction : undefined;
 
     const toggleExpanded = (field: RuleField): void =>
@@ -264,11 +231,6 @@ export function RuleEditor(props: RuleEditorProps): React.JSX.Element {
         onAddOutput(value);
     };
 
-    const newHint =
-        context === "transaction" && referenceDate != null
-            ? `Matching transactions dated ${formatReferenceDate(referenceDate)} or later, plus future imports.`
-            : "Only transactions imported from now on.";
-
     return (
         <div
             aria-label={groupLabel}
@@ -282,14 +244,6 @@ export function RuleEditor(props: RuleEditorProps): React.JSX.Element {
                     <span className="text-muted-foreground text-xs break-all">{target}</span>
                 )}
             </div>
-
-            {resolution == null ? null : (
-                <ResolutionPanel
-                    idPrefix={idPrefix}
-                    pendingField={pendingField}
-                    resolution={resolution}
-                />
-            )}
 
             <fieldset className="space-y-2">
                 <legend className="text-muted-foreground mb-1 text-xs font-medium uppercase">
@@ -402,54 +356,36 @@ export function RuleEditor(props: RuleEditorProps): React.JSX.Element {
             </fieldset>
 
             <fieldset className="space-y-2">
-                <legend className="text-muted-foreground mb-1 text-xs font-medium uppercase">
-                    Apply to
-                </legend>
-                <RadioGroup
-                    aria-label="Which transactions to update"
-                    className="gap-2"
-                    onValueChange={(value) => {
-                        const scope: ApplyScope | null =
-                            value === "all" ? "all" : value === "new" ? "new" : null;
-                        if (scope != null) set({ scope });
-                    }}
-                    value={draft.scope}
-                >
-                    <ChoiceRow
-                        hint="Every matching transaction, past and future."
-                        id={`${idPrefix}-scope-all`}
-                        label="Update all"
-                    >
-                        <RadioGroupItem
-                            aria-describedby={`${idPrefix}-scope-all-hint`}
-                            data-testid="rule-scope-all"
-                            id={`${idPrefix}-scope-all`}
-                            value="all"
-                        />
-                    </ChoiceRow>
-                    <ChoiceRow hint={newHint} id={`${idPrefix}-scope-new`} label="Update new">
-                        <RadioGroupItem
-                            aria-describedby={`${idPrefix}-scope-new-hint`}
-                            data-testid="rule-scope-new"
-                            id={`${idPrefix}-scope-new`}
-                            value="new"
-                        />
-                    </ChoiceRow>
-                </RadioGroup>
-                {context === "transaction" ? (
-                    <ChoiceRow
-                        hint="Apply automatically when focus leaves this transaction row. Unchecked: wait for Apply."
-                        id={`${idPrefix}-apply-on-blur`}
-                        label="Apply on blur"
-                    >
+                <RuleReachControl
+                    value={draft.reach}
+                    date={draft.reachDate}
+                    error={errors.reachDate}
+                    specificLabel={mode === "create" ? undefined : "Specific transactions"}
+                    onChange={(reach) =>
+                        set({
+                            reach,
+                            reachDate: draft.reachDate || referenceDate?.toString() || "",
+                            replaceExceptions: false
+                        })
+                    }
+                    onDateChange={(reachDate) => set({ reachDate, replaceExceptions: false })}
+                />
+                {props.exceptions ? (
+                    <Label className="flex gap-2">
                         <Checkbox
-                            aria-describedby={`${idPrefix}-apply-on-blur-hint`}
-                            checked={draft.applyOnBlur}
-                            data-testid="rule-apply-on-blur"
-                            id={`${idPrefix}-apply-on-blur`}
-                            onCheckedChange={(checked) => set({ applyOnBlur: checked === true })}
+                            checked={draft.replaceExceptions}
+                            onCheckedChange={(checked) =>
+                                set({ replaceExceptions: checked === true })
+                            }
                         />
-                    </ChoiceRow>
+                        Also replace {props.exceptions} exception{props.exceptions === 1 ? "" : "s"}{" "}
+                        on these rows
+                    </Label>
+                ) : null}
+                {props.narrower ? (
+                    <p className="text-muted-foreground text-xs">
+                        {props.narrower} more specific rules keep their rows.
+                    </p>
                 ) : null}
                 {populationCount == null ? null : (
                     <p className="text-muted-foreground text-xs" data-testid="rule-population">
@@ -462,7 +398,7 @@ export function RuleEditor(props: RuleEditorProps): React.JSX.Element {
             <div className="flex flex-wrap items-center gap-2 border-t pt-3">
                 <Button
                     data-testid="rule-save"
-                    disabled={applyDisabled || unresolved}
+                    disabled={applyDisabled}
                     onClick={onApply}
                     type="button"
                 >
@@ -1104,121 +1040,6 @@ function OutputValueEditor({
 }
 
 // ============================================================================
-// Resolution
-// ============================================================================
-
-function ResolutionPanel({
-    idPrefix,
-    pendingField,
-    resolution
-}: {
-    readonly idPrefix: string;
-    readonly pendingField?: RuleField;
-    readonly resolution: RuleEditorResolution;
-}): React.JSX.Element {
-    const fieldLabel = pendingField == null ? "This output" : RULE_FIELD_LABELS[pendingField];
-    const panelClass = "space-y-2 rounded-md border border-amber-500/50 bg-amber-500/10 p-3";
-    switch (resolution.kind) {
-        case "conflict":
-            return (
-                <div
-                    aria-label={`Which rule should own ${fieldLabel.toLowerCase()}`}
-                    className={panelClass}
-                    data-testid="rule-resolution"
-                    role="group"
-                >
-                    <p className="text-sm font-medium" id={`${idPrefix}-resolution-label`}>
-                        Another rule already sets {fieldLabel.toLowerCase()} on this transaction.
-                    </p>
-                    <RadioGroup
-                        aria-labelledby={`${idPrefix}-resolution-label`}
-                        className="gap-2"
-                        onValueChange={(value) => {
-                            if (value === "keep" || value === "move") resolution.onChoose(value);
-                        }}
-                        value={resolution.choice}
-                    >
-                        <ChoiceRow
-                            hint={`Only the ${fieldLabel.toLowerCase()} value changes. Every rule keeps its own transactions.`}
-                            id={`${idPrefix}-resolution-keep`}
-                            label={
-                                <span>
-                                    Update the <strong>{resolution.owner.label}</strong> (keeps
-                                    things as they are)
-                                </span>
-                            }
-                        >
-                            <RadioGroupItem
-                                aria-describedby={`${idPrefix}-resolution-keep-hint`}
-                                data-testid="rule-resolution-keep"
-                                id={`${idPrefix}-resolution-keep`}
-                                value="keep"
-                            />
-                        </ChoiceRow>
-                        <ChoiceRow
-                            hint={`${
-                                resolution.ownerKeepsOutputs
-                                    ? `The ${resolution.owner.label} keeps its other outputs.`
-                                    : `The ${resolution.owner.label} is deleted.`
-                            } ${fieldLabel} then applies wherever the ${resolution.host.label} applies.`}
-                            id={`${idPrefix}-resolution-move`}
-                            label={
-                                <span>
-                                    Move {fieldLabel.toLowerCase()} into the{" "}
-                                    <strong>{resolution.host.label}</strong>
-                                </span>
-                            }
-                        >
-                            <RadioGroupItem
-                                aria-describedby={`${idPrefix}-resolution-move-hint`}
-                                data-testid="rule-resolution-move"
-                                id={`${idPrefix}-resolution-move`}
-                                value="move"
-                            />
-                        </ChoiceRow>
-                    </RadioGroup>
-                </div>
-            );
-        case "ambiguous":
-            return (
-                <div className={panelClass} data-testid="rule-resolution">
-                    <p className="text-sm font-medium" id={`${idPrefix}-resolution-label`}>
-                        More than one rule could take {fieldLabel.toLowerCase()}. Choose one.
-                    </p>
-                    <RadioGroup
-                        aria-labelledby={`${idPrefix}-resolution-label`}
-                        aria-required
-                        className="gap-2"
-                        onValueChange={resolution.onChoose}
-                        value={resolution.choice ?? ""}
-                    >
-                        {resolution.candidates.map((candidate) => (
-                            <ChoiceRow
-                                hint={candidate.summary}
-                                id={`${idPrefix}-resolution-${candidate.id}`}
-                                key={candidate.id}
-                                label={candidate.label}
-                            >
-                                <RadioGroupItem
-                                    aria-describedby={`${idPrefix}-resolution-${candidate.id}-hint`}
-                                    data-testid={`rule-resolution-candidate-${candidate.id}`}
-                                    id={`${idPrefix}-resolution-${candidate.id}`}
-                                    value={candidate.id}
-                                />
-                            </ChoiceRow>
-                        ))}
-                    </RadioGroup>
-                </div>
-            );
-        default:
-            return assertNever(resolution);
-    }
-}
-
-// ============================================================================
-// Split preview
-// ============================================================================
-
 function draftConditionsLabel(
     draft: RuleEditorDraft,
     accounts: readonly RuleEditorOption[]

@@ -1,9 +1,8 @@
-import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 
 import {
     addDraftOutput,
-    draftApplyMode,
+    draftReach,
     draftOutputFields,
     draftRuleContentEquals,
     emptyRuleDraft,
@@ -13,7 +12,7 @@ import {
     unsavedOutputField,
     validateRuleDraft
 } from "@/components/features/automations/rule-editor-model";
-import { APPLY_MODES, applyModeFrom, type ApplyScope } from "@/lib/domain/automation/apply-mode";
+import { APPLY_MODES } from "@/lib/domain/automation/apply-mode";
 import {
     DEFAULT_REMEMBERED_CHOICE,
     type RememberedRuleChoice
@@ -39,33 +38,12 @@ describe("emptyRuleDraft", () => {
         expect(draftOutputFields(empty)).toEqual([]);
     });
 
-    it.each(APPLY_MODES)(
-        "takes scope and Apply on blur from the remembered %s choice and maps back to it",
-        (applyMode) => {
-            const remembered: RememberedRuleChoice = { ...DEFAULT_REMEMBERED_CHOICE, applyMode };
-            expect(draftApplyMode(emptyRuleDraft(remembered))).toBe(applyMode);
-        }
-    );
-});
-
-describe("scope and Apply on blur round-trip through applyModeFrom", () => {
-    it("persists exactly the four-mode value the two controls encode", () => {
-        fc.assert(
-            fc.property(
-                fc.constantFrom<ApplyScope>("all", "new"),
-                fc.boolean(),
-                (scope, applyOnBlur) => {
-                    const choice = rememberedChoiceFromDraft(
-                        draft({ scope, applyOnBlur, outputs: TAGS_ONLY }),
-                        DEFAULT_REMEMBERED_CHOICE
-                    );
-                    expect(choice.applyMode).toBe(applyModeFrom(scope, applyOnBlur));
-                    const reopened = emptyRuleDraft(choice);
-                    expect(reopened.scope).toBe(scope);
-                    expect(reopened.applyOnBlur).toBe(applyOnBlur);
-                }
-            )
-        );
+    it.each(APPLY_MODES)("starts hand-made rules at all regardless of %s", (applyMode) => {
+        expect(emptyRuleDraft({ ...DEFAULT_REMEMBERED_CHOICE, applyMode }).reach).toBe("all");
+    });
+    it("requires a valid date for a dated rule", () => {
+        expect(draftReach(draft({ reach: "from", reachDate: "2026-02-30" }))).toBeNull();
+        expect(draftReach(draft({ reach: "from", reachDate: "2026-02-28" }))?.kind).toBe("from");
     });
 });
 
@@ -281,7 +259,7 @@ describe("draftRuleContentEquals", () => {
 
     it.each<readonly [string, RuleEditorDraft]>([
         ["the same draft", STORED],
-        ["a different scope and Apply on blur", { ...STORED, scope: "new", applyOnBlur: true }],
+        ["a per-save exception choice", { ...STORED, replaceExceptions: true }],
         [
             "reordered tags",
             {

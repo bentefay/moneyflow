@@ -9,7 +9,7 @@
  */
 
 import { Check, Plus, X } from "lucide-react";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 
 import {
@@ -23,7 +23,7 @@ import {
 import { DEFAULT_TAG_COLOR, getContrastingTextColor } from "@/lib/domain";
 import { cn } from "@/lib/utils";
 
-import { tagSetChanged } from "../field-rule-proposal-state";
+import { tagSetChanged } from "../tag-set-changed";
 import {
     INNER_CELL_FOCUS_CHROME,
     PARKED_ACTION_FOCUS_CHROME,
@@ -241,15 +241,36 @@ export function InlineEditableTags({
         return () => onPopupOpenChange?.("combobox", false);
     }, [isOpen, onEditingChange, onPopupOpenChange]);
 
-    // Calculate dropdown position when opening
-    useEffect(() => {
-        if (isOpen && containerRef.current) {
-            const rect = containerRef.current.getBoundingClientRect();
-            setDropdownPosition({
-                top: rect.bottom + 4, // 4px gap below trigger
-                left: rect.left
-            });
-        }
+    // The inspector can leave the last grid row near the viewport edge.
+    useLayoutEffect(() => {
+        const anchor = containerRef.current;
+        const menu = dropdownRef.current;
+        if (!isOpen || !anchor || !menu) return;
+        const place = () => {
+            const rect = anchor.getBoundingClientRect();
+            const { width, height } = menu.getBoundingClientRect();
+            const gap = 4;
+            const below = rect.bottom + gap;
+            const above = rect.top - gap - height;
+            const top =
+                below + height + gap > window.innerHeight && above >= gap
+                    ? above
+                    : Math.max(gap, Math.min(below, window.innerHeight - height - gap));
+            const left = Math.max(gap, Math.min(rect.left, window.innerWidth - width - gap));
+            setDropdownPosition((current) =>
+                current.top === top && current.left === left ? current : { top, left }
+            );
+        };
+        place();
+        const observer = new ResizeObserver(place);
+        observer.observe(menu);
+        window.addEventListener("resize", place);
+        window.addEventListener("scroll", place, true);
+        return () => {
+            observer.disconnect();
+            window.removeEventListener("resize", place);
+            window.removeEventListener("scroll", place, true);
+        };
     }, [isOpen]);
 
     // Focus search input when dropdown opens
