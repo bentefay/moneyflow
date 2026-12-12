@@ -8,14 +8,11 @@ export { FieldRulesManager, type FieldRulesManagerProps } from "./FieldRulesMana
 export {
     type RuleEditorOption,
     type RuleEditorOptions,
-    draftFromProposal,
     draftFromRule,
-    mutationErrorToFieldErrors,
-    type RuleProposalSeed
+    mutationErrorToFieldErrors
 } from "./rule-editor-data";
 export {
     addDraftOutput,
-    type ApplyScope,
     emptyRuleDraft,
     type ResolvedRuleWrite,
     type RuleEditorDraft,
@@ -27,7 +24,6 @@ export {
     RuleEditor,
     type RuleEditorDivergence,
     type RuleEditorProps,
-    type RuleEditorResolution,
     type RuleEditorSplitPreview,
     type RuleEditorTitle,
     type RuleEditorTransaction

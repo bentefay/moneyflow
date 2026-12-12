@@ -168,28 +168,28 @@ describe("transaction page tag commit", () => {
             name: "Created locally"
         });
 
-        const proposal = await screen.findByTestId("tags-rule-proposal");
+        const proposal = await screen.findByTestId("pending-reach-tags");
         const inspector = screen.getByTestId("transaction-inspector");
         expect(proposal).toBeVisible();
-        const updateAll = screen.getByTestId("rule-scope-all");
+        const updateAll = screen.getByTestId("rule-reach-all");
         fireEvent.click(updateAll);
         expect(updateAll).toHaveAttribute("aria-checked", "true");
 
         act(() => mediaQuery.setMatches(true));
-        expect(screen.getByTestId("tags-rule-proposal")).toBe(proposal);
-        expect(screen.getByTestId("rule-scope-all")).toHaveAttribute("aria-checked", "true");
+        expect(screen.getByTestId("pending-reach-tags")).toBe(proposal);
+        expect(screen.getByTestId("rule-reach-all")).toHaveAttribute("aria-checked", "true");
 
         fireEvent.click(screen.getByTestId("transaction-inspector-toggle"));
         expect(inspector).not.toBeVisible();
-        expect(screen.getByTestId("tags-rule-proposal")).toBe(proposal);
+        expect(screen.getByTestId("pending-reach-tags")).toBe(proposal);
         expect(screen.getByTestId("transaction-inspector-automation-badge")).toBeVisible();
         fireEvent.click(screen.getByTestId("transaction-inspector-toggle"));
         expect(inspector).toBeVisible();
         expect(
             screen.queryByTestId("transaction-inspector-automation-badge")
         ).not.toBeInTheDocument();
-        expect(screen.getByTestId("tags-rule-proposal")).toBe(proposal);
-        expect(screen.getByTestId("rule-scope-all")).toHaveAttribute("aria-checked", "true");
+        expect(screen.getByTestId("pending-reach-tags")).toBe(proposal);
+        expect(screen.getByTestId("rule-reach-all")).toHaveAttribute("aria-checked", "true");
     }, 15_000);
 
     it("retains exact staged creation authority when the active cell is double-clicked again", async () => {
@@ -249,7 +249,7 @@ describe("transaction page tag commit", () => {
         fireEvent.pointerDown(destination, { button: 0, pointerId: 87 });
         fireEvent.pointerUp(destination, { button: 0, pointerId: 87 });
         fireEvent.click(destination);
-        await screen.findByTestId("tags-rule-proposal");
+        await screen.findByTestId("pending-reach-tags");
         fireEvent.click(screen.getByTestId("transaction-inspector-toggle"));
         expect(screen.getByTestId("transaction-inspector-automation-badge")).toBeVisible();
 
@@ -259,7 +259,9 @@ describe("transaction page tag commit", () => {
         await waitFor(() =>
             expect(screen.queryByTestId("transaction-row")).not.toBeInTheDocument()
         );
-        expect(requiredController().getSnapshot().automation.proposal?.owner).toEqual({
+        expect(
+            requiredController().getSnapshot().automation.pending.values().next().value?.owner
+        ).toEqual({
             field: "tags",
             transactionId: TRANSACTION_ID
         });
@@ -273,8 +275,10 @@ describe("transaction page tag commit", () => {
         fireEvent.click(restoredDescription);
         fireEvent.click(screen.getByTestId("transaction-inspector-toggle"));
 
-        expect(await screen.findByTestId("tags-rule-proposal")).toBeVisible();
-        expect(requiredController().getSnapshot().automation.proposal?.owner).toEqual({
+        expect(await screen.findByTestId("pending-reach-tags")).toBeVisible();
+        expect(
+            requiredController().getSnapshot().automation.pending.values().next().value?.owner
+        ).toEqual({
             field: "tags",
             transactionId: TRANSACTION_ID
         });
@@ -296,7 +300,7 @@ describe("transaction page tag commit", () => {
         fireEvent.pointerDown(destination, { button: 0, pointerId: 87 });
         fireEvent.pointerUp(destination, { button: 0, pointerId: 87 });
         fireEvent.click(destination);
-        await screen.findByTestId("tags-rule-proposal");
+        await screen.findByTestId("pending-reach-tags");
         fireEvent.click(screen.getByTestId("transaction-inspector-toggle"));
         expect(screen.getByTestId("transaction-inspector-automation-badge")).toBeVisible();
 
@@ -307,7 +311,9 @@ describe("transaction page tag commit", () => {
             expect(screen.queryByTestId("transaction-row")).not.toBeInTheDocument()
         );
         const filteredGeneration = requiredController().getSnapshot().generation;
-        expect(requiredController().getSnapshot().automation.proposal?.owner).toEqual({
+        expect(
+            requiredController().getSnapshot().automation.pending.values().next().value?.owner
+        ).toEqual({
             field: "tags",
             transactionId: TRANSACTION_ID
         });
@@ -323,7 +329,7 @@ describe("transaction page tag commit", () => {
         );
 
         await waitFor(() =>
-            expect(requiredController().getSnapshot().automation.proposal).toBeNull()
+            expect(requiredController().getSnapshot().automation.pending.size).toBe(0)
         );
         expect(requiredController().getSnapshot().generation).toBe(filteredGeneration);
         expect(screen.queryByTestId("transaction-row")).not.toBeInTheDocument();
@@ -355,9 +361,9 @@ describe("transaction page tag commit", () => {
 
         await waitFor(() => expect(storedTransactionTagIds(TRANSACTION_ID)).toEqual([]));
         await waitFor(() =>
-            expect(requiredController().getSnapshot().automation.proposal).toBeNull()
+            expect(requiredController().getSnapshot().automation.pending.size).toBe(0)
         );
-        expect(screen.queryByTestId("tags-rule-proposal")).not.toBeInTheDocument();
+        expect(screen.queryByTestId("pending-reach-tags")).not.toBeInTheDocument();
         expect(
             screen.queryByTestId("transaction-inspector-automation-badge")
         ).not.toBeInTheDocument();
@@ -389,7 +395,7 @@ describe("transaction page tag commit", () => {
             field: "tags",
             transactionId: TRANSACTION_ID
         });
-        expect(requiredController().getSnapshot().automation.proposal).toBeNull();
+        expect(requiredController().getSnapshot().automation.pending.size).toBe(0);
     });
 
     it("treats reordered duplicate tag state as unchanged without writing or proposing", async () => {
@@ -428,7 +434,7 @@ describe("transaction page tag commit", () => {
 
         expect(vaultActionCalls).toHaveLength(0);
         expect(storedTransactionTagIds(TRANSACTION_ID)).toEqual(["work", "food", "work"]);
-        expect(requiredController().getSnapshot().automation.proposal).toBeNull();
+        expect(requiredController().getSnapshot().automation.pending.size).toBe(0);
         expect(gridCell("tags")).toHaveAttribute("data-cell-content", "display");
     });
 
@@ -453,7 +459,7 @@ describe("transaction page tag commit", () => {
 
         await waitFor(() => expect(storedTransactionTagIds(TRANSACTION_ID)).toEqual(["work"]));
         expect(vaultActionCalls).toHaveLength(1);
-        expect(requiredController().getSnapshot().automation.proposal).toBeNull();
+        expect(requiredController().getSnapshot().automation.pending.size).toBe(0);
         expect(gridCell("tags")).toHaveAttribute("data-cell-content", "display");
     });
 
@@ -485,9 +491,9 @@ describe("transaction page tag commit", () => {
         await waitFor(() => expect(storedTransactionAllocations(TRANSACTION_ID)).toEqual({}));
         expect(transactionAllocationCalls).toHaveLength(1);
         await waitFor(() =>
-            expect(requiredController().getSnapshot().automation.proposal).toBeNull()
+            expect(requiredController().getSnapshot().automation.pending.size).toBe(0)
         );
-        expect(screen.queryByTestId("allocation-rule-proposal")).not.toBeInTheDocument();
+        expect(screen.queryByTestId("pending-reach-allocation")).not.toBeInTheDocument();
         expect(
             screen.queryByTestId("transaction-inspector-automation-badge")
         ).not.toBeInTheDocument();
@@ -521,7 +527,7 @@ describe("transaction page tag commit", () => {
         expect(transactionAllocationCalls).toHaveLength(1);
         expect(storedTransactionAllocations(TRANSACTION_ID)).toEqual({ [personId]: 25 });
         expect(gridCell(`allocation:${personId}`)).toHaveAttribute("data-cell-content", "editor");
-        expect(requiredController().getSnapshot().automation.proposal).toBeNull();
+        expect(requiredController().getSnapshot().automation.pending.size).toBe(0);
     });
 
     it("publishes no allocation proposal when the mutation boundary reports unchanged", async () => {
@@ -553,7 +559,7 @@ describe("transaction page tag commit", () => {
             expect(storedTransactionAllocations(TRANSACTION_ID)).toEqual({ [personId]: 40 })
         );
         expect(transactionAllocationCalls).toHaveLength(1);
-        expect(requiredController().getSnapshot().automation.proposal).toBeNull();
+        expect(requiredController().getSnapshot().automation.pending.size).toBe(0);
         expect(gridCell(`allocation:${personId}`)).toHaveAttribute("data-cell-content", "display");
     });
 
@@ -581,9 +587,9 @@ describe("transaction page tag commit", () => {
         fireEvent.pointerDown(sourceDescription, { button: 0, pointerId: 73 });
         fireEvent.pointerUp(sourceDescription, { button: 0, pointerId: 73 });
         fireEvent.click(sourceDescription);
-        const proposal = await screen.findByTestId("tags-rule-proposal");
-        fireEvent.click(screen.getByTestId("rule-scope-all"));
-        expect(screen.getByTestId("rule-scope-all")).toHaveAttribute("aria-checked", "true");
+        const proposal = await screen.findByTestId("pending-reach-tags");
+        fireEvent.click(screen.getByTestId("rule-reach-all"));
+        expect(screen.getByTestId("rule-reach-all")).toHaveAttribute("aria-checked", "true");
 
         scrollGridTo(HARNESS_ROW_HEIGHT * 70);
         await waitFor(() => expect(renderedRowIds()).toContain(destinationId));
@@ -592,7 +598,7 @@ describe("transaction page tag commit", () => {
         fireEvent.pointerUp(destinationDescription, { button: 0, pointerId: 74 });
         fireEvent.click(destinationDescription);
         await waitFor(() => expect(renderedRowIds()).not.toContain(sourceId));
-        expect(screen.queryByTestId("tags-rule-proposal")).not.toBeInTheDocument();
+        expect(screen.queryByTestId("pending-reach-tags")).not.toBeInTheDocument();
 
         scrollGridTo(0);
         await waitFor(() => expect(renderedRowIds()).toContain(sourceId));
@@ -601,8 +607,8 @@ describe("transaction page tag commit", () => {
         fireEvent.pointerUp(restoredSourceDescription, { button: 0, pointerId: 75 });
         fireEvent.click(restoredSourceDescription);
 
-        expect(await screen.findByTestId("tags-rule-proposal")).not.toBe(proposal);
-        expect(screen.getByTestId("rule-scope-all")).toHaveAttribute("aria-checked", "true");
+        expect(await screen.findByTestId("pending-reach-tags")).not.toBe(proposal);
+        expect(screen.getByTestId("rule-reach-all")).toHaveAttribute("aria-checked", "true");
         expect(screen.getByTestId("transaction-inspector")).toHaveAttribute(
             "data-transaction-owner",
             sourceId
@@ -632,16 +638,16 @@ describe("transaction page tag commit", () => {
         fireEvent.pointerDown(description, { button: 0, pointerId: 76 });
         fireEvent.pointerUp(description, { button: 0, pointerId: 76 });
         fireEvent.click(description);
-        expect(await screen.findByTestId("tags-rule-proposal")).toBeVisible();
+        expect(await screen.findByTestId("pending-reach-tags")).toBeVisible();
 
         const amount = gridCell("amount", sourceId);
         fireEvent.pointerDown(amount, { button: 0, pointerId: 77 });
         fireEvent.pointerUp(amount, { button: 0, pointerId: 77 });
         fireEvent.click(amount);
 
-        expect(fieldRuleCreateCalls).toHaveLength(0);
+        expect(fieldRuleCreateCalls).toHaveLength(1);
         expect(fieldRuleApplicationCalls).toHaveLength(0);
-        expect(screen.getByTestId("tags-rule-proposal")).toBeVisible();
+        expect(screen.getByTestId("pending-reach-tags")).toBeVisible();
         expect(screen.getByTestId("transaction-inspector")).toHaveAttribute(
             "data-transaction-owner",
             sourceId
@@ -685,15 +691,15 @@ describe("transaction page tag commit", () => {
             "data-transaction-owner",
             destinationId
         );
-        expect(screen.queryByTestId("tags-rule-proposal")).not.toBeInTheDocument();
+        expect(screen.queryByTestId("pending-reach-tags")).not.toBeInTheDocument();
 
         const source = gridCell("description", sourceId);
         fireEvent.pointerDown(source, { button: 0, pointerId: 79 });
         fireEvent.pointerUp(source, { button: 0, pointerId: 79 });
         fireEvent.click(source);
 
-        expect(await screen.findByTestId("tags-rule-proposal")).toBeVisible();
-        expect(screen.getByTestId("rule-description-error")).toBeVisible();
+        expect(await screen.findByTestId("pending-reach-tags")).toBeVisible();
+        expect(screen.getByRole("alert")).toBeVisible();
         expect(fieldRuleCreateCalls).toHaveLength(rejectionAttempts);
         expect(fieldRuleApplicationCalls).toHaveLength(0);
     });
@@ -749,6 +755,6 @@ describe("transaction page tag commit", () => {
             "data-transaction-owner",
             destinationId
         );
-        expect(screen.queryByTestId("tags-rule-proposal")).not.toBeInTheDocument();
+        expect(screen.queryByTestId("pending-reach-tags")).not.toBeInTheDocument();
     });
 });

@@ -10,6 +10,7 @@ import { expect, test } from "@playwright/test";
 
 import {
     activateTransactionEditor,
+    transactionGridCell,
     awaitVaultPersistence,
     createNewIdentity,
     expectTransactionCellDisplay,
@@ -300,10 +301,14 @@ test.describe("Description Aliases", () => {
 
             await partial.press("ArrowDown");
             await expectTransactionCellDisplay(partialRow, "description", "Cafe");
+            await expect(exactRow.getByTestId("description-editable")).toBeFocused();
+            await page.keyboard.press("Escape");
+            await transactionGridCell(partialRow, "description").click();
             const inspector = await openTransactionInspector(page);
-            const proposal = inspector.getByTestId("description-rule-proposal");
+            const proposal = inspector.getByTestId("pending-reach-descriptionAlias");
             await expect(proposal).toBeVisible();
-            await proposal.getByTestId("rule-cancel").click();
+            await proposal.getByRole("radio", { name: "Only this transaction" }).click();
+            await proposal.getByRole("button", { name: "Apply now" }).click();
             await expect(proposal).toHaveCount(0, { timeout: 3_000 });
 
             const unchanged = await activateTransactionEditor(partialRow, "description");

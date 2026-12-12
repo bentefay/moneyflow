@@ -6,17 +6,19 @@ import { useEffect, useLayoutEffect, useMemo, useSyncExternalStore } from "react
 
 import type { Transaction } from "@/lib/crdt/schema";
 import type { TransactionCursor } from "@/lib/crdt/transaction-cursor";
-import type { RuleField } from "@/lib/domain/automation/rules";
+import type { RuleField, FieldRuleId } from "@/lib/domain/automation/rules";
 import { assertNever } from "@/lib/utils/exhaustive";
 
 import type {
     TransactionGridAutomationEditorContext,
     TransactionGridEditorCommitResult
 } from "../cells/editor-lifecycle";
-import type {
-    RuleProposalDraftOverride,
-    RuleProposalErrorOverride
-} from "../field-rule-proposal-state";
+import {
+    clearsField,
+    type PendingRuleReach,
+    type PendingRuleReachChange,
+    type RuleReachHandlers
+} from "../pending-rule-reach";
 import {
     abortTransactionPendingActivation,
     activeTransactionGridAddress,
@@ -273,18 +275,6 @@ export function transactionAutomationOwnerEquals(
     return first.transactionId === second.transactionId && first.field === second.field;
 }
 
-function transactionAutomationOwnerKey(owner: TransactionAutomationOwner): string {
-    return `${owner.transactionId}::automation::${owner.field}`;
-}
-
-export interface TransactionAutomationProposalState {
-    readonly owner: TransactionAutomationOwner;
-    readonly draftOverride: RuleProposalDraftOverride | null;
-    readonly errorOverride: RuleProposalErrorOverride | null;
-    /** Set only by the mounted semantic proposal workflow after it derives renderable controls. */
-    readonly renderable: boolean;
-}
-
 export interface TransactionAutomationEditorState {
     readonly owner: TransactionAutomationOwner;
     readonly context: TransactionGridAutomationEditorContext;
@@ -292,7 +282,7 @@ export interface TransactionAutomationEditorState {
 
 export interface TransactionGridAutomationSnapshot {
     readonly editor: TransactionAutomationEditorState | null;
-    readonly proposal: TransactionAutomationProposalState | null;
+    readonly pending: ReadonlyMap<FieldRuleId, PendingRuleReach>;
 }
 
 export interface TransactionGridControllerSnapshot {
@@ -445,23 +435,10 @@ export interface TransactionGridWorkspaceController {
         address: TransactionGridAddress,
         result: TransactionGridEditorCommitResult
     ) => void;
-    readonly setAutomationProposalDraft: (
-        owner: TransactionAutomationOwner,
-        override: RuleProposalDraftOverride | null
-    ) => boolean;
-    readonly setAutomationProposalErrors: (
-        owner: TransactionAutomationOwner,
-        override: RuleProposalErrorOverride | null
-    ) => boolean;
-    readonly setAutomationProposalRenderable: (
-        owner: TransactionAutomationOwner,
-        renderable: boolean
-    ) => boolean;
-    readonly dismissAutomationProposal: (owner: TransactionAutomationOwner) => boolean;
-    readonly registerAutomationFinalizer: (
-        owner: TransactionAutomationOwner,
-        finalizer: () => void
-    ) => () => void;
+    readonly registerRuleReachHandlers: (handlers: RuleReachHandlers) => () => void;
+    readonly changePendingReach: (id: FieldRuleId, change: PendingRuleReachChange) => void;
+    readonly applyPendingReach: (id: FieldRuleId) => boolean;
+    readonly dismissPendingReach: (id: FieldRuleId) => void;
     readonly dispatchCellIntent: (
         address: TransactionGridAddress,
         intent: TransactionGridKeyIntent,
@@ -847,8 +824,9 @@ export function createTransactionGridWorkspaceController(
     const inspectorRegistrationVersionAtom = createAtom(0);
     const inspectorPanelOpenAtom = createAtom(false);
     const automationEditorAtom = createAtom<TransactionAutomationEditorState | null>(null);
-    const automationProposalAtom = createAtom<TransactionAutomationProposalState | null>(null);
-    const automationFinalizers = new Map<string, () => void>();
+    const pendingReachAtom = createAtom<ReadonlyMap<FieldRuleId, PendingRuleReach>>(new Map());
+    let reachHandlers: RuleReachHandlers | undefined;
+
     const failureAtom = createAtom<TransactionGridOperationError | null>(null);
     const engagementAtom = createAtom<TransactionGridRuntimeEngagement | null>(null);
     const deferredPresenceAtom = createAtom<TransactionGridDeferredPresence | null>(null);
@@ -1036,26 +1014,48 @@ export function createTransactionGridWorkspaceController(
                 );
         }
     };
+    const dismissPendingReach = (id: FieldRuleId): void => {
+        const next = new Map(pendingReachAtom.get());
+        if (next.delete(id)) pendingReachAtom.set(next);
+    };
+    const changePendingReach = (id: FieldRuleId, change: PendingRuleReachChange): void => {
+        const current = pendingReachAtom.get().get(id);
+        if (current)
+            pendingReachAtom.set(
+                new Map(pendingReachAtom.get()).set(id, { ...current, ...change })
+            );
+    };
+    const applyPendingReach = (id: FieldRuleId): boolean => {
+        const current = pendingReachAtom.get().get(id);
+        if (!current || !reachHandlers) return false;
+        const error = reachHandlers.apply(current, new Set(pendingReachAtom.get().keys()));
+        if (error != null) {
+            changePendingReach(id, { error });
+            return false;
+        }
+        dismissPendingReach(id);
+        return true;
+    };
+    const registerRuleReachHandlers = (handlers: RuleReachHandlers) => {
+        reachHandlers = handlers;
+        return () => {
+            if (reachHandlers === handlers) reachHandlers = undefined;
+        };
+    };
+    // A pointer gesture can publish the new selection before focus reaches the grid.
+    // Remember the row that owns the pending edits independently of that selection.
+    let automationOwner: TransactionId | null = null;
     const finalizeAutomationOwnerExit = (nextOwner: TransactionId | null): void => {
-        const proposal = automationProposalAtom.get();
-        if (proposal == null || proposal.owner.transactionId === nextOwner) return;
-        const key = transactionAutomationOwnerKey(proposal.owner);
-        const finalizer = automationFinalizers.get(key);
-        if (finalizer == null) return;
-        automationFinalizers.delete(key);
-        finalizer();
+        const leaving = automationOwner;
+        automationOwner = nextOwner;
+        if (leaving == null || leaving === nextOwner) return;
+        for (const entry of pendingReachAtom.get().values()) {
+            if (entry.owner.transactionId !== leaving) continue;
+            if (entry.choice === "transactions") dismissPendingReach(entry.ruleId);
+            else if (reachHandlers?.automatic && !clearsField(entry.edit))
+                applyPendingReach(entry.ruleId);
+        }
     };
-    const automationOwnerExitIsFinalized = (
-        currentOwner: TransactionId,
-        nextOwner: TransactionId
-    ): boolean => {
-        const current = automationProposalAtom.get();
-        if (current == null || current.owner.transactionId !== currentOwner) return true;
-        finalizeAutomationOwnerExit(nextOwner);
-        const remaining = automationProposalAtom.get();
-        return remaining == null || remaining.owner.transactionId !== currentOwner;
-    };
-
     const publishAutomationEditorEntry = (
         address: TransactionGridAddress,
         context: TransactionGridAutomationEditorContext
@@ -1090,65 +1090,24 @@ export function createTransactionGridWorkspaceController(
         const owner = automationOwnerForAddress(address);
         if (owner == null) return;
         if (result.status === "rejected") return;
+        const editor = automationEditorAtom.get();
         automationEditorAtom.set(null);
-        if (result.status === "unchanged") return;
-        automationProposalAtom.set({
-            draftOverride: null,
-            errorOverride: null,
-            owner,
-            renderable: false
-        });
+        if (result.status === "unchanged" || !reachHandlers) return;
+        const previous = [...pendingReachAtom.get().values()].find((entry) =>
+            transactionAutomationOwnerEquals(entry.owner, owner)
+        );
+        const context =
+            editor && transactionAutomationOwnerEquals(editor.owner, owner)
+                ? editor.context
+                : undefined;
+        const pending = reachHandlers.commit(owner, context, previous);
+        if (pending == null) return;
+        automationOwner = owner.transactionId;
+        const next = new Map(pendingReachAtom.get());
+        if (previous) next.delete(previous.ruleId);
+        next.set(pending.ruleId, pending);
+        pendingReachAtom.set(next);
     };
-    const setAutomationProposalDraft = (
-        owner: TransactionAutomationOwner,
-        override: RuleProposalDraftOverride | null
-    ): boolean => {
-        const current = automationProposalAtom.get();
-        if (current == null || !transactionAutomationOwnerEquals(current.owner, owner))
-            return false;
-        automationProposalAtom.set({ ...current, draftOverride: override });
-        return true;
-    };
-    const setAutomationProposalErrors = (
-        owner: TransactionAutomationOwner,
-        override: RuleProposalErrorOverride | null
-    ): boolean => {
-        const current = automationProposalAtom.get();
-        if (current == null || !transactionAutomationOwnerEquals(current.owner, owner))
-            return false;
-        automationProposalAtom.set({ ...current, errorOverride: override });
-        return true;
-    };
-    const setAutomationProposalRenderable = (
-        owner: TransactionAutomationOwner,
-        renderable: boolean
-    ): boolean => {
-        const current = automationProposalAtom.get();
-        if (current == null || !transactionAutomationOwnerEquals(current.owner, owner)) {
-            return false;
-        }
-        if (current.renderable === renderable) return true;
-        automationProposalAtom.set({ ...current, renderable });
-        return true;
-    };
-    const dismissAutomationProposal = (owner: TransactionAutomationOwner): boolean => {
-        const current = automationProposalAtom.get();
-        if (current == null || !transactionAutomationOwnerEquals(current.owner, owner))
-            return false;
-        automationProposalAtom.set(null);
-        return true;
-    };
-    const registerAutomationFinalizer = (
-        owner: TransactionAutomationOwner,
-        finalizer: () => void
-    ): (() => void) => {
-        const key = transactionAutomationOwnerKey(owner);
-        automationFinalizers.set(key, finalizer);
-        return () => {
-            if (automationFinalizers.get(key) === finalizer) automationFinalizers.delete(key);
-        };
-    };
-
     const getInteractionState = (): TransactionGridRuntimeInteractionState =>
         interactionStateOf(
             pendingAtom.get()?.state ?? null,
@@ -1249,7 +1208,7 @@ export function createTransactionGridWorkspaceController(
                 activeTransactionId: activePin?.transactionId ?? null,
                 automation: {
                     editor: automationEditorAtom.get(),
-                    proposal: automationProposalAtom.get()
+                    pending: pendingReachAtom.get()
                 },
                 availableInspectorBindings: availableInspectorBindings(),
                 deferredPresence: deferredPresenceAtom.get(),
@@ -1278,7 +1237,7 @@ export function createTransactionGridWorkspaceController(
                 first.activeAddress?.columnId === second.activeAddress?.columnId &&
                 first.activeTransactionId === second.activeTransactionId &&
                 first.automation.editor === second.automation.editor &&
-                first.automation.proposal === second.automation.proposal &&
+                first.automation.pending === second.automation.pending &&
                 first.inspectorHeadingRegistered === second.inspectorHeadingRegistered &&
                 first.inspectorPanelOpen === second.inspectorPanelOpen &&
                 first.availableInspectorBindings.length ===
@@ -1800,8 +1759,7 @@ export function createTransactionGridWorkspaceController(
         address: TransactionGridAddress,
         command: TransactionNavigationCommand,
         extend: boolean,
-        continuous: TransactionContinuousEditIntent = NO_TRANSACTION_CONTINUOUS_EDIT,
-        automationOwnerExit: "allow" | "require-finalized" = "allow"
+        continuous: TransactionContinuousEditIntent = NO_TRANSACTION_CONTINUOUS_EDIT
     ): TransactionGridCellCommandResult => {
         const projection = currentProjection;
         if (projection == null) return { error: { kind: "projection-unavailable" }, ok: false };
@@ -1820,13 +1778,6 @@ export function createTransactionGridWorkspaceController(
         const target = resolved.value.address;
         const reachedClampedBoundary =
             target.transactionId === origin.transactionId && target.columnId === origin.columnId;
-        if (
-            automationOwnerExit === "require-finalized" &&
-            target.transactionId !== origin.transactionId &&
-            !automationOwnerExitIsFinalized(origin.transactionId, target.transactionId)
-        ) {
-            return { ok: true, value: { kind: "handled" } };
-        }
         const nextContinuous = reachedClampedBoundary ? NO_TRANSACTION_CONTINUOUS_EDIT : continuous;
         const navigated = extend
             ? extendSelectionTo(target, nextContinuous)
@@ -2061,8 +2012,7 @@ export function createTransactionGridWorkspaceController(
                 address,
                 { direction: intent.direction, kind: "move" },
                 intent.kind === "commit-and-extend",
-                { entry, kind: "continue" },
-                "require-finalized"
+                { entry, kind: "continue" }
             );
         }
         if (intent.kind === "commit-and-move-to" || intent.kind === "commit-and-extend-to") {
@@ -2074,8 +2024,7 @@ export function createTransactionGridWorkspaceController(
                 address,
                 targetedNavigationCommand(intent.target, viewportRows),
                 intent.kind === "commit-and-extend-to",
-                { entry, kind: "continue" },
-                "require-finalized"
+                { entry, kind: "continue" }
             );
         }
         if (intent.kind === "traverse-tab") {
@@ -2086,8 +2035,7 @@ export function createTransactionGridWorkspaceController(
                     address,
                     { direction: intent.direction, kind: "tab" },
                     false,
-                    { entry: state.editor.entry, kind: "continue" },
-                    "require-finalized"
+                    { entry: state.editor.entry, kind: "continue" }
                 );
             }
         }
@@ -2849,11 +2797,10 @@ export function createTransactionGridWorkspaceController(
         publishAutomationEditorEntry,
         publishAutomationEditorCancellation,
         publishAutomationEditorCommit,
-        setAutomationProposalDraft,
-        setAutomationProposalErrors,
-        setAutomationProposalRenderable,
-        dismissAutomationProposal,
-        registerAutomationFinalizer,
+        changePendingReach,
+        dismissPendingReach,
+        applyPendingReach,
+        registerRuleReachHandlers,
         dispatchCellIntent,
         registerCellClearHandler: (handler) => {
             cellClearHandler = handler;
@@ -3037,11 +2984,10 @@ export function createTransactionGridWorkspaceController(
                 previousCursor != null &&
                 (!sameCursorOrder(previousCursor, cursor) ||
                     !sameColumnOrder(selectableColumnIds, nextSelectableColumnIds));
-            const previousAutomationOwner = automationProposalAtom.get()?.owner ?? null;
-            const automationOwnerRetired =
-                previousAutomationOwner != null &&
-                isTransactionCanonicallyLive?.(previousAutomationOwner.transactionId) === false;
-
+            for (const entry of pendingReachAtom.get().values()) {
+                if (isTransactionCanonicallyLive?.(entry.owner.transactionId) === false)
+                    dismissPendingReach(entry.ruleId);
+            }
             selectableColumnIds = nextSelectableColumnIds;
             currentCursor = cursor;
             if (previousProjection == null || previousCursor == null) {
@@ -3051,9 +2997,6 @@ export function createTransactionGridWorkspaceController(
                     generation: generationAtom.get(),
                     selectableColumnIds: nextSelectableColumnIds
                 });
-                if (automationOwnerRetired && previousAutomationOwner != null) {
-                    dismissAutomationProposal(previousAutomationOwner);
-                }
                 return null;
             }
             if (!structureChanged) {
@@ -3063,9 +3006,6 @@ export function createTransactionGridWorkspaceController(
                     generation: generationAtom.get(),
                     selectableColumnIds: nextSelectableColumnIds
                 });
-                if (automationOwnerRetired && previousAutomationOwner != null) {
-                    dismissAutomationProposal(previousAutomationOwner);
-                }
                 return null;
             }
 
@@ -3136,9 +3076,6 @@ export function createTransactionGridWorkspaceController(
                     ? (activeAddressOf(outcome.value.state)?.transactionId ?? null)
                     : null;
                 finalizeAutomationOwnerExit(nextAutomationTransactionOwner);
-                if (automationOwnerRetired && previousAutomationOwner != null) {
-                    dismissAutomationProposal(previousAutomationOwner);
-                }
                 if (outcome.ok) {
                     publishInteractionState(
                         outcome.value.state,

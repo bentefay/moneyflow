@@ -3,21 +3,17 @@
 /**
  * The Automations page: a list of grouped rules beside the shared {@link RuleEditor}.
  *
- * Each rule is named by its conditions and lists its output fields. Selecting one opens it in the
- * editor; New rule opens an empty one. Apply writes the rule, then applies the rule set at the
- * chosen scope: Update all rewrites every matching transaction now, while Update new on this page,
- * which has no transaction to date from, leaves existing rows alone and lets future imports pick the
- * rule up. Application only ever goes through the engine via `useApplyFieldRules`, so this component
- * never writes a transaction, allocation or alias itself.
+ * Save applies the chosen reach in a single vault action after previewing changes.
  */
 
-import { useMemo, useState } from "react";
+import { useState } from "react";
+import { Temporal } from "temporal-polyfill";
 
 import { Button } from "@/components/ui/button";
 import { usePubkeyHash } from "@/hooks/use-identity";
 import {
     useActiveFieldRules,
-    useApplyFieldRules,
+    useFieldRuleReachActions,
     useFieldRuleActions,
     usePersistAutomationPreference,
     useUserAutomationChoice,
@@ -25,7 +21,12 @@ import {
 } from "@/lib/crdt";
 import { type BulkFieldRuleEntry } from "@/lib/crdt/field-rules";
 import { type RememberedRuleChoice } from "@/lib/domain/automation/preferences";
-import { type FieldRule, type RuleField, ruleOutputFields } from "@/lib/domain/automation/rules";
+import {
+    type FieldRule,
+    type RuleField,
+    type RuleReachKind,
+    ruleOutputFields
+} from "@/lib/domain/automation/rules";
 import { cn } from "@/lib/utils";
 
 import {
@@ -43,6 +44,7 @@ import {
     type RuleEditorDraft,
     type RuleEditorFieldErrors,
     unsavedOutputField,
+    draftReach,
     validateRuleDraft
 } from "./rule-editor-model";
 import { RuleEditor, type RuleEditorSplitPreview, type RuleEditorTitle } from "./RuleEditor";
@@ -82,6 +84,7 @@ export interface FieldRulesManagerProps {
     readonly className?: string;
 }
 
+const REACH_GROUPS: readonly RuleReachKind[] = ["all", "from", "transactions"];
 export function FieldRulesManager({ className }: FieldRulesManagerProps): React.JSX.Element {
     const rules = useActiveFieldRules();
     const options = useRuleEditorOptions();
@@ -89,8 +92,8 @@ export function FieldRulesManager({ className }: FieldRulesManagerProps): React.
     const pubkeyHash = usePubkeyHash();
     const remembered = useUserAutomationChoice(pubkeyHash);
 
-    const { create, update, remove, split } = useFieldRuleActions();
-    const { applyAll } = useApplyFieldRules();
+    const { remove, split } = useFieldRuleActions();
+    const { setReach, createAndApply } = useFieldRuleReachActions();
     const persistPreference = usePersistAutomationPreference();
 
     const currencyCode = preferences?.defaultCurrency ?? "USD";
@@ -127,22 +130,31 @@ export function FieldRulesManager({ className }: FieldRulesManagerProps): React.
         setSplitField(null);
     };
 
-    const populationCandidate = useMemo<RulePopulationCandidate | null>(() => {
+    const storedDraft =
+        selectedRule == null ? null : draftFromRule(selectedRule, currencyCode, remembered);
+    const reachOnly =
+        draft != null &&
+        storedDraft != null &&
+        draftRuleContentEquals(
+            { ...draft, reach: storedDraft.reach, reachDate: storedDraft.reachDate },
+            storedDraft
+        );
+    const getCandidate = (): RulePopulationCandidate | null => {
         if (draft == null || target == null) return null;
         const validation = validateRuleDraft(draft, currencyCode);
-        if (!validation.ok) return null;
+        const reach = draftReach(draft);
+        if (!validation.ok || !reach) return null;
         return {
             id: target.mode === "edit" ? target.ruleId : "automations-page-draft",
             descriptionText: draft.descriptionText.trim(),
-            write: validation.value
+            write: validation.value,
+            reach,
+            reachOnly,
+            replaceExceptions: draft.replaceExceptions
         };
-    }, [currencyCode, draft, target]);
-    const populationCount = useRulePopulationCount({
-        candidate: populationCandidate,
-        scope: draft?.scope ?? "all",
-        // Update new on this page means future imports, so nothing changes now.
-        referenceDate: null
-    });
+    };
+    const populationCandidate = getCandidate();
+    const population = useRulePopulationCount({ candidate: populationCandidate });
 
     const handleApply = (): void => {
         if (draft == null || target == null) return;
@@ -151,33 +163,39 @@ export function FieldRulesManager({ className }: FieldRulesManagerProps): React.
             setErrors(validation.errors);
             return;
         }
-        const { accountId, amount, outputs } = validation.value;
+        const reach = draftReach(draft);
+        if (!reach) return;
+        if (target.mode === "create" && reach.kind === "transactions") return;
         const result =
-            target.mode === "create"
-                ? create({
+            target.mode === "create" && reach.kind !== "transactions"
+                ? createAndApply({
                       id: crypto.randomUUID(),
                       descriptionText: draft.descriptionText.trim(),
-                      accountId,
-                      amount,
-                      outputs,
-                      createdAtEpochMs: Date.now()
+                      ...validation.value,
+                      createdAtEpochMs: Temporal.Now.instant().epochMilliseconds,
+                      reach,
+                      replaceExceptions: draft.replaceExceptions
                   })
-                : update({ id: target.ruleId, accountId, amount, outputs });
+                : target.mode === "edit"
+                  ? setReach({
+                        id: target.ruleId,
+                        reach,
+                        update: reachOnly ? undefined : validation.value,
+                        replaceExceptions: draft.replaceExceptions
+                    })
+                  : null;
+        if (!result) return;
         if (!result.ok) {
             setErrors(mutationErrorToFieldErrors(result.error));
             return;
         }
-
-        if (draft.scope === "all") {
-            const { applied, rejected } = countOutcomes(applyAll());
-            setStatus(`Applied to all: ${applied} updated, ${rejected} rejected.`);
-        } else {
-            setStatus("Saved. New imports will be updated.");
-        }
-
+        const { rejected } = countOutcomes(result.value.entries);
+        setStatus(
+            `Saved. ${result.value.appliedCount} transactions updated, ${rejected} rejected.`
+        );
         const choice = rememberedChoiceFromDraft(draft, remembered);
         if (pubkeyHash != null) persistPreference({ pubkeyHash, choice });
-        openRule(result.value, choice);
+        openRule(result.value.rule, choice);
     };
 
     const handleDelete = (ruleId: string): void => {
@@ -214,8 +232,7 @@ export function FieldRulesManager({ className }: FieldRulesManagerProps): React.
     // Split rewrites the stored rule, so it is offered only while the draft still IS the stored rule:
     // pressing it over unsaved edits would discard them, and an output added but not saved has
     // nothing stored to split. That added output is marked pending instead.
-    const storedDraft =
-        selectedRule == null ? null : draftFromRule(selectedRule, currencyCode, remembered);
+
     const pendingField =
         draft == null || storedDraft == null
             ? undefined
@@ -276,39 +293,75 @@ export function FieldRulesManager({ className }: FieldRulesManagerProps): React.
                 {rules.length === 0 ? (
                     <div />
                 ) : (
-                    <ul aria-label="Automation rules" className="space-y-2" data-testid="rule-list">
-                        {rules.map((rule) => {
-                            const selected = selectedRule?.id === rule.id;
-                            return (
-                                <li key={rule.id}>
-                                    <button
-                                        aria-current={selected ? "true" : undefined}
-                                        className={cn(
-                                            "hover:bg-accent focus-visible:ring-ring/50 grid w-full gap-0.5 rounded-md border px-3 py-2 text-left outline-none focus-visible:ring-[3px]",
-                                            selected && "border-primary bg-accent"
-                                        )}
-                                        data-testid={`rule-item-${rule.id}`}
-                                        onClick={() => {
-                                            setStatus(null);
-                                            openRule(rule, remembered);
-                                        }}
-                                        type="button"
-                                    >
-                                        <span className="text-sm break-all">
-                                            {ruleConditionsLabel(
-                                                rule,
-                                                options.accounts,
-                                                currencyCode
-                                            )}
-                                        </span>
-                                        <span className="text-muted-foreground text-xs">
-                                            {outputFieldsLabel(rule)}
-                                        </span>
-                                    </button>
-                                </li>
+                    <div
+                        aria-label="Automation rules"
+                        className="space-y-3"
+                        data-testid="rule-list"
+                    >
+                        {REACH_GROUPS.map((kind) => {
+                            const group = rules.filter((rule) => rule.reach.kind === kind);
+                            const label =
+                                kind === "all"
+                                    ? "Applied to everything"
+                                    : kind === "from"
+                                      ? "Applied from a date"
+                                      : "Applied to specific transactions";
+                            const items = (
+                                <ul className="space-y-2">
+                                    {" "}
+                                    {group.map((rule) => {
+                                        const selected = selectedRule?.id === rule.id;
+                                        return (
+                                            <li key={rule.id}>
+                                                <button
+                                                    aria-current={selected ? "true" : undefined}
+                                                    className={cn(
+                                                        "hover:bg-accent focus-visible:ring-ring/50 grid w-full gap-0.5 rounded-md border px-3 py-2 text-left outline-none focus-visible:ring-[3px]",
+                                                        selected && "border-primary bg-accent"
+                                                    )}
+                                                    data-testid={`rule-item-${rule.id}`}
+                                                    onClick={() => {
+                                                        setStatus(null);
+                                                        openRule(rule, remembered);
+                                                    }}
+                                                    type="button"
+                                                >
+                                                    <span className="text-sm break-all">
+                                                        {ruleConditionsLabel(
+                                                            rule,
+                                                            options.accounts,
+                                                            currencyCode
+                                                        )}
+                                                    </span>
+                                                    <span className="text-muted-foreground text-xs">
+                                                        {outputFieldsLabel(rule)}
+                                                        {rule.reach.kind === "from"
+                                                            ? " · " + rule.reach.date.toString()
+                                                            : ""}
+                                                    </span>
+                                                </button>
+                                            </li>
+                                        );
+                                    })}
+                                </ul>
+                            );
+                            return kind === "transactions" ? (
+                                <details key={kind}>
+                                    <summary className="cursor-pointer py-2 text-sm font-medium">
+                                        {label} ({group.length})
+                                    </summary>
+                                    {items}
+                                </details>
+                            ) : (
+                                <section key={kind}>
+                                    <h3 className="py-2 text-sm font-medium">
+                                        {label} ({group.length})
+                                    </h3>
+                                    {items}
+                                </section>
                             );
                         })}
-                    </ul>
+                    </div>
                 )}
 
                 {draft != null && target != null ? (
@@ -316,7 +369,7 @@ export function FieldRulesManager({ className }: FieldRulesManagerProps): React.
                         <RuleEditor
                             accounts={options.accounts}
                             aliases={options.aliases}
-                            applyLabel={target.mode === "create" ? "Create and apply" : "Apply"}
+                            applyLabel="Save"
                             canSplit={splittable}
                             context="standalone"
                             currencyCode={currencyCode}
@@ -337,7 +390,9 @@ export function FieldRulesManager({ className }: FieldRulesManagerProps): React.
                             onSplit={target.mode === "edit" ? setSplitField : undefined}
                             pendingField={pendingField}
                             people={options.people}
-                            populationCount={populationCount}
+                            populationCount={population?.count}
+                            exceptions={population?.exceptions}
+                            narrower={population?.narrower}
                             splitPreview={splitPreview}
                             tags={options.tags}
                             title={editorTitle}

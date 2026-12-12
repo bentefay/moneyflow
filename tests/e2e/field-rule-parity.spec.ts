@@ -274,18 +274,19 @@ test.describe("Manual-row applicability", () => {
     });
 });
 
-test.describe("Apply-scope persistence", () => {
-    test("the scope choice is remembered and restored on reopen", async ({ page }) => {
+test.describe("Reach persistence", () => {
+    test("a saved date belongs to its rule and new rules default to all", async ({ page }) => {
         await createNewIdentity(page);
         await createTag(page, "Coffee");
 
-        await test.step("a fresh editor starts on the conservative Update new", async () => {
+        await test.step("a fresh editor starts at all matching", async () => {
             await openCreateEditor(page);
-            await expect(page.getByRole("radio", { name: "Update new" })).toBeChecked();
+            await expect(page.getByRole("radio", { name: "All matching" })).toBeChecked();
         });
 
-        await test.step("create a rule after choosing the non-default scope", async () => {
-            await page.getByRole("radio", { name: "Update all" }).click();
+        await test.step("create a dated rule", async () => {
+            await page.getByRole("radio", { name: "From this date" }).click();
+            await page.getByLabel("Reach start date").fill("2026-07-25");
             await page.getByLabel(/exact description text/i).fill("COFFEE SHOP 123");
             await addOutput(page, "Tags");
             await page
@@ -295,10 +296,11 @@ test.describe("Apply-scope persistence", () => {
             await createRuleFromEditor(page, "COFFEE SHOP 123");
         });
 
-        await test.step("a freshly opened editor restores the remembered scope", async () => {
+        await test.step("the stored rule keeps its date while a new rule starts at all", async () => {
+            await expect(page.getByLabel("Reach start date")).toHaveValue("2026-07-25");
             await openCreateEditor(page);
-            await expect(page.getByRole("radio", { name: "Update all" })).toBeChecked();
-            await expect(page.getByRole("radio", { name: "Update new" })).not.toBeChecked();
+            await expect(page.getByRole("radio", { name: "All matching" })).toBeChecked();
+            await expect(page.getByRole("radio", { name: "From this date" })).not.toBeChecked();
         });
     });
 });

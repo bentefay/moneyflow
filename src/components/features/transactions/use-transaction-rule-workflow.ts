@@ -14,7 +14,7 @@ import { type Temporal } from "temporal-polyfill";
 import { usePubkeyHash } from "@/hooks/use-identity";
 import {
     useAccounts,
-    useApplyFieldRules,
+    useFieldRuleReachActions,
     useApplyFieldRulesToTransaction,
     useFieldRuleActions,
     usePersistAutomationPreference,
@@ -35,6 +35,8 @@ import {
     rememberedChoiceFromDraft,
     type RuleEditorDraft,
     type RuleEditorFieldErrors,
+    draftReach,
+    draftRuleContentEquals,
     validateRuleDraft
 } from "../automations/rule-editor-model";
 import { useRuleEditorOptions } from "../automations/use-rule-editor-options";
@@ -77,10 +79,12 @@ export interface TransactionRuleWorkflow {
     readonly errors: RuleEditorFieldErrors;
     readonly options: RuleEditorOptions;
     readonly currencyCode: string;
-    /** The user's remembered scope and Apply on blur, which seed the draft's apply choice. */
+    /** The user's remembered tag mode and pending reach preferences. */
     readonly remembered: RememberedRuleChoice;
     /** How many transactions Apply would change now; `undefined` while the draft is invalid. */
     readonly populationCount: number | undefined;
+    readonly exceptions: number;
+    readonly narrower: number;
     readonly setDraft: (next: RuleEditorDraft) => void;
     readonly addOutput: (field: RuleField) => void;
     /** Discard in-progress edits, reverting to the rule as stored. */
@@ -98,6 +102,7 @@ export interface TransactionRuleWorkflow {
 export function useTransactionRuleWorkflow(params: {
     readonly transactionId: string;
     readonly rule: FieldRule;
+    readonly retained?: ReadonlySet<string>;
     readonly accountId: string;
     /** The row's date: Update new counts from it, inclusive. */
     readonly referenceDate: Temporal.PlainDate;
@@ -107,8 +112,8 @@ export function useTransactionRuleWorkflow(params: {
     const options = useRuleEditorOptions();
     const currencyCode = useTransactionCurrencyCode(accountId);
     const { remembered, remember } = useRememberedRuleChoice();
-    const { update, remove, split } = useFieldRuleActions();
-    const { applyAll, applyNewerThan } = useApplyFieldRules();
+    const { remove, split } = useFieldRuleActions();
+    const { setReach } = useFieldRuleReachActions();
     const applyToTransaction = useApplyFieldRulesToTransaction();
 
     const [draftOverride, setDraftOverride] = useState<RuleEditorDraft | null>(null);
@@ -121,17 +126,26 @@ export function useTransactionRuleWorkflow(params: {
     );
     const draft = draftOverride ?? baselineDraft;
 
+    const reachOnly = draftRuleContentEquals(
+        { ...draft, reach: baselineDraft.reach, reachDate: baselineDraft.reachDate },
+        baselineDraft
+    );
     const populationCandidate = useMemo<RulePopulationCandidate | null>(() => {
         const validation = validateRuleDraft(draft, currencyCode);
-        return validation.ok
-            ? { id: rule.id, descriptionText: rule.descriptionText, write: validation.value }
+        const reach = draftReach(draft);
+        return validation.ok && reach
+            ? {
+                  id: rule.id,
+                  descriptionText: rule.descriptionText,
+                  write: validation.value,
+                  reach,
+                  replaceExceptions: draft.replaceExceptions,
+                  retained: params.retained,
+                  reachOnly
+              }
             : null;
-    }, [currencyCode, draft, rule.descriptionText, rule.id]);
-    const populationCount = useRulePopulationCount({
-        candidate: populationCandidate,
-        scope: draft.scope,
-        referenceDate
-    });
+    }, [currencyCode, draft, rule.descriptionText, rule.id, params.retained, reachOnly]);
+    const population = useRulePopulationCount({ candidate: populationCandidate });
 
     const resetDraft = useCallback(() => {
         setDraftOverride(null);
@@ -154,28 +168,23 @@ export function useTransactionRuleWorkflow(params: {
             setErrors(validation.errors);
             return false;
         }
-        const { accountId: ruleAccountId, amount, outputs } = validation.value;
-        const result = update({ id: rule.id, accountId: ruleAccountId, amount, outputs });
+        const reach = draftReach(draft);
+        if (!reach) return false;
+        const result = setReach({
+            id: rule.id,
+            reach,
+            update: reachOnly ? undefined : validation.value,
+            replaceExceptions: draft.replaceExceptions,
+            retainedRuleIds: params.retained
+        });
         if (!result.ok) {
             setErrors(mutationErrorToFieldErrors(result.error));
             return false;
         }
-        if (draft.scope === "new") applyNewerThan(referenceDate);
-        else applyAll();
         remember(draft);
         resetDraft();
         return true;
-    }, [
-        applyAll,
-        applyNewerThan,
-        currencyCode,
-        draft,
-        referenceDate,
-        remember,
-        resetDraft,
-        rule.id,
-        update
-    ]);
+    }, [currencyCode, draft, resetDraft, rule.id, setReach, remember, reachOnly, params.retained]);
 
     const removeRule = useCallback((): boolean => {
         const result = remove({ id: rule.id, deletedAtEpochMs: Date.now() });
@@ -216,7 +225,9 @@ export function useTransactionRuleWorkflow(params: {
         options,
         currencyCode,
         remembered,
-        populationCount,
+        populationCount: population?.count,
+        exceptions: population?.exceptions ?? 0,
+        narrower: population?.narrower ?? 0,
         setDraft,
         addOutput,
         resetDraft,

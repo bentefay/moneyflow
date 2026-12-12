@@ -46,6 +46,8 @@ import {
     readUserTransactionInspectorOpen
 } from "./display-preferences";
 import {
+    applyPendingFieldRule,
+    type ApplyPendingFieldRuleInput,
     type CreateFieldRuleFromEditInput,
     type CreateFieldRuleFromEditValue,
     type CreateFieldRuleInput,
@@ -81,12 +83,17 @@ import {
     applyFieldRulesToNewerTransactions,
     type BulkFieldRuleEntry,
     readActiveFieldRules,
-    readRulePopulation
+    readRulePopulation,
+    readRulePopulationRow
 } from "./field-rules";
 import { commitImportBatch, type CommitImportBatchInput } from "./import-commit";
 import { startVaultMaintenanceScheduler } from "./maintenance";
 import type { VaultMirror } from "./mirror";
-import { getActivePublicTransactionIdentities, getAllTransactions } from "./queries";
+import {
+    findTransactionById,
+    getActivePublicTransactionIdentities,
+    getAllTransactions
+} from "./queries";
 import {
     getTransactionMaintenanceShadowIdentity,
     isPublicTransaction,
@@ -1190,8 +1197,8 @@ export function useCommitImportBatch(): (
  * VaultState (the `fieldRules` collection is present on both, but reusing the P17A reader keeps a
  * single decode/precedence source of truth).
  */
-export function useActiveFieldRules(): readonly FieldRule[] {
-    return useInternalVaultSelector((state) => readActiveFieldRules(state));
+export function useActiveFieldRules(retained?: ReadonlySet<string>): readonly FieldRule[] {
+    return useInternalVaultSelector((state) => readActiveFieldRules(state, retained));
 }
 
 /**
@@ -1199,8 +1206,8 @@ export function useActiveFieldRules(): readonly FieldRule[] {
  * changes. Hand it to the engine wherever winners, targets or counts are computed per render, so
  * each subject tests only the rules sharing its text.
  */
-export function useActiveFieldRuleIndex(): RuleIndex {
-    const rules = useActiveFieldRules();
+export function useActiveFieldRuleIndex(retained?: ReadonlySet<string>): RuleIndex {
+    const rules = useActiveFieldRules(retained);
     return useMemo(() => buildRuleIndex(rules), [rules]);
 }
 
@@ -1269,6 +1276,14 @@ export function useFieldRuleActions(): FieldRuleActions {
 
 /** Reach mutation callbacks (`specs/017-rule-reach`), each one grouped undo step. */
 export interface FieldRuleReachActions {
+    readonly applyPending: (
+        input: ApplyPendingFieldRuleInput
+    ) => FieldRuleMutationOutcome<FieldRuleApplicationValue>;
+    readonly readRow: (transactionId: string) => RulePopulationTransaction | null;
+    readonly createAndApply: (
+        input: CreateFieldRuleInput & { replaceExceptions: boolean }
+    ) => FieldRuleMutationOutcome<FieldRuleApplicationValue>;
+
     /** Records a finished cell edit as a one-row rule, or updates the row's existing one. */
     readonly createFromEdit: (
         input: CreateFieldRuleFromEditInput
@@ -1293,6 +1308,35 @@ export interface FieldRuleReachActions {
  * VaultState where alias application can reach `descriptionAliases`.
  */
 export function useFieldRuleReachActions(): FieldRuleReachActions {
+    const store = useInternalVaultContext();
+    const readRow = useCallback(
+        (id: string) => {
+            const state = store.getState();
+            const found = findTransactionById(state.transactions, id);
+            return found == null || found.transaction.deletedAt != null
+                ? null
+                : readRulePopulationRow(found.transaction, state.descriptionAliases);
+        },
+        [store]
+    );
+    const applyPending = useInternalVaultAction(
+        (state, input: ApplyPendingFieldRuleInput) => applyPendingFieldRule(state, input),
+        []
+    );
+    const createAndApply = useInternalVaultAction(
+        (state, input: CreateFieldRuleInput & { replaceExceptions: boolean }) => {
+            const created = createFieldRule(state, input);
+            if (!created.ok) return created;
+            const rule = created.value;
+            return setFieldRuleReach(state, {
+                id: rule.id,
+                reach: rule.reach,
+                replaceExceptions: input.replaceExceptions,
+                update: { accountId: rule.accountId, amount: rule.amount, outputs: rule.outputs }
+            });
+        },
+        []
+    );
     const createFromEdit = useInternalVaultAction(
         (state, input: CreateFieldRuleFromEditInput) => createFieldRuleFromEdit(state, input),
         []
@@ -1311,8 +1355,16 @@ export function useFieldRuleReachActions(): FieldRuleReachActions {
         []
     );
     return useMemo(
-        () => ({ createFromEdit, setReach, extendToTransaction, fold }),
-        [createFromEdit, setReach, extendToTransaction, fold]
+        () => ({
+            createFromEdit,
+            setReach,
+            extendToTransaction,
+            fold,
+            applyPending,
+            readRow,
+            createAndApply
+        }),
+        [createFromEdit, setReach, extendToTransaction, fold, applyPending, readRow, createAndApply]
     );
 }
 

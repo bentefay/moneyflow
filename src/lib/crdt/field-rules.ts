@@ -184,16 +184,22 @@ export function readRulePopulation(
 ): readonly RulePopulationTransaction[] {
     return getAllTransactions(transactions)
         .filter((transaction) => transaction.deletedAt == null)
-        .map((transaction) => {
-            const aliasId = transaction.descriptionAliasId;
-            return {
-                subject: subjectForTransaction(transaction, aliases),
-                date: transaction.date,
-                aliasId: aliasId == null ? null : (resolveAlias(aliasId, aliases)?.id ?? null),
-                tagIds: [...transaction.tagIds],
-                allocations: explicitAllocations(transaction.allocations)
-            };
-        });
+        .map((transaction) => readRulePopulationRow(transaction, aliases));
+}
+
+/** Read the committed row directly, before React publishes its next render. */
+export function readRulePopulationRow(
+    transaction: Transaction,
+    aliases: VaultState["descriptionAliases"]
+): RulePopulationTransaction {
+    const aliasId = transaction.descriptionAliasId;
+    return {
+        subject: subjectForTransaction(transaction, aliases),
+        date: transaction.date,
+        aliasId: aliasId == null ? null : (resolveAlias(aliasId, aliases)?.id ?? null),
+        tagIds: [...transaction.tagIds],
+        allocations: explicitAllocations(transaction.allocations)
+    };
 }
 
 /** The match subject of one stored transaction, projected exactly as application projects it. */

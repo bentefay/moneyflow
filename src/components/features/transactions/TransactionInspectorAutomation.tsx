@@ -1,62 +1,51 @@
 "use client";
 
-/**
- * The inspector's Automation section: one shared {@link RuleEditor} card per rule that wins a field
- * on the active row, most specific first, plus the pending proposal card when the user has just
- * changed a field.
- *
- * The proposal card folds in the rule it would extend, so that rule is never shown twice. Every card
- * registers with the grid controller under its own binding, and the section heading is a registered
- * control too: each handler that can unmount the focused card moves focus to the heading first, so
- * focus never falls to the document and the controller never mistakes a click for leaving the
- * inspector.
- */
+/** Winning rules and pending reach choices share the inspector's focus ownership. */
+import { useCallback, useId, useMemo, useRef, useState } from "react";
+import { Temporal } from "temporal-polyfill";
 
-import { useCallback, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
-import type { Temporal } from "temporal-polyfill";
-
-import { useActiveFieldRuleIndex } from "@/lib/crdt";
-import type { RuleExtensionTarget } from "@/lib/domain/automation/extension";
+import { Button } from "@/components/ui/button";
+import { usePubkeyHash } from "@/hooks/use-identity";
 import {
+    useActiveFieldRules,
+    useRulePopulation,
+    useFieldRuleReachActions,
+    useUserAutomationChoice
+} from "@/lib/crdt";
+import { resolveRuleFoldOffer } from "@/lib/domain/automation/extension";
+import { pendingReachAction } from "@/lib/domain/automation/pending-reach";
+import { buildRuleIndex } from "@/lib/domain/automation/rule-index";
+import {
+    fieldAppliesToManual,
+    ruleMatchesSubject,
+    selectWinningRule
+} from "@/lib/domain/automation/rules";
+import {
+    primaryOutputField,
     type FieldRule,
     type RuleField,
     type RuleMatchSubject,
     ruleOutputFields
 } from "@/lib/domain/automation/rules";
-import { assertNever } from "@/lib/utils/exhaustive";
 
 import {
+    RULE_FIELD_LABELS,
     currentValueLabel,
     draftFromRule,
     draftOutputsFromRule,
     formatAmountForRuleLabel,
     outputValueSummary,
-    pickDraftOutput,
-    ruleConditionsLabel,
-    type RuleEditorOption,
-    type RuleEditorOptions,
-    ruleOutputsLabel,
-    ruleOutputsSummary
+    ruleConditionsLabel
 } from "../automations/rule-editor-data";
-import {
-    draftRuleContentEquals,
-    type RuleEditorDraft,
-    unsavedOutputField,
-    validateRuleDraft
-} from "../automations/rule-editor-model";
+import { draftRuleContentEquals, unsavedOutputField } from "../automations/rule-editor-model";
 import {
     RuleEditor,
     type RuleEditorDivergence,
-    type RuleEditorResolution,
     type RuleEditorSplitPreview,
     type RuleEditorTitle,
     type RuleEditorTransaction
 } from "../automations/RuleEditor";
-import {
-    type RulePopulationCandidate,
-    useRulePopulationCount
-} from "../automations/use-rule-population-count";
-import { proposalPredicate } from "./field-rule-proposal-state";
+import { previewReach } from "../automations/use-rule-population-count";
 import {
     computeRuleCardStates,
     type RobotCurrentValue,
@@ -64,20 +53,14 @@ import {
 } from "./field-rule-robot-state";
 import {
     useTransactionGridControllerSnapshot,
-    type TransactionAutomationOwner,
     type TransactionGridWorkspaceController
 } from "./hooks/useTransactionGridController";
+import { PendingReachPanel } from "./PendingReachPanel";
 import type {
     TransactionId,
     TransactionInspectorBindingRegistration,
     TransactionInspectorControlBinding
 } from "./table-model";
-import {
-    type FieldRuleProposalPersistence,
-    type FieldRuleProposalWorkflow,
-    type RuleProposalResolution,
-    useFieldRuleProposal
-} from "./use-field-rule-proposal";
 import { useTransactionRuleWorkflow } from "./use-transaction-rule-workflow";
 
 export interface TransactionInspectorAutomationContext {
@@ -96,18 +79,6 @@ export interface TransactionInspectorAutomationProps {
 const HEADING_BINDING: TransactionInspectorControlBinding = {
     action: "automation",
     kind: "action"
-};
-
-/** Stands in for a field value when no proposal is pending: an empty tag set proposes nothing. */
-const NO_PROPOSAL_CURRENT: RobotCurrentValue = { currentTagIds: [], field: "tags" };
-
-const NO_EXCLUDED_RULES: readonly string[] = [];
-
-/** The proposal card's test id per field, unchanged from the per-field proposal it replaced. */
-const PROPOSAL_TEST_IDS: Readonly<Record<RuleField, string>> = {
-    descriptionAlias: "description-rule-proposal",
-    tags: "tags-rule-proposal",
-    allocation: "allocation-rule-proposal"
 };
 
 type RegisterElement = (element: HTMLDivElement | null) => void | (() => void);
@@ -184,6 +155,8 @@ function InspectorRuleCard(props: {
     readonly transactionId: TransactionId;
     readonly context: TransactionInspectorAutomationContext;
     readonly state: RuleCardState;
+    readonly rules: readonly FieldRule[];
+    readonly retained: ReadonlySet<string>;
     readonly focusHeading: () => void;
 }): React.JSX.Element {
     const { controller, transactionId, context, state, focusHeading } = props;
@@ -201,6 +174,7 @@ function InspectorRuleCard(props: {
     const workflow = useTransactionRuleWorkflow({
         transactionId,
         rule,
+        retained: props.retained,
         accountId: context.subject.accountId,
         referenceDate: context.referenceDate
     });
@@ -215,6 +189,24 @@ function InspectorRuleCard(props: {
     );
     const splittable =
         ruleOutputFields(rule).length > 1 && draftRuleContentEquals(workflow.draft, storedDraft);
+    const { fold } = useFieldRuleReachActions();
+    const rows = useRulePopulation();
+    const [foldError, setFoldError] = useState<string | null>(null);
+    const offer = resolveRuleFoldOffer({
+        oneRowRule: rule,
+        field: primaryOutputField(rule.outputs),
+        subject: context.subject,
+        rules: props.rules.filter((other) => !props.retained.has(other.id))
+    });
+    const targets = !draftRuleContentEquals(workflow.draft, storedDraft)
+        ? []
+        : offer.kind === "fold-update"
+          ? [offer.owner]
+          : offer.kind === "fold-extend"
+            ? [offer.host]
+            : offer.kind === "ambiguous"
+              ? offer.candidates
+              : [];
     const pendingField = unsavedOutputField(workflow.draft, storedDraft.outputs);
 
     const divergence = useMemo(() => {
@@ -307,6 +299,8 @@ function InspectorRuleCard(props: {
                 pendingField={pendingField}
                 people={options.people}
                 populationCount={workflow.populationCount}
+                exceptions={workflow.exceptions}
+                narrower={workflow.narrower}
                 referenceDate={context.referenceDate}
                 registerPortal={registerPortal}
                 splitPreview={splitPreview}
@@ -315,296 +309,56 @@ function InspectorRuleCard(props: {
                 title={title}
                 transaction={transaction}
             />
+            {targets.map((target) => {
+                const foldCount = previewReach(
+                    { ...target, outputs: rule.outputs },
+                    props.rules,
+                    rows,
+                    false,
+                    [],
+                    rule.id
+                ).count;
+                return (
+                    <div key={target.id} className="mt-3 space-y-2 border-t pt-3">
+                        <p className="text-sm">
+                            Combine with the{" "}
+                            {ruleOutputFields(target)
+                                .map((field) => RULE_FIELD_LABELS[field])
+                                .join(" and ")}{" "}
+                            rule{" "}
+                            {target.reach.kind === "from"
+                                ? "from " + target.reach.date.toString()
+                                : target.reach.kind === "all"
+                                  ? "for all dates"
+                                  : "for these transactions"}
+                            . {foldCount} transaction{foldCount === 1 ? "" : "s"} would change. This
+                            removes the separate rule.
+                        </p>
+                        <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            data-testid="rule-fold"
+                            onClick={() => {
+                                const result = fold({
+                                    oneRowRuleId: rule.id,
+                                    hostId: target.id,
+                                    retainedRuleIds: props.retained,
+                                    deletedAtEpochMs: Temporal.Now.instant().epochMilliseconds
+                                });
+                                if (result.ok) focusHeading();
+                                else setFoldError("Could not combine these rules.");
+                            }}
+                        >
+                            Combine rules
+                        </Button>
+                    </div>
+                );
+            })}
+            {foldError ? <p role="alert">{foldError}</p> : null}
         </div>
     );
 }
-
-// ============================================================================
-// Proposal card
-// ============================================================================
-
-/** The rule Apply would write the pending output into, for the target and the user's choice. */
-function proposalTargetRule(
-    target: RuleExtensionTarget,
-    resolution: RuleProposalResolution | null
-): FieldRule | null {
-    switch (target.kind) {
-        case "ineligible":
-        case "create":
-            return null;
-        case "update-owner":
-        case "extend":
-            return target.rule;
-        case "conflict":
-            return resolution?.kind === "conflict" && resolution.choice === "move"
-                ? target.host
-                : target.owner;
-        case "ambiguous":
-            return resolution?.kind === "ambiguous"
-                ? (target.candidates.find((rule) => rule.id === resolution.ruleId) ?? null)
-                : null;
-        default:
-            return assertNever(target);
-    }
-}
-
-/** Rules the proposal card stands in for while it is pending, so none is shown twice. */
-function foldedRuleIds(
-    target: RuleExtensionTarget | null,
-    resolution: RuleProposalResolution | null
-): readonly string[] {
-    if (target == null) return NO_EXCLUDED_RULES;
-    switch (target.kind) {
-        case "ineligible":
-        case "create":
-            return NO_EXCLUDED_RULES;
-        case "update-owner":
-        case "extend":
-            return [target.rule.id];
-        case "conflict":
-            return [target.owner.id, target.host.id];
-        case "ambiguous":
-            return resolution?.kind === "ambiguous" && resolution.ruleId != null
-                ? [resolution.ruleId]
-                : NO_EXCLUDED_RULES;
-        default:
-            return assertNever(target);
-    }
-}
-
-/**
- * The proposal card's heading. Updating an output the rule already has edits that rule, so it reads
- * as the rule itself; adding an output to a rule names the output being added.
- */
-function proposalTitle(
-    kind: RuleExtensionTarget["kind"],
-    field: RuleField,
-    conditions: string
-): RuleEditorTitle {
-    switch (kind) {
-        case "create":
-            return { kind: "new" };
-        case "update-owner":
-            return { kind: "rule", conditions };
-        case "ineligible":
-        case "extend":
-        case "conflict":
-        case "ambiguous":
-            return { kind: "extend", field, conditions };
-        default:
-            return assertNever(kind);
-    }
-}
-
-/** The proposal card's `data-kind`, kept from the per-field proposal so specs can read the ladder. */
-function proposalKind(target: RuleExtensionTarget): string {
-    switch (target.kind) {
-        case "update-owner":
-            return "update";
-        case "ineligible":
-        case "create":
-        case "extend":
-        case "conflict":
-        case "ambiguous":
-            return target.kind;
-        default:
-            return assertNever(target);
-    }
-}
-
-function editorResolution(
-    target: RuleExtensionTarget,
-    resolution: RuleProposalResolution | null,
-    setResolution: FieldRuleProposalWorkflow["setResolution"],
-    options: RuleEditorOptions
-): RuleEditorResolution | undefined {
-    const option = (rule: FieldRule): RuleEditorOption => ({
-        id: rule.id,
-        label: ruleOutputsLabel(rule)
-    });
-    if (target.kind === "conflict") {
-        return {
-            kind: "conflict",
-            owner: option(target.owner),
-            host: option(target.host),
-            choice: resolution?.kind === "conflict" ? resolution.choice : "keep",
-            onChoose: (choice) => setResolution({ kind: "conflict", choice }),
-            ownerKeepsOutputs: ruleOutputFields(target.owner).length > 1
-        };
-    }
-    if (target.kind === "ambiguous") {
-        return {
-            kind: "ambiguous",
-            candidates: target.candidates.map((rule) => ({
-                ...option(rule),
-                summary: ruleOutputsSummary(rule, options)
-            })),
-            choice: resolution?.kind === "ambiguous" ? resolution.ruleId : null,
-            onChoose: (ruleId) => setResolution({ kind: "ambiguous", ruleId })
-        };
-    }
-    return undefined;
-}
-
-function InspectorProposalCard(props: {
-    readonly controller: TransactionGridWorkspaceController;
-    readonly owner: TransactionAutomationOwner;
-    readonly context: TransactionInspectorAutomationContext;
-    readonly workflow: FieldRuleProposalWorkflow;
-    readonly draft: RuleEditorDraft;
-    readonly target: RuleExtensionTarget;
-    readonly descriptionText: string;
-    readonly onConfirm: () => void;
-    readonly onDismiss: () => void;
-}): React.JSX.Element {
-    const { controller, owner, context, workflow, draft, target, descriptionText } = props;
-    const { field } = owner;
-    const idPrefix = useId();
-    const binding = useMemo<TransactionInspectorControlBinding>(
-        () => ({ field, kind: "automation" }),
-        [field]
-    );
-    const { registerControl, registerPortal } = useInspectorRegistration(
-        controller,
-        owner.transactionId,
-        binding
-    );
-    const options = useMemo<RuleEditorOptions>(
-        () => ({
-            accounts: workflow.accounts,
-            aliases: workflow.aliases,
-            people: workflow.people,
-            tags: workflow.tags
-        }),
-        [workflow.accounts, workflow.aliases, workflow.people, workflow.tags]
-    );
-    const { currencyCode, resolution } = workflow;
-    const targetRule = proposalTargetRule(target, resolution);
-    const { useAccountScope, useAmountScope } = draft;
-    const predicate = useMemo(
-        () =>
-            proposalPredicate(
-                descriptionText,
-                { useAccountScope, useAmountScope },
-                context.subject
-            ),
-        [context.subject, descriptionText, useAccountScope, useAmountScope]
-    );
-
-    // The card shows the target rule's other outputs beside the pending one, read-only: only the
-    // pending output is written.
-    const displayDraft = useMemo<RuleEditorDraft>(
-        () =>
-            targetRule == null
-                ? draft
-                : { ...draft, outputs: { ...draftOutputsFromRule(targetRule), ...draft.outputs } },
-        [draft, targetRule]
-    );
-    // An update overwrites the target's stored value for the field; show it so the user sees what
-    // Apply replaces. An extend adds a field the rule lacks, so there is nothing stored to show.
-    const pendingStoredSummary =
-        targetRule?.outputs[field] == null
-            ? undefined
-            : outputValueSummary(field, draftOutputsFromRule(targetRule), options);
-    const setDraft = workflow.setDraft;
-    const onDraftChange = useCallback(
-        (next: RuleEditorDraft) =>
-            setDraft({ ...next, outputs: pickDraftOutput(next.outputs, field) }),
-        [field, setDraft]
-    );
-
-    const populationCandidate = useMemo<RulePopulationCandidate | null>(() => {
-        if (!workflow.canApply) return null;
-        const validation = validateRuleDraft(draft, currencyCode);
-        if (!validation.ok) return null;
-        return {
-            id: targetRule?.id ?? `proposal-${owner.transactionId}`,
-            descriptionText,
-            write: {
-                ...validation.value,
-                outputs: { ...targetRule?.outputs, ...validation.value.outputs }
-            }
-        };
-    }, [currencyCode, descriptionText, draft, owner.transactionId, targetRule, workflow.canApply]);
-    const movedOwnerIds = useMemo(
-        () =>
-            target.kind === "conflict" &&
-            resolution?.kind === "conflict" &&
-            resolution.choice === "move"
-                ? [target.owner.id]
-                : NO_EXCLUDED_RULES,
-        [resolution, target]
-    );
-    const populationCount = useRulePopulationCount({
-        candidate: populationCandidate,
-        scope: draft.scope,
-        referenceDate: context.referenceDate,
-        excludedRuleIds: movedOwnerIds
-    });
-
-    const title = useMemo<RuleEditorTitle>(
-        () =>
-            proposalTitle(
-                target.kind,
-                field,
-                ruleConditionsLabel(predicate, options.accounts, currencyCode)
-            ),
-        [currencyCode, field, options.accounts, predicate, target.kind]
-    );
-    const transaction = useMemo(
-        () => transactionConditions(context, currencyCode),
-        [context, currencyCode]
-    );
-    const { setResolution } = workflow;
-    const editorResolutionProps = useMemo(
-        () => editorResolution(target, resolution, setResolution, options),
-        [options, resolution, setResolution, target]
-    );
-    const noop = useCallback(() => {}, []);
-
-    return (
-        <div
-            ref={registerControl}
-            className="border-border bg-muted/30 rounded-md border p-3"
-            data-automation-field={field}
-            data-kind={proposalKind(target)}
-            data-testid={PROPOSAL_TEST_IDS[field]}
-        >
-            <RuleEditor
-                accounts={options.accounts}
-                aliases={options.aliases}
-                applyDisabled={!workflow.canApply}
-                applyLabel={target.kind === "create" ? "Create and apply" : "Apply"}
-                canSplit={false}
-                context="transaction"
-                currencyCode={currencyCode}
-                draft={displayDraft}
-                errors={workflow.errors}
-                idPrefix={idPrefix}
-                lockOtherOutputs
-                mode={target.kind === "create" ? "create" : "edit"}
-                onAddOutput={noop}
-                onApply={props.onConfirm}
-                onCancel={props.onDismiss}
-                onDraftChange={onDraftChange}
-                pendingField={field}
-                pendingStoredSummary={pendingStoredSummary}
-                people={options.people}
-                populationCount={populationCount}
-                referenceDate={context.referenceDate}
-                registerPortal={registerPortal}
-                resolution={editorResolutionProps}
-                tags={options.tags}
-                title={title}
-                transaction={transaction}
-            />
-        </div>
-    );
-}
-
-// ============================================================================
-// Section
-// ============================================================================
 
 export function TransactionInspectorAutomation({
     context,
@@ -633,92 +387,73 @@ export function TransactionInspectorAutomation({
     }, []);
 
     const snapshot = useTransactionGridControllerSnapshot(controller);
-    const persisted = snapshot.automation.proposal;
-    const owner =
-        persisted != null && persisted.owner.transactionId === transactionId
-            ? persisted.owner
-            : null;
-    const ownedCurrent =
-        owner == null
-            ? null
-            : (context.currents.find((current) => current.field === owner.field) ?? null);
-    const persistence = useMemo<FieldRuleProposalPersistence | undefined>(
+    const pending = snapshot.automation.pending;
+    const retained = useMemo(() => new Set(pending.keys()), [pending]);
+    const rules = useActiveFieldRules(retained);
+    const index = useMemo(() => buildRuleIndex(rules), [rules]);
+    const cards = computeRuleCardStates(index, context.subject, context.currents);
+    const remembered = useUserAutomationChoice(usePubkeyHash());
+    const { extendToTransaction, setReach } = useFieldRuleReachActions();
+    const offers = useMemo(
         () =>
-            owner == null
-                ? undefined
-                : {
-                      draftOverride: persisted?.draftOverride ?? null,
-                      errorOverride: persisted?.errorOverride ?? null,
-                      setDraftOverride: (override) => {
-                          controller.setAutomationProposalDraft(owner, override);
-                      },
-                      setErrorOverride: (override) => {
-                          controller.setAutomationProposalErrors(owner, override);
-                      }
-                  },
-        [controller, owner, persisted?.draftOverride, persisted?.errorOverride]
+            rules.filter(
+                (rule) =>
+                    rule.reach.kind !== "all" &&
+                    ruleMatchesSubject(rule, context.subject) &&
+                    ruleOutputFields(rule).some(
+                        (field) =>
+                            (!context.subject.isManual || fieldAppliesToManual(field)) &&
+                            selectWinningRule(index, field, context.subject) == null
+                    )
+            ),
+        [rules, index, context.subject]
     );
-    const workflow = useFieldRuleProposal({
-        current: ownedCurrent ?? NO_PROPOSAL_CURRENT,
-        persistence,
-        referenceDate: context.referenceDate,
-        subject: context.subject,
-        transactionId
-    });
-    const { proposal, target, draft } = workflow;
-    const renderable =
-        owner != null &&
-        ownedCurrent != null &&
-        proposal.kind === "proposal" &&
-        draft != null &&
-        target != null &&
-        target.kind !== "ineligible";
-
-    const dismiss = useCallback(() => {
-        if (owner != null) controller.dismissAutomationProposal(owner);
-    }, [controller, owner]);
-    const dismissFromControl = useCallback(() => {
-        focusHeading();
-        dismiss();
-    }, [dismiss, focusHeading]);
-    const applyProposal = workflow.apply;
-    const confirm = useCallback(() => {
-        // A refused write leaves the card mounted with its errors and focus where it was.
-        if (!applyProposal()) return;
-        focusHeading();
-        dismiss();
-    }, [applyProposal, dismiss, focusHeading]);
-
-    useLayoutEffect(() => {
-        if (owner == null) return;
-        if (!renderable) {
-            dismiss();
-            return;
-        }
-        controller.setAutomationProposalRenderable(owner, true);
-    }, [controller, dismiss, owner, renderable]);
-
-    // Apply on blur: the controller runs this once when focus genuinely leaves the row. Only a target
-    // the user need not choose for may write on its own; a conflict or ambiguous target waits for Apply.
-    const finalizes =
-        renderable &&
-        draft.applyOnBlur &&
-        (target.kind === "create" || target.kind === "update-owner" || target.kind === "extend");
-    useLayoutEffect(() => {
-        if (!finalizes || owner == null) return;
-        return controller.registerAutomationFinalizer(owner, () => {
-            if (applyProposal()) dismiss();
-        });
-    }, [applyProposal, controller, dismiss, finalizes, owner]);
-
-    const rules = useActiveFieldRuleIndex();
-    const cardStates = useMemo(
-        () => computeRuleCardStates(rules, context.subject, context.currents),
-        [context.currents, context.subject, rules]
-    );
-    const folded = renderable ? foldedRuleIds(target, workflow.resolution) : NO_EXCLUDED_RULES;
-    const visibleCards = cardStates.filter((state) => !folded.includes(state.rule.id));
-
+    const editor = snapshot.automation.editor;
+    const preview = editor?.owner.transactionId === transactionId ? editor.context : null;
+    const livePreview = () => {
+        if (
+            !preview ||
+            !context.subject.descriptionText ||
+            (context.subject.isManual && !fieldAppliesToManual(preview.field))
+        )
+            return null;
+        const previous = [...pending.values()].find(
+            (entry) =>
+                entry.owner.transactionId === transactionId && entry.owner.field === preview.field
+        );
+        const choice = previous?.choice ?? remembered.reach ?? "from";
+        const action = pendingReachAction(rules, preview.field, context.subject, choice);
+        const winner = selectWinningRule(index, preview.field, context.subject);
+        const cleared =
+            preview.field === "tags"
+                ? preview.draftTagIds.length === 0
+                : preview.field === "descriptionAlias"
+                  ? preview.draftText.trim() === ""
+                  : preview.draft.text.trim() === "" &&
+                    Object.keys(preview.originalAllocations).every(
+                        (id) => id === preview.draft.personId
+                    );
+        const value = cleared
+            ? "clear " + RULE_FIELD_LABELS[preview.field].toLowerCase()
+            : preview.field === "tags"
+              ? preview.draftTagIds.length + " selected tags"
+              : preview.field === "descriptionAlias"
+                ? "rename to “" + preview.draftText + "”"
+                : "allocation " + (preview.draft.text || "0") + "%";
+        if (cleared && !winner) return "Enter clears the field. No rule will be created.";
+        const next =
+            action.kind === "keep"
+                ? "Only this transaction changes."
+                : (remembered.applyOnLeaveRow && !cleared ? "Leaving this row" : "Apply now") +
+                  (action.kind === "update"
+                      ? " edits the governing rule."
+                      : action.reach.kind === "from"
+                        ? " applies the change from " + action.reach.date.toString() + " onward."
+                        : " applies the change to all matching transactions.");
+        return "Enter saves a rule for this transaction (" + value + "). " + next;
+    };
+    const message = livePreview();
+    const [offerError, setOfferError] = useState<string | null>(null);
     return (
         <div className="space-y-3">
             <h3
@@ -730,38 +465,144 @@ export function TransactionInspectorAutomation({
             >
                 Automation
             </h3>
-            {renderable && owner != null ? (
-                <InspectorProposalCard
-                    context={context}
-                    controller={controller}
-                    descriptionText={proposal.descriptionText}
-                    draft={draft}
-                    key={`proposal-${owner.field}`}
-                    onConfirm={confirm}
-                    onDismiss={dismissFromControl}
-                    owner={owner}
-                    target={target}
-                    workflow={workflow}
-                />
+            {message ? (
+                <p className="text-muted-foreground text-sm" data-testid="rule-live-preview">
+                    {message}
+                </p>
             ) : null}
-            {visibleCards.map((state) => (
-                <InspectorRuleCard
-                    context={context}
-                    controller={controller}
-                    focusHeading={focusHeading}
-                    key={state.rule.id}
-                    state={state}
-                    transactionId={transactionId}
-                />
-            ))}
-            {!renderable && visibleCards.length === 0 ? (
+            {cards.map((state) => {
+                const entry = pending.get(state.rule.id);
+                if (entry && entry.owner.transactionId === transactionId)
+                    return (
+                        <RegisteredPending
+                            key={state.rule.id}
+                            controller={controller}
+                            state={state}
+                            transactionId={transactionId}
+                        >
+                            <PendingReachPanel
+                                rule={state.rule}
+                                rules={rules}
+                                entry={entry}
+                                controller={controller}
+                                focusHeading={focusHeading}
+                            />
+                        </RegisteredPending>
+                    );
+                return (
+                    <InspectorRuleCard
+                        key={state.rule.id}
+                        rules={rules}
+                        retained={retained}
+                        context={context}
+                        controller={controller}
+                        focusHeading={focusHeading}
+                        state={state}
+                        transactionId={transactionId}
+                    />
+                );
+            })}
+            {offers.length > 0 ? (
+                <div className="space-y-2 rounded-md border p-3">
+                    <p className="text-sm">A rule for this text exists.</p>
+                    {offers.map((rule) => (
+                        <div key={rule.id}>
+                            {rule.reach.kind === "from" ? (
+                                <WidenPreview rule={rule} rules={rules} />
+                            ) : null}
+                            <Button
+                                key={rule.id}
+                                type="button"
+                                size="sm"
+                                variant="outline"
+                                onClick={() => {
+                                    const result =
+                                        rule.reach.kind === "transactions"
+                                            ? extendToTransaction({
+                                                  id: rule.id,
+                                                  transactionId,
+                                                  retainedRuleIds: retained
+                                              })
+                                            : setReach({
+                                                  id: rule.id,
+                                                  reach: { kind: "all" },
+                                                  retainedRuleIds: retained
+                                              });
+                                    if (result.ok) {
+                                        focusHeading();
+                                        setOfferError(null);
+                                    } else setOfferError("This rule could not be extended.");
+                                }}
+                            >
+                                {ruleOutputFields(rule)
+                                    .map((field) => RULE_FIELD_LABELS[field])
+                                    .join(", ")}{" "}
+                                ·{" "}
+                                {rule.reach.kind === "transactions"
+                                    ? "Extend to this transaction"
+                                    : "Widen to all matching"}
+                            </Button>
+                        </div>
+                    ))}
+                    {offerError ? <p role="alert">{offerError}</p> : null}
+                </div>
+            ) : null}
+            {cards.length === 0 && !preview && offers.length === 0 ? (
                 <p
                     className="text-muted-foreground text-sm"
                     data-testid="transaction-automation-empty"
                 >
-                    No rule applies to this transaction. Change a field to propose one.
+                    No rule applies to this transaction. Edit a field to create one.
                 </p>
             ) : null}
         </div>
+    );
+}
+
+function RegisteredPending({
+    controller,
+    state,
+    transactionId,
+    children
+}: {
+    readonly controller: TransactionGridWorkspaceController;
+    readonly state: RuleCardState;
+    readonly transactionId: TransactionId;
+    readonly children: React.ReactNode;
+}) {
+    const binding = useMemo<TransactionInspectorControlBinding>(
+        () => ({ kind: "automation-rule", ruleId: state.rule.id }),
+        [state.rule.id]
+    );
+    const { registerControl } = useInspectorRegistration(controller, transactionId, binding);
+    return <div ref={registerControl}>{children}</div>;
+}
+
+/** Only subscribe to the full population when an older row can widen a dated rule. */
+function WidenPreview({
+    rule,
+    rules
+}: {
+    readonly rule: FieldRule;
+    readonly rules: readonly FieldRule[];
+}) {
+    const population = useRulePopulation();
+    const count = useMemo(
+        () =>
+            previewReach(
+                { ...rule, reach: { kind: "all" } },
+                rules,
+                population,
+                false,
+                [],
+                undefined,
+                rule
+            ).count,
+        [rule, rules, population]
+    );
+    return (
+        <p className="text-xs">
+            {count} transaction{count === 1 ? "" : "s"} would change
+        </p>
     );
 }

@@ -71,6 +71,7 @@ vi.mock("@/lib/crdt/context", async () => {
         useStatuses: () => statuses,
         useActivePeople: () => empty,
         usePeople: () => empty,
+        useFieldRuleReachActions: () => ({ readRow: () => null }),
         useActiveFieldRules: () => noRules,
         useActiveFieldRuleIndex: () => noRuleIndex,
         useTransactionActions: () => transactionActions,
