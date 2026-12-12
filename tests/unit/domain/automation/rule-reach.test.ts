@@ -21,7 +21,7 @@ import {
     countRulePopulation,
     type RulePopulationTransaction
 } from "@/lib/domain/automation/population";
-import { collectibleRuleIds } from "@/lib/domain/automation/rule-garbage";
+import { hiddenRuleIds } from "@/lib/domain/automation/rule-garbage";
 import { buildRuleIndex } from "@/lib/domain/automation/rule-index";
 import {
     compareRulePrecedence,
@@ -684,13 +684,13 @@ describe("timeline, copied edits and derived garbage", () => {
         const equal = rule({ id: "equal", reach: only(B) });
         const different = rule({ id: "different", reach: only(B), outputs: HOME });
         const orphan = rule({ id: "orphan", reach: only(A) });
-        expect(
-            collectibleRuleIds([wide, equal, different, orphan], new Map([[B, subject]]))
-        ).toEqual(new Set(["equal", "orphan"]));
+        expect(hiddenRuleIds([wide, equal, different, orphan], new Map([[B, subject]]))).toEqual(
+            new Set(["equal", "orphan"])
+        );
         fc.assert(
             fc.property(fc.array(fc.string()), (ids) => {
                 const explicit = rule({ id: "explicit", reach: only(...ids.map(asTransactionId)) });
-                const collected = collectibleRuleIds([wide, explicit], new Map());
+                const collected = hiddenRuleIds([wide, explicit], new Map());
                 expect(collected.has("wide")).toBe(false);
                 expect(collected.has("explicit")).toBe(true);
             }),

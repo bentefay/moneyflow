@@ -18,10 +18,6 @@ import {
     deleteDescriptionAliasedTransactionsByImport
 } from "@/lib/crdt/description-aliases";
 import {
-    createFieldRuleGarbageProof,
-    advanceFieldRuleGarbageProof
-} from "@/lib/crdt/field-rule-garbage-proof";
-import {
     applyPendingFieldRule,
     splitFieldRuleOutput,
     createFieldRule,
@@ -37,8 +33,7 @@ import { commitImportBatch, type ImportBatchTransactionInput } from "@/lib/crdt/
 import {
     createVaultMaintenanceCursor,
     runVaultMaintenanceFrame,
-    applyVaultMaintenancePlan,
-    isVaultMaintenancePlanCurrent
+    applyVaultMaintenancePlan
 } from "@/lib/crdt/maintenance";
 import { createVaultMirror, createVaultMirrorFromSnapshot } from "@/lib/crdt/mirror";
 import { insertTransaction, updateTransaction } from "@/lib/crdt/mutations";
@@ -886,7 +881,8 @@ describe("reference walkthrough E1–E16", () => {
                 cursor = result.cursor;
                 if (result.complete) break;
             }
-            expect(vault.mirror.getState().fieldRules.orphan).toBeUndefined();
+            expect(vault.mirror.getState().fieldRules.orphan).toBeDefined();
+            expect(activeRule(vault, "orphan")).toBeUndefined();
         },
         (vault) => {
             act(vault, (state) =>
@@ -1345,7 +1341,7 @@ describe("review regressions", () => {
         expect(activeRule(vault, "R1")?.reach).toEqual(only("B", "D"));
     });
 
-    it("retains pending removal-only edits through reads and resumable garbage proofs", () => {
+    it("retains pending removal-only edits through reads", () => {
         const vault = vaultWithRows();
         tagBAsR1(vault);
         widen(vault, { kind: "all" });
@@ -1368,48 +1364,7 @@ describe("review regressions", () => {
             true
         );
         expect(readActiveFieldRules(state).some((rule) => rule.id === "pending")).toBe(false);
-        const proof = createFieldRuleGarbageProof(state, retained);
-        let result: readonly string[] | undefined;
-        for (let step = 0; step < 1000 && result == null; step += 1)
-            result = advanceFieldRuleGarbageProof(proof);
-        expect(result).toEqual([]);
-        expect(advanceFieldRuleGarbageProof(proof)).toEqual([]);
     });
-});
-
-it("invalidates a garbage proof when a concurrent extension revives the rule", () => {
-    const vault = vaultWithRows();
-    act(vault, (state) =>
-        createFieldRule(state, {
-            id: "orphan",
-            descriptionText: TEXT,
-            reach: only("missing"),
-            outputs: { tags: { mode: "add", tagIds: ["work"] } },
-            createdAtEpochMs: 1
-        })
-    );
-    const provenState = vault.mirror.getState();
-    const proof = createFieldRuleGarbageProof(provenState);
-    let collected: readonly string[] | undefined;
-    for (let step = 0; step < 1000 && collected == null; step += 1)
-        collected = advanceFieldRuleGarbageProof(proof);
-    expect(collected).toEqual(["orphan"]);
-    act(vault, (state) =>
-        extendFieldRuleReachToTransaction(state, { id: "orphan", transactionId: "B" })
-    );
-    expect(
-        isVaultMaintenancePlanCurrent(vault.mirror.getState(), {
-            kind: "remove-field-rules",
-            ruleIds: ["orphan"],
-            provenState
-        })
-    ).toBe(false);
-    expect(activeRule(vault, "orphan")).toBeDefined();
-    const nextProof = createFieldRuleGarbageProof(vault.mirror.getState());
-    let nextCollected: readonly string[] | undefined;
-    for (let step = 0; step < 1000 && nextCollected == null; step += 1)
-        nextCollected = advanceFieldRuleGarbageProof(nextProof);
-    expect(nextCollected).toEqual([]);
 });
 
 it("narrowing a grouped rule preserves each output's won population", () => {

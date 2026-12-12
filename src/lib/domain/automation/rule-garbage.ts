@@ -24,28 +24,14 @@ export function ruleOutputsEqual(left: RuleOutputsInput, right: RuleOutputsInput
 }
 
 /** Wide rules always survive: even an unmatched one can govern a future import. */
-export function collectibleRuleIds(
+export function hiddenRuleIds(
     rules: readonly FieldRule[],
     subjects: ReadonlyMap<string, RuleMatchSubject>
 ): ReadonlySet<string> {
-    const steps = collectibleRuleIdSteps(rules, subjects);
-    for (;;) {
-        const next = steps.next();
-        if (next.done) return next.value;
-    }
-}
-
-/** Resumable form shared with the frame-budgeted vault maintenance pass. */
-export function* collectibleRuleIdSteps(
-    rules: readonly FieldRule[],
-    subjects: ReadonlyMap<string, RuleMatchSubject>,
-    limit = Number.POSITIVE_INFINITY,
-    retainedRuleIds?: ReadonlySet<string>
-): Generator<void, ReadonlySet<string>> {
     const wide = buildRuleIndex(rules.filter((rule) => rule.reach.kind !== "transactions"));
-    const collected = new Set<string>();
+    const hidden = new Set<string>();
     for (const rule of rules) {
-        if (rule.reach.kind !== "transactions" || retainedRuleIds?.has(rule.id)) continue;
+        if (rule.reach.kind !== "transactions") continue;
         const fields = ruleOutputFields(rule);
         const [field] = fields;
         let surviving = false;
@@ -65,11 +51,8 @@ export function* collectibleRuleIdSteps(
                 )
                     redundant = false;
             }
-            yield;
         }
-        if (!surviving || redundant) collected.add(rule.id);
-        if (collected.size >= limit) return collected;
-        yield;
+        if (!surviving || redundant) hidden.add(rule.id);
     }
-    return collected;
+    return hidden;
 }

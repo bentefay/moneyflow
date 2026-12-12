@@ -168,8 +168,9 @@ it is the intended fix for problem 4.
   including future imports, so it is treated as not a rule: hidden from matching, from inspector
   cards and from the Automations page. This is derived on read rather than written as a delete, so a
   concurrent device that extended the rule to another row revives it on merge with nothing lost. The
-  vault maintenance pass garbage-collects such records later. Wide rules are never treated as
-  orphaned: a wide rule whose text currently matches nothing still governs future imports.
+  records remain stored invisibly; physical collection is deferred until safe collection can be
+  proved across offline replicas. Wide rules are never treated as orphaned: a wide rule whose text
+  currently matches nothing still governs future imports.
 - **Redundant exceptions disappear the same way.** A one-row rule whose output equals the output of
   the wide rule that would otherwise govern its row changes nothing and is treated as not a rule.
 - Deleting a rule leaves every row's values as they are, as today.
@@ -208,7 +209,7 @@ rows in a mock-only Row column and ticks each step when the state shows it done.
 | E7  | Untick `work` on C                                                                                                   | A one-row rule for C: a copy of R1's tags without `work`. C is governed and agrees, so not orange. Nothing else changes.                 |
 | E8  | Change A's tag from `home` to `food`                                                                                 | R2 is updated in place. Still only A.                                                                                                    |
 | E9  | Untick everything on A                                                                                               | R2 becomes "add nothing". A stays empty and is not orange.                                                                               |
-| E10 | Tag the 1 Jun row with `food`, keep "Only this transaction", then delete it                                          | Its one-row rule has no transaction left and is garbage collected.                                                                       |
+| E10 | Tag the 1 Jun row with `food`, keep "Only this transaction", then delete it                                          | Its one-row rule has no transaction left and disappears from active rules; its record is retained.                                       |
 | E11 | Rename B to "Coffee", then open C                                                                                    | C's inspector offers: "a rule renames this text; extend it to this transaction?"                                                         |
 | E12 | On B, add the Coffee rule's alias to R1, then split it back out                                                      | Adding the alias renames every row R1 covers. Splitting it back out keeps both rules on the same reach and changes no row.               |
 | E13 | On the Automations page, create a rule by hand                                                                       | Default reach is all. The count of rows that will change is shown before Save.                                                           |
@@ -221,8 +222,8 @@ Two rules the examples rely on, stated once:
 - **Offers.** A row shows "extend to this transaction" offers only for fields no rule governs on
   that row, grouped in one card.
 - **Garbage collection.** An explicit-set rule with no surviving transaction, or a one-row exception
-  whose output equals the rule that would otherwise govern its row, has no possible effect and is
-  deleted.
+  whose output equals the rule that would otherwise govern its row, is hidden on read. Its stored
+  record is retained so a concurrent offline change can revive it.
 
 ## 6. What changes in the code, at a high level
 
@@ -258,3 +259,13 @@ Decisions this spec supersedes from PR #67 and the ownership contract: scope is 
 property of the rule, and a rule may store transaction ids as its reach set. Matching itself remains
 a pure function of conditions. `specs/automation-rule-ownership.md` is hashed by a contract test and
 is left as the historical record; this document is the current one.
+
+## Implementation decision — retained hidden records
+
+Approved 2026-11-08: retain obsolete explicit rules invisibly and defer physical collection. This
+supersedes the physical-removal requirement in the R2 handover and the mockup's in-memory deletion.
+The sync protocol has no all-replica acknowledgement or retirement mechanism. Deleting an orphan's
+CRDT map entry can discard a concurrent offline reach extension, even when a local snapshot proof is
+current. Read-time hiding preserves the specified UI behaviour without that data loss. Wide rules
+are never hidden for having no current matches. Pending edits remain visible until their chosen
+action is resolved, including removal-only edits whose stored output equals a wide rule.

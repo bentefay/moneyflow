@@ -28,7 +28,7 @@ import {
     type LegacyAutomationView
 } from "@/lib/domain/automation/migration";
 import { type RulePopulationTransaction } from "@/lib/domain/automation/population";
-import { collectibleRuleIds } from "@/lib/domain/automation/rule-garbage";
+import { hiddenRuleIds } from "@/lib/domain/automation/rule-garbage";
 import { buildRuleIndex, type RuleSource } from "@/lib/domain/automation/rule-index";
 import {
     decodeFieldRule,
@@ -81,16 +81,16 @@ export function readStoredFieldRules(state: VaultState): readonly FieldRule[] {
     return rules;
 }
 
-/** Derived garbage stays on the wire until maintenance; concurrent extensions can revive it. */
-export function readCollectibleFieldRuleIds(
+/** Hidden records stay on the wire so concurrent offline extensions can revive them. */
+export function readHiddenFieldRuleIds(
     state: VaultState,
     rules = readStoredFieldRules(state)
 ): ReadonlySet<string> {
     const referenced = new Set(
         rules.flatMap((rule) => (rule.reach.kind === "transactions" ? [...rule.reach.ids] : []))
     );
-    if (referenced.size === 0) return collectibleRuleIds(rules, new Map());
-    return collectibleRuleIds(rules, readRuleReachSubjects(state, referenced));
+    if (referenced.size === 0) return hiddenRuleIds(rules, new Map());
+    return hiddenRuleIds(rules, readRuleReachSubjects(state, referenced));
 }
 
 /** Project only referenced rows; unrelated rows need no alias resolution or date projection. */
@@ -120,7 +120,7 @@ export function readActiveFieldRules(
     retainedRuleIds?: ReadonlySet<string>
 ): readonly FieldRule[] {
     const rules = readStoredFieldRules(state);
-    const garbage = readCollectibleFieldRuleIds(state, rules);
+    const garbage = readHiddenFieldRuleIds(state, rules);
     return rules.filter((rule) => retainedRuleIds?.has(rule.id) || !garbage.has(rule.id));
 }
 
