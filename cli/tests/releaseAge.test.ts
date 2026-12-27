@@ -1,4 +1,4 @@
-import fc from "fast-check";
+import * as fc from "fast-check";
 import semver from "semver";
 import { describe, expect, it } from "vitest";
 
@@ -25,7 +25,7 @@ describe("newestEligibleVersion", () => {
         expect(newestEligibleVersion(times, latest, cutoff)).toBe(expected);
     });
 
-    it("never returns a prerelease, a too-young version, or anything beyond latest", () => {
+    it("never returns a prerelease, a too-young version, or anything beyond latest", async () => {
         const version = fc
             .tuple(
                 fc.nat(5),
@@ -41,7 +41,7 @@ describe("newestEligibleVersion", () => {
             max: new Date("2026-12-31"),
             noInvalidDate: true
         });
-        fc.assert(
+        await fc.assert(
             fc.property(
                 fc.dictionary(
                     version,

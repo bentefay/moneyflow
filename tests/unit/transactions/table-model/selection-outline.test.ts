@@ -1,4 +1,4 @@
-import fc from "fast-check";
+import * as fc from "fast-check";
 import { describe, expect, it } from "vitest";
 
 import {
@@ -73,8 +73,8 @@ describe("selectionOutlineBox", () => {
         ).toBeNull();
     });
 
-    it("spans exactly the rows and columns of any rectangle", () => {
-        fc.assert(
+    it("spans exactly the rows and columns of any rectangle", async () => {
+        await fc.assert(
             fc.property(
                 fc.nat({ max: 10_000 }),
                 fc.nat({ max: 500 }),

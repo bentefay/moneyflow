@@ -34,8 +34,8 @@ function cursorFor(store: TransactionStore, filter: TransactionFilter) {
 }
 
 describe("transaction cursor differential equivalence", () => {
-    it("enumerates exactly what the array pipeline produces", () => {
-        fc.assert(
+    it("enumerates exactly what the array pipeline produces", async () => {
+        await fc.assert(
             fc.property(storeArbitrary, filterArbitrary, (store, filter) => {
                 expectSameTransactions([...cursorFor(store, filter)], expectedRows(store, filter));
             }),
@@ -43,8 +43,8 @@ describe("transaction cursor differential equivalence", () => {
         );
     });
 
-    it("reports the same total count", () => {
-        fc.assert(
+    it("reports the same total count", async () => {
+        await fc.assert(
             fc.property(storeArbitrary, filterArbitrary, (store, filter) => {
                 expect(cursorFor(store, filter).count).toBe(expectedRows(store, filter).length);
             }),
@@ -52,8 +52,8 @@ describe("transaction cursor differential equivalence", () => {
         );
     });
 
-    it("slices the same window as Array.prototype.slice", () => {
-        fc.assert(
+    it("slices the same window as Array.prototype.slice", async () => {
+        await fc.assert(
             fc.property(
                 storeArbitrary,
                 filterArbitrary,
@@ -71,8 +71,8 @@ describe("transaction cursor differential equivalence", () => {
         );
     });
 
-    it("agrees with the array pipeline on membership for every id in the store", () => {
-        fc.assert(
+    it("agrees with the array pipeline on membership for every id in the store", async () => {
+        await fc.assert(
             fc.property(storeArbitrary, filterArbitrary, (store, filter) => {
                 const expected = expectedRows(store, filter);
                 const matchingIds = new Set(expected.map((transaction) => transaction.id));
@@ -89,8 +89,8 @@ describe("transaction cursor differential equivalence", () => {
         );
     });
 
-    it("keeps every window consistent with the full enumeration", () => {
-        fc.assert(
+    it("keeps every window consistent with the full enumeration", async () => {
+        await fc.assert(
             fc.property(storeArbitrary, filterArbitrary, (store, filter) => {
                 const cursor = cursorFor(store, filter);
                 const enumerated = [...cursor];
@@ -118,7 +118,7 @@ describe("transaction cursor differential equivalence", () => {
  * cannot quietly turn them into a no-op.
  */
 describe("differential fixture signal", () => {
-    it("generates non-empty result sets and the hazards the equivalence rests on", () => {
+    it("generates non-empty result sets and the hazards the equivalence rests on", async () => {
         const observed = {
             samples: 0,
             nonEmptyResults: 0,
@@ -130,7 +130,7 @@ describe("differential fixture signal", () => {
             nestedDuplicates: 0
         };
 
-        fc.assert(
+        await fc.assert(
             fc.property(storeArbitrary, filterArbitrary, (store, filter) => {
                 observed.samples += 1;
 

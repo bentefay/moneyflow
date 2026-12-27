@@ -21,6 +21,7 @@ import {
     expectTransactionDateDisplay,
     goToSettings,
     goToTransactions,
+    reloadPage,
     transactionGridCell
 } from "./helpers";
 import { addEmptyTransaction } from "./helpers/settlement";
@@ -180,7 +181,7 @@ test.describe("UR-007: a chosen date format overrides the browser", () => {
             await transactionGridCell(row, "description").click();
             await expectTransactionDateDisplay(row, "1988-01-27");
 
-            await page.reload();
+            await reloadPage(page);
             await expectTransactionDateDisplay(row, "1988-01-27");
         } finally {
             await context.close();

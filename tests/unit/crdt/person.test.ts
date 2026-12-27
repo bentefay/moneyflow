@@ -49,10 +49,10 @@ describe("resolvePersonDisplayName", () => {
         expect(resolvePersonDisplayName({ name: "", linkedUserId: "" })).toBe("Unnamed");
     });
 
-    it("never returns an empty string (property)", () => {
+    it("never returns an empty string (property)", async () => {
         const nameArb = fc.oneof(fc.constant(undefined), fc.string());
         const linkArb = fc.oneof(fc.constant(undefined), fc.string());
-        fc.assert(
+        await fc.assert(
             fc.property(nameArb, linkArb, (name, linkedUserId) => {
                 const resolved = resolvePersonDisplayName({ name, linkedUserId });
                 return resolved.length > 0;
@@ -283,7 +283,7 @@ describe("resolveMemberDisplayName", () => {
         expect(resolveMemberDisplayName({}, PUBKEY_HASH)).toEqual({ kind: "unnamed" });
     });
 
-    it("never surfaces the pubkeyHash as a name (property)", () => {
+    it("never surfaces the pubkeyHash as a name (property)", async () => {
         const hashArb = fc.string({
             unit: fc.constantFrom(..."0123456789abcdef"),
             minLength: 8,
@@ -291,7 +291,7 @@ describe("resolveMemberDisplayName", () => {
         });
         const nameArb = fc.oneof(fc.constant(undefined), fc.string());
 
-        fc.assert(
+        await fc.assert(
             fc.property(hashArb, nameArb, (pubkeyHash, name) => {
                 const people = {
                     "p-1": { id: "p-1", name, linkedUserId: pubkeyHash, deletedAt: undefined }
@@ -324,7 +324,7 @@ describe("memberDisplayLabel", () => {
         expect(memberDisplayLabel({ kind: "unnamed" })).toBe(UNNAMED_MEMBER_LABEL);
     });
 
-    it("never returns an empty or hash-derived label for any resolvable member (property)", () => {
+    it("never returns an empty or hash-derived label for any resolvable member (property)", async () => {
         // The invariant both UR-003 and UR-006 rest on: whatever the people map holds, the one
         // label every surface renders is non-empty and carries no part of the pubkeyHash.
         const hashArb = fc.string({
@@ -334,7 +334,7 @@ describe("memberDisplayLabel", () => {
         });
         const nameArb = fc.oneof(fc.constant(undefined), fc.string());
 
-        fc.assert(
+        await fc.assert(
             fc.property(hashArb, nameArb, (pubkeyHash, name) => {
                 const people = {
                     "p-1": { id: "p-1", name, linkedUserId: pubkeyHash, deletedAt: undefined }

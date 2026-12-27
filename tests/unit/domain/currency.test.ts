@@ -310,8 +310,8 @@ describe("toMajorUnits", () => {
         "BHD"
     ] as const;
 
-    it("property: round-trips every representable major-unit amount", () => {
-        fc.assert(
+    it("property: round-trips every representable major-unit amount", async () => {
+        await fc.assert(
             fc.property(
                 fc.constantFrom(...roundTripCurrencies),
                 fc.integer({ min: -1_000_000, max: 1_000_000 }),
@@ -323,8 +323,8 @@ describe("toMajorUnits", () => {
         );
     });
 
-    it("property: scales linearly with the currency's minor-unit multiplier", () => {
-        fc.assert(
+    it("property: scales linearly with the currency's minor-unit multiplier", async () => {
+        await fc.assert(
             fc.property(
                 fc.constantFrom(...roundTripCurrencies),
                 fc.integer({ min: -1_000_000, max: 1_000_000 }),

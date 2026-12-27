@@ -68,16 +68,16 @@ describe("compareTransactionOrder", () => {
         expect(idsOf([...keys].reverse())).toEqual(["a", "b", "c", "d"]);
     });
 
-    it("property: never returns NaN", () => {
-        fc.assert(
+    it("property: never returns NaN", async () => {
+        await fc.assert(
             fc.property(orderKeyArbitrary, orderKeyArbitrary, (left, right) => {
                 expect(Number.isNaN(compareTransactionOrder(left, right))).toBe(false);
             })
         );
     });
 
-    it("property: is antisymmetric", () => {
-        fc.assert(
+    it("property: is antisymmetric", async () => {
+        await fc.assert(
             fc.property(orderKeyArbitrary, orderKeyArbitrary, (left, right) => {
                 expect(Math.sign(compareTransactionOrder(left, right))).toBe(
                     -Math.sign(compareTransactionOrder(right, left))
@@ -86,8 +86,8 @@ describe("compareTransactionOrder", () => {
         );
     });
 
-    it("property: is transitive", () => {
-        fc.assert(
+    it("property: is transitive", async () => {
+        await fc.assert(
             fc.property(
                 orderKeyArbitrary,
                 orderKeyArbitrary,
@@ -102,8 +102,8 @@ describe("compareTransactionOrder", () => {
         );
     });
 
-    it("property: sorting is independent of input order", () => {
-        fc.assert(
+    it("property: sorting is independent of input order", async () => {
+        await fc.assert(
             fc.property(
                 fc.uniqueArray(orderKeyArbitrary, {
                     minLength: 2,

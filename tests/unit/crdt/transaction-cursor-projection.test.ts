@@ -41,8 +41,8 @@ describe("transaction cursor projection adapter", () => {
         >();
     });
 
-    it("keeps idAt, readRowAt, and existing indexOf inverse in cursor order", () => {
-        fc.assert(
+    it("keeps idAt, readRowAt, and existing indexOf inverse in cursor order", async () => {
+        await fc.assert(
             fc.property(storeArbitrary, filterArbitrary, (store, filter) => {
                 const view = projectionFor(store, filter);
                 for (let index = 0; index < view.rowCount; index++) {
@@ -62,8 +62,8 @@ describe("transaction cursor projection adapter", () => {
         );
     });
 
-    it("matches the array pipeline for every bounded inclusive range", () => {
-        fc.assert(
+    it("matches the array pipeline for every bounded inclusive range", async () => {
+        await fc.assert(
             fc.property(
                 storeArbitrary,
                 filterArbitrary,
@@ -104,8 +104,8 @@ describe("transaction cursor projection adapter", () => {
         );
     });
 
-    it("rejects a range before enumeration when its explicit bound is too small", () => {
-        const store = fc.sample(storeArbitrary, { numRuns: 1, seed: 42 })[0];
+    it("rejects a range before enumeration when its explicit bound is too small", async () => {
+        const [store] = await fc.sample(storeArbitrary, { numRuns: 1, seed: 42 });
         const view = projectionFor(store);
         if (view.rowCount < 2)
             throw new Error("seeded cursor fixture must contain at least two rows");
@@ -248,8 +248,8 @@ describe("transaction cursor projection adapter", () => {
         });
     });
 
-    it("returns typed stale results when work carries an older generation", () => {
-        const store = fc.sample(storeArbitrary, { numRuns: 1, seed: 84 })[0];
+    it("returns typed stale results when work carries an older generation", async () => {
+        const [store] = await fc.sample(storeArbitrary, { numRuns: 1, seed: 84 });
         const view = projectionFor(store);
         const current = nextTransactionProjectionGeneration(view.generation);
         const rebuilt = transactionProjectionFromCursor({

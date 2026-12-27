@@ -20,7 +20,7 @@
  * every exception is itself a matching row. It is checked against a full enumeration.
  */
 
-import fc from "fast-check";
+import * as fc from "fast-check";
 import { describe, expect, it } from "vitest";
 
 import {
@@ -165,8 +165,8 @@ function runBothModels(gestures: readonly Gesture[], startSelected: boolean) {
 }
 
 describe("the ported algebra against the model it replaces", () => {
-    it("selects exactly the same rows after any sequence of gestures", () => {
-        fc.assert(
+    it("selects exactly the same rows after any sequence of gestures", async () => {
+        await fc.assert(
             fc.property(
                 fc.array(gesture, { maxLength: 30 }),
                 fc.boolean(),
@@ -180,8 +180,8 @@ describe("the ported algebra against the model it replaces", () => {
 });
 
 describe("the invariant the representation buys its speed with", () => {
-    it("counts exactly what a full enumeration would", () => {
-        fc.assert(
+    it("counts exactly what a full enumeration would", async () => {
+        await fc.assert(
             fc.property(
                 fc.array(gesture, { maxLength: 30 }),
                 fc.boolean(),
@@ -198,8 +198,8 @@ describe("the invariant the representation buys its speed with", () => {
         );
     });
 
-    it("keeps every exception inside the matching set", () => {
-        fc.assert(
+    it("keeps every exception inside the matching set", async () => {
+        await fc.assert(
             fc.property(
                 fc.array(gesture, { maxLength: 30 }),
                 fc.boolean(),
@@ -220,8 +220,8 @@ describe("the invariant the representation buys its speed with", () => {
 });
 
 describe("reconciliation never walks the matching set", () => {
-    it("asks about the exceptions and the newly-matching rows, and nothing else", () => {
-        fc.assert(
+    it("asks about the exceptions and the newly-matching rows, and nothing else", async () => {
+        await fc.assert(
             fc.property(
                 fc.uniqueArray(fc.integer({ max: UNIVERSE_SIZE - 1, min: 0 }), { maxLength: 8 }),
                 fc.boolean(),

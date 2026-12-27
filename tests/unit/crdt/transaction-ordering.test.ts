@@ -68,8 +68,8 @@ function populateStore(transactions: LegacyTransactionInput[]): TransactionStore
 }
 
 describe("Transaction Ordering Invariants", () => {
-    it("all transactions are sorted by date descending", () => {
-        fc.assert(
+    it("all transactions are sorted by date descending", async () => {
+        await fc.assert(
             fc.property(
                 fc.array(transactionArbitrary, { minLength: 1, maxLength: 20 }),
                 (transactions) => {
@@ -88,8 +88,8 @@ describe("Transaction Ordering Invariants", () => {
         );
     });
 
-    it("within same date, sorted by creationInstant descending", () => {
-        fc.assert(
+    it("within same date, sorted by creationInstant descending", async () => {
+        await fc.assert(
             fc.property(
                 fc.array(transactionArbitrary, { minLength: 2, maxLength: 20 }),
                 (transactions) => {
@@ -123,8 +123,8 @@ describe("Transaction Ordering Invariants", () => {
         );
     });
 
-    it("within same date and creationInstant, sorted by importRowIndex ascending", () => {
-        fc.assert(
+    it("within same date and creationInstant, sorted by importRowIndex ascending", async () => {
+        await fc.assert(
             fc.property(
                 fc.array(fc.integer({ min: 0, max: 100 }), {
                     minLength: 2,
@@ -224,8 +224,8 @@ describe("Transaction Ordering Invariants", () => {
         expect(result[1].id).toBe("tx-manual");
     });
 
-    it("inserting transactions maintains sorted invariant", () => {
-        fc.assert(
+    it("inserting transactions maintains sorted invariant", async () => {
+        await fc.assert(
             fc.property(
                 fc.array(transactionArbitrary, { minLength: 1, maxLength: 30 }),
                 (transactions) => {
@@ -274,8 +274,8 @@ describe("Transaction Ordering Invariants", () => {
         );
     });
 
-    it("account transactions maintain separate ordering", () => {
-        fc.assert(
+    it("account transactions maintain separate ordering", async () => {
+        await fc.assert(
             fc.property(
                 fc.array(transactionArbitrary, { minLength: 5, maxLength: 20 }),
                 (transactions) => {
@@ -305,8 +305,8 @@ describe("Transaction Ordering Invariants", () => {
         );
     });
 
-    it("year buckets are sorted descending", () => {
-        fc.assert(
+    it("year buckets are sorted descending", async () => {
+        await fc.assert(
             fc.property(
                 fc.array(transactionArbitrary, { minLength: 3, maxLength: 15 }),
                 (transactions) => {

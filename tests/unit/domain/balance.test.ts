@@ -162,8 +162,8 @@ describe("calculateRunningBalances", () => {
     });
 
     // Property: running balance equals sum of transactions up to that point
-    it("running balance equals cumulative sum (property-based)", () => {
-        fc.assert(
+    it("running balance equals cumulative sum (property-based)", async () => {
+        await fc.assert(
             fc.property(transactionsArb(1, 20), (transactions) => {
                 const result = calculateRunningBalances(transactions);
 
@@ -193,8 +193,8 @@ describe("calculateRunningBalances", () => {
     });
 
     // Property: all transaction IDs have a corresponding balance
-    it("all transactions have running balances (property-based)", () => {
-        fc.assert(
+    it("all transactions have running balances (property-based)", async () => {
+        await fc.assert(
             fc.property(transactionsArb(1, 30), (transactions) => {
                 const result = calculateRunningBalances(transactions);
 
@@ -284,8 +284,8 @@ describe("calculateAccountBalance", () => {
     });
 
     // Property: result equals starting balance + sum of amounts
-    it("balance = start + sum(amounts) (property-based)", () => {
-        fc.assert(
+    it("balance = start + sum(amounts) (property-based)", async () => {
+        await fc.assert(
             fc.property(
                 fc.array(fc.record({ amount: amountArb }), { maxLength: 50 }),
                 amountArb,
@@ -335,8 +335,8 @@ describe("calculateAllAccountBalances", () => {
     });
 
     // Property: each account balance = start + sum of its transactions
-    it("per-account sum is correct (property-based)", () => {
-        fc.assert(
+    it("per-account sum is correct (property-based)", async () => {
+        await fc.assert(
             fc.property(transactionsArb(0, 30), (transactions) => {
                 const accounts: Record<string, Account> = {
                     "account-1": {

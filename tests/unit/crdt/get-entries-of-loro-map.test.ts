@@ -71,8 +71,8 @@ describe("getEntriesOfLoroMap", () => {
         ]);
     });
 
-    it("property: never yields $cid and never yields a non-object value", () => {
-        fc.assert(
+    it("property: never yields $cid and never yields a non-object value", async () => {
+        await fc.assert(
             fc.property(
                 fc.dictionary(fc.string(), fc.record({ name: fc.string() })),
                 fc.string(),
@@ -86,8 +86,8 @@ describe("getEntriesOfLoroMap", () => {
         );
     });
 
-    it("property: returns every entity key except $cid", () => {
-        fc.assert(
+    it("property: returns every entity key except $cid", async () => {
+        await fc.assert(
             fc.property(
                 fc.dictionary(
                     fc.string().filter((key) => key !== "$cid"),

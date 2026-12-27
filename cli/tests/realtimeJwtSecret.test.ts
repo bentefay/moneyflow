@@ -1,4 +1,4 @@
-import fc from "fast-check";
+import * as fc from "fast-check";
 import { describe, expect, it } from "vitest";
 
 import { resolveRealtimeJwtSecret, secretFromRealtimeEnvironment } from "../lib/realtimeJwtSecret";
@@ -42,8 +42,8 @@ describe("secretFromRealtimeEnvironment", () => {
         expect(secretFromRealtimeEnvironment(environment.join("\n"))).toEqual(expected);
     });
 
-    it("round-trips any symmetric key of at least 32 bytes", () => {
-        fc.assert(
+    it("round-trips any symmetric key of at least 32 bytes", async () => {
+        await fc.assert(
             fc.property(fc.string({ minLength: 32, unit: "grapheme-ascii" }), (value) => {
                 expect(secretFromRealtimeEnvironment(jwks([symmetric(value)]))).toEqual({
                     ok: true,

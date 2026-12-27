@@ -45,7 +45,8 @@
 - shadcn/ui + Tailwind CSS
 - tRPC v11 + Zod
 - libsodium (client-side crypto)
-- Vitest + fast-check + Playwright
+- Vitest + fast-check 5 + Playwright. Import fast-check as a namespace and await assertions and
+  samples.
 - Bun (package manager and CLI runtime) + Optique (`cli/`)
 
 ## Architecture Principles

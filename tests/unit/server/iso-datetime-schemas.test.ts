@@ -3,7 +3,7 @@
  * Temporal, `Date#toISOString` and Postgres, all of which always print seconds - this pins that, so
  * a future tightening cannot start rejecting real data unnoticed.
  */
-import fc from "fast-check";
+import * as fc from "fast-check";
 import { Temporal } from "temporal-polyfill";
 import { describe, expect, it } from "vitest";
 
@@ -13,8 +13,8 @@ import { ISOInstantStringSchema } from "@/types";
 const epochMilliseconds = fc.integer({ min: 0, max: 4_102_444_800_000 });
 
 describe("ISO datetime schemas", () => {
-    it("accept every Temporal.Instant and Date ISO string", () => {
-        fc.assert(
+    it("accept every Temporal.Instant and Date ISO string", async () => {
+        await fc.assert(
             fc.property(epochMilliseconds, (ms) => {
                 const temporal = Temporal.Instant.fromEpochMilliseconds(ms).toString();
                 const date = new Date(ms).toISOString();
