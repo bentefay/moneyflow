@@ -63,7 +63,6 @@ import { restoreDescriptionAliasEditOrigin } from "@/components/features/transac
 import type { DescriptionAliasEditOrigin } from "@/components/features/transactions/cells/InlineEditableDescriptionAlias";
 import { transactionRowOrderFromCursor } from "@/components/features/transactions/cursor-row-order";
 import { DeleteTransactionsDialog } from "@/components/features/transactions/DeleteTransactionsDialog";
-import { tagSetChanged } from "@/components/features/transactions/field-rule-proposal-state";
 import {
     computeFieldRuleRobotState,
     type RobotCurrentValue
@@ -97,11 +96,13 @@ import {
     type TransactionId,
     type TransactionRowSelection
 } from "@/components/features/transactions/table-model";
+import { tagSetChanged } from "@/components/features/transactions/tag-set-changed";
 import {
     retireScroll,
     revealExistingTransaction,
     type TransactionRevealIntent
 } from "@/components/features/transactions/transaction-reveal-intent";
+import { useRuleReach } from "@/components/features/transactions/use-rule-reach";
 import { useVaultPresenceContext as useVaultPresence } from "@/components/providers/vault-presence-provider";
 import { useToast } from "@/components/ui/toast";
 import { usePubkeyHash } from "@/hooks/use-identity";
@@ -262,6 +263,7 @@ function TransactionsPageContent() {
     const router = useRouter();
     const searchParams = useSearchParams();
     const gridController = useTransactionGridWorkspace();
+    const reachError = useRuleReach(gridController);
     const gridSnapshot = useTransactionGridControllerSnapshot(gridController);
     const pubkeyHash = usePubkeyHash();
     const preferredInspectorOpen = useUserTransactionInspectorOpen(pubkeyHash);
@@ -837,7 +839,11 @@ function TransactionsPageContent() {
                   notes: transaction.notes
               };
     }, [automationContextFor, findTransaction, gridSnapshot.activeTransactionId]);
-    const activeFieldRules = useActiveFieldRuleIndex();
+    const retained = useMemo(
+        () => new Set(gridSnapshot.automation.pending.keys()),
+        [gridSnapshot.automation.pending]
+    );
+    const activeFieldRules = useActiveFieldRuleIndex(retained);
     // The toolbar's amber dot: a rule winning a field on the active row disagrees with its value.
     const automationDrift = useMemo(() => {
         const automation = inspectorTransaction?.automation;
@@ -1597,6 +1603,13 @@ function TransactionsPageContent() {
         () =>
             gridController.registerCellClearHandler((request) => {
                 for (const clear of planTransactionRangeClear(request.rows, request.columnIds)) {
+                    if (request.scope === "cell" && clear.columnId === "tags") {
+                        gridController.publishAutomationEditorEntry(clear, {
+                            field: "tags",
+                            originalTagIds: request.rows[0]?.tagIds ?? [],
+                            draftTagIds: []
+                        });
+                    }
                     const result = clearTransactionCell(clear);
                     if (request.scope === "cell") {
                         gridController.publishAutomationEditorCommit(clear, result);
@@ -1818,11 +1831,16 @@ function TransactionsPageContent() {
                     testId="transaction-import-drop-target"
                 >
                     {/* Toolbar with Add button and counts */}
+                    {reachError ? (
+                        <p className="text-destructive text-sm" role="alert">
+                            {reachError}
+                        </p>
+                    ) : null}
                     <TransactionTableToolbar
                         onAddClick={handleAddTransaction}
                         inspectorOpen={gridSnapshot.inspectorPanelOpen}
                         onInspectorOpenChange={handleInspectorOpenChange}
-                        automationPending={gridSnapshot.automation.proposal?.renderable === true}
+                        automationPending={gridSnapshot.automation.pending.size > 0}
                         automationDrift={automationDrift}
                         selectedCount={selectedCount}
                         totalCount={cursor.count}

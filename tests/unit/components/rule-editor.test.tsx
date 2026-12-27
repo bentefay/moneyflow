@@ -155,7 +155,7 @@ describe("RuleEditor: create", () => {
 
     it("defaults the Apply label to Apply", () => {
         render(<RuleEditor {...props()} />);
-        expect(screen.getByRole("button", { name: "Apply" })).toBeInTheDocument();
+        expect(screen.getByRole("button", { name: "Save" })).toBeInTheDocument();
     });
 });
 
@@ -261,7 +261,7 @@ describe("RuleEditor: edit with three outputs", () => {
         const onDelete = vi.fn();
         render(<RuleEditor {...props({ onApply, onCancel, onDelete })} />);
 
-        fireEvent.click(screen.getByRole("button", { name: "Apply" }));
+        fireEvent.click(screen.getByRole("button", { name: "Save" }));
         fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
         fireEvent.click(screen.getByRole("button", { name: /delete rule/i }));
 
@@ -272,7 +272,7 @@ describe("RuleEditor: edit with three outputs", () => {
 
     it("disables Apply on request", () => {
         render(<RuleEditor {...props({ applyDisabled: true })} />);
-        expect(screen.getByRole("button", { name: "Apply" })).toBeDisabled();
+        expect(screen.getByRole("button", { name: "Save" })).toBeDisabled();
     });
 });
 
@@ -518,109 +518,6 @@ describe("RuleEditor: divergence", () => {
     });
 });
 
-describe("RuleEditor: resolution panels", () => {
-    it("states that a move keeps the owner when it has other outputs", () => {
-        render(
-            <RuleEditor
-                {...props({
-                    pendingField: "tags",
-                    resolution: {
-                        kind: "conflict",
-                        owner: { id: "r-owner", label: "Tags + Allocation rule" },
-                        host: { id: "r-host", label: "Description rule" },
-                        choice: "keep",
-                        onChoose: vi.fn(),
-                        ownerKeepsOutputs: true
-                    }
-                })}
-            />
-        );
-        const move = screen.getByRole("radio", { name: /move tags into the description rule/i });
-        expect(move).toHaveAccessibleDescription(
-            /tags \+ allocation rule keeps its other outputs/i
-        );
-        expect(move).not.toHaveAccessibleDescription(/is deleted/i);
-    });
-
-    it("defaults a conflict to keeping the owner and offers moving as a choice", () => {
-        const onChoose = vi.fn();
-        render(
-            <RuleEditor
-                {...props({
-                    pendingField: "tags",
-                    resolution: {
-                        kind: "conflict",
-                        owner: { id: "r2", label: "Tags rule · COFFEE SHOP 123" },
-                        host: { id: "r1", label: "Description rule · COFFEE SHOP 123" },
-                        choice: "keep",
-                        onChoose,
-                        ownerKeepsOutputs: false
-                    }
-                })}
-            />
-        );
-
-        const panel = screen.getByTestId("rule-resolution");
-        const group = within(panel).getByRole("radiogroup");
-        const keep = within(group).getByRole("radio", { name: /update the tags rule/i });
-        const move = within(group).getByRole("radio", {
-            name: /move tags into the description rule/i
-        });
-        expect(keep).toBeChecked();
-        expect(move).not.toBeChecked();
-        // The move option states the source rule's fate before it is chosen.
-        expect(move).toHaveAccessibleDescription(/tags rule · coffee shop 123 is deleted/i);
-        expect(move).not.toHaveAccessibleDescription(/keeps its other outputs/i);
-
-        fireEvent.click(move);
-        expect(onChoose).toHaveBeenCalledWith("move");
-    });
-
-    it("renders the panel above the conditions", () => {
-        render(
-            <RuleEditor
-                {...props({
-                    resolution: {
-                        kind: "conflict",
-                        owner: { id: "r2", label: "Owner" },
-                        host: { id: "r1", label: "Host" },
-                        choice: "keep",
-                        onChoose: vi.fn(),
-                        ownerKeepsOutputs: false
-                    }
-                })}
-            />
-        );
-        const panel = screen.getByTestId("rule-resolution");
-        const matches = screen.getByRole("group", { name: "Matches" });
-        expect(
-            panel.compareDocumentPosition(matches) & Node.DOCUMENT_POSITION_FOLLOWING
-        ).toBeTruthy();
-    });
-
-    it("disables Apply until an ambiguous target is chosen", () => {
-        const onChoose = vi.fn();
-        const resolution = {
-            kind: "ambiguous" as const,
-            candidates: [
-                { id: "r1", label: "Rule one", summary: "Everyday · any amount" },
-                { id: "r2", label: "Rule two", summary: "any account · -$4.50" }
-            ],
-            choice: null,
-            onChoose
-        };
-        const { rerender } = render(<RuleEditor {...props({ resolution })} />);
-
-        expect(screen.getByRole("button", { name: "Apply" })).toBeDisabled();
-        fireEvent.click(screen.getByRole("radio", { name: "Rule two" }));
-        expect(onChoose).toHaveBeenCalledWith("r2");
-
-        rerender(<RuleEditor {...props({ resolution: { ...resolution, choice: "r2" } })} />);
-        expect(screen.getByRole("button", { name: "Apply" })).toBeEnabled();
-        expect(screen.getByRole("radio", { name: "Rule two" })).toBeChecked();
-    });
-});
-
 describe("RuleEditor: conditions and scope by context", () => {
     it("offers this row's account and amount as checkboxes in a transaction", () => {
         const onDraftChange = vi.fn();
@@ -661,22 +558,13 @@ describe("RuleEditor: conditions and scope by context", () => {
         expect(screen.getByTestId("rule-stored-conditions-note").className).toMatch(/amber/);
     });
 
-    it("shows the inclusive date hint and Apply on blur in a transaction", () => {
+    it("seeds a dated reach from the active transaction", () => {
         const onDraftChange = vi.fn();
         render(<RuleEditor {...props({ onDraftChange })} />);
-
-        const updateNew = screen.getByRole("radio", { name: "Update new" });
-        expect(updateNew).toHaveAccessibleDescription(
-            `Matching transactions dated ${Temporal.PlainDate.from("2026-07-25").toLocaleString(undefined, { day: "numeric", month: "short", year: "numeric" })} or later, plus future imports.`
+        fireEvent.click(screen.getByRole("radio", { name: "From this date" }));
+        expect(onDraftChange).toHaveBeenCalledWith(
+            expect.objectContaining({ reach: "from", reachDate: "2026-07-25" })
         );
-        const applyOnBlur = screen.getByRole("checkbox", { name: "Apply on blur" });
-        expect(applyOnBlur).toHaveAccessibleDescription(/focus leaves this transaction row/i);
-
-        fireEvent.click(applyOnBlur);
-        expect(onDraftChange).toHaveBeenCalledWith({
-            ...THREE_OUTPUTS,
-            applyOnBlur: !THREE_OUTPUTS.applyOnBlur
-        });
     });
 
     it("offers an account select and amount input on the Automations page, without Apply on blur", () => {
@@ -693,9 +581,7 @@ describe("RuleEditor: conditions and scope by context", () => {
         );
 
         expect(screen.queryByRole("checkbox", { name: "Apply on blur" })).toBeNull();
-        expect(screen.getByRole("radio", { name: "Update new" })).toHaveAccessibleDescription(
-            "Only transactions imported from now on."
-        );
+
         expect(screen.getByRole("combobox", { name: "Only this account" })).toHaveTextContent(
             "Any account"
         );
@@ -718,22 +604,23 @@ describe("RuleEditor: conditions and scope by context", () => {
         });
     });
 
-    it("puts the scope radios in one radiogroup and reports the choice", () => {
+    it("puts the reach radios in one radiogroup and reports the choice", () => {
         const onDraftChange = vi.fn();
         render(
-            <RuleEditor {...props({ onDraftChange, draft: { ...THREE_OUTPUTS, scope: "new" } })} />
+            <RuleEditor {...props({ onDraftChange, draft: { ...THREE_OUTPUTS, reach: "from" } })} />
         );
 
-        const group = screen.getByRole("radiogroup", { name: "Which transactions to update" });
+        const group = screen.getByRole("radiogroup", { name: "Rule reach" });
         const radios = within(group).getAllByRole("radio");
         expect(radios.map((radio) => radio.getAttribute("data-testid"))).toEqual([
-            "rule-scope-all",
-            "rule-scope-new"
+            "rule-reach-transactions",
+            "rule-reach-from",
+            "rule-reach-all"
         ]);
-        expect(within(group).getByRole("radio", { name: "Update new" })).toBeChecked();
+        expect(within(group).getByRole("radio", { name: "From this date" })).toBeChecked();
 
-        fireEvent.click(within(group).getByRole("radio", { name: "Update all" }));
-        expect(onDraftChange).toHaveBeenCalledWith({ ...THREE_OUTPUTS, scope: "all" });
+        fireEvent.click(within(group).getByRole("radio", { name: "All matching" }));
+        expect(onDraftChange).toHaveBeenCalledWith(expect.objectContaining({ reach: "all" }));
     });
 
     it("shows the population line only when a count is given", () => {
@@ -833,9 +720,9 @@ describe("RuleEditor: keyboard", () => {
             screen.getByRole("button", { name: "work" }),
             screen.getByRole("combobox", { name: "Add output" }),
             // A radiogroup is one Tab stop, which forwards focus to its checked radio.
-            screen.getByRole("radiogroup", { name: "Which transactions to update" }),
-            screen.getByRole("checkbox", { name: "Apply on blur" }),
-            screen.getByRole("button", { name: "Apply" }),
+            screen.getByRole("radiogroup", { name: "Rule reach" }),
+
+            screen.getByRole("button", { name: "Save" }),
             screen.getByRole("button", { name: "Cancel" }),
             screen.getByRole("button", { name: /delete rule/i })
         ];
@@ -845,18 +732,18 @@ describe("RuleEditor: keyboard", () => {
     it("enters the radiogroup on its checked radio and moves with the arrow keys", async () => {
         const onDraftChange = vi.fn();
         render(
-            <RuleEditor {...props({ onDraftChange, draft: { ...THREE_OUTPUTS, scope: "all" } })} />
+            <RuleEditor {...props({ onDraftChange, draft: { ...THREE_OUTPUTS, reach: "all" } })} />
         );
 
-        const group = screen.getByRole("radiogroup", { name: "Which transactions to update" });
-        const all = screen.getByRole("radio", { name: "Update all" });
-        const updateNew = screen.getByRole("radio", { name: "Update new" });
+        const group = screen.getByRole("radiogroup", { name: "Rule reach" });
+        const all = screen.getByRole("radio", { name: "All matching" });
+        const updateNew = screen.getByRole("radio", { name: "From this date" });
 
         group.focus();
         expect(all).toHaveFocus();
 
         // Radix moves roving focus in a timeout after the keydown, so wait for it.
-        fireEvent.keyDown(all, { key: "ArrowDown" });
+        fireEvent.keyDown(all, { key: "ArrowUp" });
         await waitFor(() => expect(updateNew).toHaveFocus());
     });
 });

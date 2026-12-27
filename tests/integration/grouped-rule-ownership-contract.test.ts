@@ -2,19 +2,8 @@
  * Executable BASELINE characterization for the MF-002 grouped-rule ownership contract
  * (`specs/automation-rule-ownership.md`).
  *
- * Everything here exercises PRODUCTION APIs against a real vault mirror — `computeFieldRuleProposal`,
- * `createFieldRule` / `updateFieldRule` / `deleteFieldRule`, `readActiveFieldRules`,
- * `applyFieldRulesToAllTransactions` and `applyFieldRulesToSingleTransaction`. There is no test-only
- * grouping selector and no simulated engine: every assertion below states what the shipped code does
- * TODAY, so the contract's "measured baseline" column has provenance and any future grouped-edit
- * implementation has a tripwire.
- *
- * Grouped rules are now shipped at the domain and CRDT layer: a rule carries one to three outputs,
- * `resolveRuleExtensionTarget` implements the §5.3 selection ladder, and `setFieldRuleOutput`
- * extends a rule without disturbing its other outputs. Where a test below pinned single-field
- * behaviour that grouping deliberately changes (EX-03, the wholesale-update case), it now asserts
- * the grouped behaviour. The inspector's proposal is the eligibility gate (`computeFieldRuleProposal`)
- * followed by the ladder over the draft's conditions; {@link proposedTarget} reproduces exactly that.
+ * These tests cover the historical extension ladder independently of the current inspector.
+ * Rule reach tests cover edits, including clears and pending rules.
  *
  * Example ids (`EX-*`) and decision ids (`D-*`) in the test names are the spec's; keep them in sync.
  */
@@ -22,10 +11,6 @@
 import { Temporal } from "temporal-polyfill";
 import { describe, expect, it } from "vitest";
 
-import {
-    computeFieldRuleProposal,
-    proposalPredicate
-} from "@/components/features/transactions/field-rule-proposal-state";
 import { type RobotCurrentValue } from "@/components/features/transactions/field-rule-robot-state";
 import { asTransactionId } from "@/components/features/transactions/table-model/ids";
 import { applyFieldRulesToSingleTransaction } from "@/lib/crdt/apply-field-rule-to-transaction";
@@ -35,6 +20,7 @@ import {
 } from "@/lib/crdt/description-aliases";
 import {
     createFieldRule,
+    createFieldRuleFromEdit,
     deleteFieldRule,
     setFieldRuleOutput,
     updateFieldRule
@@ -51,6 +37,7 @@ import {
     resolveRuleExtensionTarget,
     type RuleExtensionTarget
 } from "@/lib/domain/automation/extension";
+import { fieldAppliesToManual } from "@/lib/domain/automation/rules";
 import { type FieldRule, type RuleMatchSubject } from "@/lib/domain/automation/rules";
 import { asMinorUnits } from "@/lib/domain/currency";
 import { asPercentage } from "@/types";
@@ -117,31 +104,23 @@ const ALLOCATION_EDIT: RobotCurrentValue = {
     currentAllocations: { "person-1": 100 }
 };
 
-/**
- * What the inspector proposes for a field edit: nothing when the gate refuses it, else the ladder's
- * target for the draft's conditions. Unrestricted by default, which is what the remembered defaults
- * seed; tick `account` or `amount` as the user would.
- */
 function proposedTarget(
     rules: readonly FieldRule[],
     subject: RuleMatchSubject,
     edit: RobotCurrentValue,
     restrictions: { readonly account?: boolean; readonly amount?: boolean } = {}
 ): RuleExtensionTarget | { readonly kind: "none" } {
-    const gate = computeFieldRuleProposal(subject, edit);
-    if (gate.kind === "none") return gate;
+    if (!subject.descriptionText || (subject.isManual && !fieldAppliesToManual(edit.field)))
+        return { kind: "none" };
     return resolveRuleExtensionTarget({
         rules,
         subject,
-        field: gate.field,
-        predicate: proposalPredicate(
-            gate.descriptionText,
-            {
-                useAccountScope: restrictions.account ?? false,
-                useAmountScope: restrictions.amount ?? false
-            },
-            subject
-        )
+        field: edit.field,
+        predicate: {
+            descriptionText: subject.descriptionText,
+            accountId: restrictions.account ? subject.accountId : undefined,
+            amount: restrictions.amount ? subject.amount : undefined
+        }
     });
 }
 
@@ -177,11 +156,6 @@ describe("MF-002 baseline: the extension target a field edit proposes", () => {
     // until the user confirms.
     it("EX-01: an imported tag edit with no rules at all proposes a create", () => {
         const vault = createVaultMirror();
-        expect(computeFieldRuleProposal(IMPORTED_SUBJECT, TAGS_EDIT)).toEqual({
-            kind: "proposal",
-            field: "tags",
-            descriptionText: DESCRIPTION
-        });
         expect(
             proposedTarget(
                 readActiveFieldRules(vault.mirror.getState()),
@@ -370,19 +344,36 @@ describe("MF-002 baseline: the extension target a field edit proposes", () => {
         ).toEqual({ kind: "create" });
     });
 
-    // EX-07 — cleared values produce no proposal at all, on every field.
-    it.each([
-        { label: "tags", current: { field: "tags", currentTagIds: [] } as RobotCurrentValue },
-        {
-            label: "descriptionAlias",
-            current: { field: "descriptionAlias", currentAliasId: null } as RobotCurrentValue
-        },
-        {
-            label: "allocation",
-            current: { field: "allocation", currentAllocations: {} } as RobotCurrentValue
-        }
-    ])("EX-07: clearing $label proposes nothing", ({ current }) => {
-        expect(computeFieldRuleProposal(IMPORTED_SUBJECT, current).kind).toBe("none");
+    it("EX-07: clearing an ungoverned field creates no rule", () => {
+        const vault = createVaultMirror();
+        vault.mirror.setState((state: VaultState) => {
+            insertTransaction(state.transactions, { transaction: txInput({ id: "t-1" }) });
+            const base = {
+                transactionId: "t-1",
+                descriptionText: DESCRIPTION,
+                createdAtEpochMs: 1,
+                id: "clear"
+            };
+            for (const result of [
+                createFieldRuleFromEdit(state, {
+                    ...base,
+                    field: "tags",
+                    edit: { value: { mode: "add", tagIds: [] }, added: [], removed: [] }
+                }),
+                createFieldRuleFromEdit(state, {
+                    ...base,
+                    field: "descriptionAlias",
+                    edit: { value: { aliasId: "" }, added: [], removed: [] }
+                }),
+                createFieldRuleFromEdit(state, {
+                    ...base,
+                    field: "allocation",
+                    edit: { value: { allocations: {} }, added: [], removed: [] }
+                })
+            ])
+                expect(result).toEqual({ ok: true, value: { kind: "cleared", rule: null } });
+        });
+        expect(readActiveFieldRules(vault.mirror.getState())).toEqual([]);
     });
 
     // EX-08 — manual eligibility. A manual row is eligible for tags/allocation and never for the

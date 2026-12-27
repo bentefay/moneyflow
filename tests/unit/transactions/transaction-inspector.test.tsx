@@ -24,6 +24,7 @@ vi.mock("@/lib/crdt", () => {
         useAccounts: () => none,
         useActiveAccounts: () => none,
         useActiveDescriptionAliases: () => none,
+        useFieldRuleReachActions: () => ({ readRow: () => null }),
         useActiveFieldRules: () => noRules,
         useActiveFieldRuleIndex: () => noRuleIndex,
         useActivePeople: () => none,

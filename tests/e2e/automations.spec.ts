@@ -3,7 +3,7 @@
  *
  * Journey-style tests for the Automations page, which lists grouped rules beside the shared rule
  * editor. Covers create / edit / delete, a rule with two outputs applied to existing rows, Split
- * leaving every row unchanged, Update new applying nothing to existing rows, inline validation, and
+ * leaving every row unchanged, From this date applying nothing to existing rows, inline validation, and
  * keyboard / accessibility of the editor.
  *
  * Assertions target behaviour and accessible roles rather than incidental copy.
@@ -76,7 +76,7 @@ test.describe("Automations", () => {
             await expect(page.getByText(/no automation rules yet/i)).toBeVisible();
         });
 
-        await test.step("create a tags rule for an exact description", async () => {
+        await test.step("E13 create a hand-made rule with all matching selected", async () => {
             const editor = await openCreateEditor(page);
             await expect(editor.getByRole("button", { name: /delete rule/i })).toHaveCount(0);
 
@@ -87,7 +87,9 @@ test.describe("Automations", () => {
                 .getByRole("button", { name: "Coffee" })
                 .click();
 
-            await editor.getByRole("button", { name: "Create and apply" }).click();
+            await expect(editor.getByRole("radio", { name: "All matching" })).toBeChecked();
+            await expect(editor.getByTestId("rule-population")).toBeVisible();
+            await editor.getByRole("button", { name: "Save" }).click();
         });
 
         await test.step("rule appears in the list, named by its conditions and selected", async () => {
@@ -120,7 +122,7 @@ test.describe("Automations", () => {
         });
     });
 
-    test("a two-output rule applies to existing rows, Split keeps them, and Update new leaves them", async ({
+    test("a two-output rule applies to existing rows, Split keeps them, and From this date leaves them", async ({
         page
     }) => {
         await createNewIdentity(page);
@@ -150,14 +152,14 @@ test.describe("Automations", () => {
             await grid.getByLabel(DEFAULT_PERSON_NAME).fill("60");
             await grid.getByLabel("Alex").fill("40");
             await editor
-                .getByRole("radiogroup", { name: "Which transactions to update" })
-                .getByRole("radio", { name: "Update all" })
+                .getByRole("radiogroup", { name: "Rule reach" })
+                .getByRole("radio", { name: "All matching" })
                 .click();
-            await editor.getByRole("button", { name: "Create and apply" }).click();
+            await editor.getByRole("button", { name: "Save" }).click();
 
             const summary = page.getByTestId("apply-summary");
             await expect(summary).toHaveAttribute("role", "status");
-            await expect(summary).toHaveText(/applied to all/i);
+            await expect(summary).toHaveText(/1 transactions? updated/i);
             await expect(ruleListItems(page, "COFFEE SHOP 123")).toHaveCount(1);
         });
 
@@ -231,7 +233,7 @@ test.describe("Automations", () => {
             await expect(await allocationGridCell(row, "Alex")).toContainText("40%");
         });
 
-        await test.step("Update new saves a rule but leaves existing rows alone", async () => {
+        await test.step("From this date saves a rule but leaves existing rows alone", async () => {
             await goToAutomations(page);
             const editor = await openCreateEditor(page);
             await page.getByLabel(/exact description text/i).fill("TEA HOUSE 9");
@@ -241,12 +243,13 @@ test.describe("Automations", () => {
                 .getByRole("button", { name: "Coffee" })
                 .click();
             await editor
-                .getByRole("radiogroup", { name: "Which transactions to update" })
-                .getByRole("radio", { name: "Update new" })
+                .getByRole("radiogroup", { name: "Rule reach" })
+                .getByRole("radio", { name: "From this date" })
                 .click();
-            await editor.getByRole("button", { name: "Create and apply" }).click();
+            await editor.getByLabel("Reach start date").fill("2099-01-01");
+            await editor.getByRole("button", { name: "Save" }).click();
 
-            await expect(page.getByTestId("apply-summary")).toHaveText(/new imports/i);
+            await expect(page.getByTestId("apply-summary")).toHaveText(/0 transactions? updated/i);
             await expect(ruleListItems(page, "TEA HOUSE 9")).toHaveCount(1);
 
             await goToTransactions(page);
@@ -263,7 +266,7 @@ test.describe("Automations", () => {
 
         await test.step("applying a blank rule surfaces accessible errors", async () => {
             const editor = await openCreateEditor(page);
-            await editor.getByRole("button", { name: "Create and apply" }).click();
+            await editor.getByRole("button", { name: "Save" }).click();
 
             const error = page.getByTestId("rule-description-error");
             await expect(error).toBeVisible();
@@ -285,11 +288,9 @@ test.describe("Automations", () => {
         });
 
         await test.step("scope is a labelled radiogroup explained inline, with no blur option here", async () => {
-            const scope = page.getByRole("radiogroup", { name: "Which transactions to update" });
+            const scope = page.getByRole("radiogroup", { name: "Rule reach" });
             await expect(scope.getByRole("radio")).toHaveCount(2);
-            await expect(
-                scope.getByRole("radio", { name: "Update new" })
-            ).toHaveAccessibleDescription(/imported from now on/i);
+            await expect(scope.getByRole("radio", { name: "From this date" })).toBeVisible();
             await expect(page.getByRole("button", { name: /explain apply modes/i })).toHaveCount(0);
             await expect(page.getByRole("checkbox", { name: "Apply on blur" })).toHaveCount(0);
         });

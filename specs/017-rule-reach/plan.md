@@ -1,28 +1,22 @@
 # Rule reach — implementation plan
 
-Status: in progress on `feat/transaction-editing-and-automation-rules`, in PR #67, on top of the
-grouped-rules work. Behaviour source of truth: `spec.md` in this folder. Everything from PR #67 is
-reused: grouped outputs, the extension ladder, the shared editor, the inspector cards, the
-description-text index, the mutation discipline.
+R1 shipped on main. R2a, R2b and R3 are implemented on `feat/rule-reach-r2`. The
+[specification](spec.md), [worked examples](mockup.html) and [handover](r2-handover.md) supersede
+the original plan below. The offline retention decision in section 3.6 of the specification
+supersedes the handover’s physical collection step.
 
 ## Decisions taken for this implementation
 
 1. **Narrowest at commit.** Finishing an edit always creates a one-row rule (or updates the row's
    existing one-row rule). Nothing else is written on Enter. See spec 3.1.
-2. **What happens next is a pending default on the one-row rule's card**, pre-set from two
-   remembered per-user preferences: last reach (this transaction / from this date / all matching)
-   and "apply automatically when I leave the row". If a wide rule with identical conditions governs
-   the row, the default target is to update that rule rather than widen the new one. "Only this
-   transaction" is always offered. The default runs when the active row changes (entering the
-   inspector is not leaving the row) if the preference is on, otherwise when the user presses Apply
-   on the card. Only rows whose values would change are written. The old four-mode preference maps
-   onto the two remembered values: updatingAll → all + automatic, updatingNew → from + automatic,
-   updateAll → all, updateNew → from.
-3. **Reach rank.** Explicit-set reach outranks date and all reach; date and all share a rank and
-   fall through to conditions.
-4. **Uniqueness.** Reach kinds form two groups, explicit and wide. At most one wide rule per field
-   per conditions slot; explicit-set rules on the slot must have disjoint id sets. Widening an
-   explicit-set rule into an occupied wide slot folds into that wide rule instead of colliding.
+2. **The chosen reach decides the target.** Only keeps the exception. From starts a version on the
+   row’s date. All updates the winning wide rule or creates an all-dates rule. Each user remembers
+   reach and automatic application separately. Entering the inspector stays on the row. Cleared
+   fields never spread automatically.
+3. **Reach rank.** Explicit sets win, then the latest applicable date, then all dates. Conditions,
+   recency and id break ties in that order.
+4. **Uniqueness.** For each field and condition set, allow one all-dates rule, one rule per start
+   date and disjoint explicit sets. Create and widen fold into an occupied position.
 5. **Wire.** `reach` on the rule, additive, decoding to `all` when absent so existing rules govern
    what they govern today. No data migration.
 6. **Removed.** The pending proposal atom and the blur finalizer in the grid controller, the "apply
@@ -31,15 +25,17 @@ description-text index, the mutation discipline.
    and seeds the two new values once.
 7. **Replacing exceptions and orphan handling.** Widening or updating offers a per-apply "Also
    replace N exceptions on these rows" option, off by default, that soft-deletes the covered one-row
-   rules in the same vault action; narrower-condition rules are never touched. Empty-set rules and
+   rules in the same vault action. More specific rules are never touched. Empty-set rules and
    redundant exceptions are treated as non-rules on read (`readActiveFieldRules` filters them) and
-   garbage-collected by the maintenance pass; nothing writes a delete for them.
+   retained in storage so offline changes can revive them.
 8. **The ownership contract document is not edited**; the reach spec supersedes it and says so.
 9. **Reference semantics.** `mockup.html` is a faithful simulation of the spec, including the
    pending default, the leave-row trigger, and the uniqueness groups; when the spec is silent, the
    mockup decides.
 
-## Phase R1 — domain, engine, CRDT
+## Phase R1 — original domain, engine and CRDT plan
+
+This historical outline records the starting point before the changes in R2a.
 
 **Domain (`src/lib/domain/automation/`)**
 
@@ -89,45 +85,23 @@ the fold ladder over the spec's worked examples E1–E12; integration tests for 
 governing by reach; existing tests updated deliberately where the old "every active rule applies on
 import" expectation changes.
 
-## Phase R2 — inspector, Automations page, removals
+## Phase R2a — domain and CRDT
 
-**Carried from R1 review or added by decisions 2 and 4** (do first in R2 if R1 did not already):
-uniqueness groups (explicit vs wide) with fold-instead-of-collide on widening;
-`createFieldRuleFromEdit` unchanged; a `resolvePendingDefault(state, { ruleId, transactionId })`
-pure helper returning `update { hostId }`, `widen { reach }`, or `none` from the remembered reach;
-preference record gains `lastReach` and `applyOnLeaveRow` with a one-time seed from `lastApplyMode`.
+Implemented date precedence, occupied-position folding, per-field narrowing, copy-with-edit, tag
+removal, exception replacement and preference migration. The integration suite exercises E1–E16 and
+offline merge ordering. Performance tests cover automatic application on row exit.
 
-- Grid controller: replace the proposal atom and finalizers with a live editor-draft channel
-  (`publishAutomationEditorDraft(address, draftValue)`) the inspector reads for the preview, and a
-  commit hook that calls `createFieldRuleFromEdit`. Delete `registerAutomationFinalizer`,
-  `setAutomationProposalDraft/Errors/Renderable`, `dismissAutomationProposal` and their state. The
-  automation binding keeps `{ kind: "automation-rule"; ruleId }` for cards and gains
-  `{ kind: "automation-preview" }` for the preview block.
-- Inspector: a preview block while a cell is being edited; one card per rule that governs the row
-  (one-row rules first, then wider); each card has a **Reach** control (three kinds with live counts
-  and a date input for `from`), **Save**, **Cancel**, **Delete rule**; a one-row card whose row is
-  also governed by a wider rule shows the fold offer from the ladder; a wider same-text rule that
-  does not reach the row shows "Extend to this transaction". Divergence badges unchanged. Delete and
-  Split keep their dialogs.
-- `RuleEditor`: the scope radios and blur checkbox become the Reach control; `pendingField`,
-  `resolution` and `populationCount` are reused for the fold offer and counts.
-- Automations page: Save instead of Apply; Reach control inside the editor; list grouped by reach
-  kind with the explicit-set group collapsed and counted; empty-reach rules marked.
-- Toolbar drift signal unchanged.
-- Preferences: remove `applyOnBlur` and `scope` from the draft and `applyModeFrom`; keep restriction
-  seeding.
-- Tests (R2): unit tests for the preview block, the reach control, the fold offer and the grouped
-  list; E2E rewritten for the new flow across `rule-creation-controls`, `transaction-rules`,
-  `field-rule-parity`, `automations` and `description-aliases`, covering E1–E12 end to end, with
-  `test.step`s on existing journeys where possible.
+## Phase R2b — inspector and Automations
 
-## Phase R3 — docs and PR
+Implemented pending entries keyed by rule id, live previews, counts, remembered choices, reach
+controls, fold and split, and the grouped Automations list. The old proposal flow is retired.
+Browser journeys cover E1–E16, keyboard ownership and manual transaction eligibility.
 
-- `behaviour.md` sections 3 to 6 rewritten for reach with provenance marks; `domain-model.html`
-  gains reach on the rule entity and the reach rank in the lattice; the mockup gets a reach control
-  scenario replacing the scope radios; `implementation-plan.md` hand-off updated; PR #67 title and
-  description refreshed.
+## Phase R3 — documentation and PR
+
+Updated the [behaviour guide](../fusion-mission-recovery/behaviour.md) and the
+[domain model](../fusion-mission-recovery/domain-model.html). One PR covers all three phases.
 
 ## Verification
 
-`run check` with `MONEYFLOW_E2E_PORT=3108` green at the end of each phase; each phase committed.
+Run `MONEYFLOW_E2E_PORT=3108 run check` and review each phase independently.

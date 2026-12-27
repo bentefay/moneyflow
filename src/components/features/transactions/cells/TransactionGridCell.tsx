@@ -23,6 +23,7 @@ import {
     type TransactionSelectionVisibility,
     type TransactionTableCell
 } from "../table-model";
+import { transactionColumnAutomationField } from "../table-model/ids";
 import { actionCellKeyResult } from "./action-cell-navigation";
 import {
     TRANSACTION_GRIDCELL_CHROME,
@@ -505,7 +506,7 @@ export function TransactionGridCell({
 
     const publishAutomationEditorCommit = useCallback(
         (result: TransactionGridEditorCommitResult): void => {
-            // The destination cannot publish until the inspector has registered this exact proposal.
+            // Publish the saved rule before the destination changes row ownership.
             flushSync(() => controller.publishAutomationEditorCommit(editorAddress, result));
         },
         [controller, editorAddress]
@@ -1158,7 +1159,7 @@ export function TransactionGridCell({
     );
 
     const dispatchEditorLifecycleIntent = useCallback(
-        (intent: TransactionGridKeyIntent): boolean => {
+        (intent: TransactionGridKeyIntent, key?: string): boolean => {
             if (!isEditorLifecycleIntent(intent)) return false;
             const lifecycle = editorLifecycle.current;
             if (lifecycle == null) return false;
@@ -1174,6 +1175,22 @@ export function TransactionGridCell({
             publishAutomationEditorCommit(committed);
             if (!committed.ok) {
                 suppressEditorBlur.current = false;
+                return true;
+            }
+            // Enter confirms the edited value. Keep the row active to allow adjusting reach
+            // before a subsequent navigation applies the remembered choice.
+            if (
+                committed.status === "changed" &&
+                intent.kind === "commit-and-move" &&
+                key === "Enter" &&
+                [...controller.getSnapshot().automation.pending.values()].some(
+                    (entry) =>
+                        entry.owner.transactionId === address.transactionId &&
+                        entry.owner.field === transactionColumnAutomationField(address.columnId)
+                ) &&
+                controller.finishEditing(address)
+            ) {
+                releaseEditorBlurSuppression();
                 return true;
             }
             controller.dispatchCellIntent(address, intent, viewportRowDistance);
@@ -1236,7 +1253,7 @@ export function TransactionGridCell({
                     ?.click();
                 return;
             }
-            if (!dispatchEditorLifecycleIntent(intent)) return;
+            if (!dispatchEditorLifecycleIntent(intent, event.key)) return;
             event.preventDefault();
             event.stopPropagation();
         },
@@ -1276,7 +1293,7 @@ export function TransactionGridCell({
                 metaKey: event.metaKey,
                 shiftKey: event.shiftKey
             });
-            if (!dispatchEditorLifecycleIntent(intent)) return;
+            if (!dispatchEditorLifecycleIntent(intent, event.key)) return;
             event.preventDefault();
             event.stopImmediatePropagation();
         },

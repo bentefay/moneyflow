@@ -11,8 +11,7 @@ import { type VaultState } from "./schema";
 
 /**
  * Remove `transactionIds` from every rule's explicit reach set, in place. A rule whose set becomes
- * empty is kept: it is a rule "not applied anywhere", listed for cleanup, not deleted behind the
- * user's back. Returns the ids of the rules whose set changed, in key order.
+ * empty stays hidden so an offline extension can revive it. Returns the changed rule ids in key order.
  */
 export function removeTransactionsFromRuleReach(
     state: VaultState,

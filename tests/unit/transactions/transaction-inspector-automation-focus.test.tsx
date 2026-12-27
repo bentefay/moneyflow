@@ -29,6 +29,7 @@ const workflowMocks = vi.hoisted(() => ({
     applyProposal: vi.fn(() => true),
     applyThis: vi.fn(),
     saveRule: vi.fn(() => true),
+    persistReach: vi.fn(),
     existingRuleVisible: { current: false },
     existingRuleDrifted: { current: false },
     existingRuleHasAllocation: { current: false },
@@ -68,26 +69,15 @@ vi.mock("@/lib/crdt", () => ({
     useActiveFieldRules: () => (workflowMocks.existingRuleVisible.current ? [existingRule()] : []),
     useActiveFieldRuleIndex: () =>
         buildRuleIndex(workflowMocks.existingRuleVisible.current ? [existingRule()] : []),
-    useRulePopulation: () => []
+    useRulePopulation: () => [],
+    useFieldRuleReachActions: () => ({}),
+    useUserAutomationChoice: () => DEFAULT_REMEMBERED_CHOICE,
+    usePersistAutomationPreference: () => workflowMocks.persistReach
 }));
 
-vi.mock("@/components/features/transactions/use-field-rule-proposal", () => ({
-    useFieldRuleProposal: () => ({
-        accounts: [],
-        aliases: [],
-        apply: workflowMocks.applyProposal,
-        canApply: true,
-        currencyCode: "USD",
-        draft: emptyRuleDraft(DEFAULT_REMEMBERED_CHOICE),
-        errors: {},
-        people: [],
-        proposal: { descriptionText: "Coffee shop", field: "tags", kind: "proposal" },
-        resolution: null,
-        setDraft: vi.fn(),
-        setResolution: vi.fn(),
-        tags: [],
-        target: workflowMocks.proposalTarget.current ?? { kind: "create" }
-    })
+vi.mock("@/hooks/use-identity", () => ({ usePubkeyHash: () => "viewer" }));
+vi.mock("@/components/features/automations/use-rule-editor-options", () => ({
+    useRuleEditorOptions: () => ({ accounts: [], tags: [], people: [], aliases: [] })
 }));
 
 vi.mock("@/components/features/transactions/use-transaction-rule-workflow", () => ({
@@ -211,6 +201,22 @@ function enterInspectorFrom(controller: ReturnType<typeof createController>, con
 const HEADING = "transaction-inspector-automation-title";
 
 function publishTagsCommit(controller: ReturnType<typeof createController>): void {
+    workflowMocks.existingRuleVisible.current = true;
+    controller.registerRuleReachHandlers({
+        automatic: false,
+        commit: (owner) => ({
+            owner,
+            ruleId: existingRule().id,
+            subject: CONTEXT.subject,
+            edit: {
+                field: "tags",
+                edit: { value: { mode: "add", tagIds: ["tag-a"] }, added: ["tag-a"], removed: [] }
+            },
+            choice: "all",
+            replaceExceptions: false
+        }),
+        apply: () => (workflowMocks.applyProposal() ? null : "Could not apply.")
+    });
     controller.publishAutomationEditorCommit(
         { columnId: "tags", transactionId: TRANSACTION_ID },
         { ok: true, status: "changed" }
@@ -218,6 +224,7 @@ function publishTagsCommit(controller: ReturnType<typeof createController>): voi
 }
 
 beforeEach(() => {
+    workflowMocks.persistReach.mockClear();
     workflowMocks.applyProposal.mockReset();
     workflowMocks.applyProposal.mockReturnValue(true);
     workflowMocks.applyThis.mockReset();
@@ -232,33 +239,17 @@ beforeEach(() => {
 });
 
 describe("transaction inspector automation focus continuity", () => {
-    it("moves focus to the Automation heading before dismissing a keyboard-focused proposal", () => {
-        const controller = createController();
-        publishTagsCommit(controller);
-        renderAutomation(controller);
-        const proposal = screen.getByTestId("tags-rule-proposal");
-        expect(proposal).toHaveAttribute("data-kind", "create");
-        const dismiss = screen.getByTestId("rule-cancel");
-        enterInspectorFrom(controller, dismiss);
-
-        fireEvent.click(dismiss, { detail: 0 });
-
-        expect(screen.queryByTestId("tags-rule-proposal")).not.toBeInTheDocument();
-        expect(document.activeElement).toBe(screen.getByTestId(HEADING));
-        expect(controller.getInteractionState()).toMatchObject({ kind: "inspecting" });
-    });
-
     it("moves focus to the Automation heading after a successful keyboard-confirmed proposal", () => {
         const controller = createController();
         publishTagsCommit(controller);
         renderAutomation(controller);
-        const confirm = screen.getByTestId("rule-save");
+        const confirm = screen.getByRole("button", { name: "Apply now" });
         enterInspectorFrom(controller, confirm);
 
         fireEvent.click(confirm, { detail: 0 });
 
         expect(workflowMocks.applyProposal).toHaveBeenCalledOnce();
-        expect(screen.queryByTestId("tags-rule-proposal")).not.toBeInTheDocument();
+        expect(screen.queryByTestId("pending-reach-tags")).not.toBeInTheDocument();
         expect(document.activeElement).toBe(screen.getByTestId(HEADING));
         expect(controller.getInteractionState()).toMatchObject({ kind: "inspecting" });
     });
@@ -268,15 +259,15 @@ describe("transaction inspector automation focus continuity", () => {
         const controller = createController();
         publishTagsCommit(controller);
         renderAutomation(controller);
-        const confirm = screen.getByTestId("rule-save");
+        const confirm = screen.getByRole("button", { name: "Apply now" });
         enterInspectorFrom(controller, confirm);
 
         fireEvent.click(confirm, { detail: 0 });
 
         expect(workflowMocks.applyProposal).toHaveBeenCalledOnce();
-        expect(screen.getByTestId("tags-rule-proposal")).toBeInTheDocument();
+        expect(screen.getByTestId("pending-reach-tags")).toBeInTheDocument();
         expect(document.activeElement).toBe(confirm);
-        expect(controller.getSnapshot().automation.proposal).not.toBeNull();
+        expect(controller.getSnapshot().automation.pending.size).toBe(1);
     });
 
     it("moves focus to the Automation heading before deleting a keyboard-focused rule", () => {
@@ -320,15 +311,85 @@ describe("transaction inspector automation focus continuity", () => {
         expect(controller.getInteractionState()).toMatchObject({ kind: "inspecting" });
     });
 
-    it("keeps an existing rule's card beside a create proposal, which folds nothing", () => {
+    it("shows exactly one pending card for an edited rule", () => {
         workflowMocks.existingRuleVisible.current = true;
         const controller = createController();
         publishTagsCommit(controller);
         renderAutomation(controller);
-        // The mocked target is a create, so the existing rule keeps its own card.
-        expect(screen.getByTestId("tags-rule-proposal")).toBeInTheDocument();
-        expect(screen.getByTestId("rule-inspector-rule-1")).toBeInTheDocument();
+        // The pending panel replaces its own editor.
+        expect(screen.getByTestId("pending-reach-tags")).toBeInTheDocument();
+        expect(screen.queryByTestId("rule-inspector-rule-1")).not.toBeInTheDocument();
     });
+});
+
+describe("pending reach on row exit", () => {
+    it("remembers reach and automatic choices on the pending panel without applying", () => {
+        const controller = createController();
+        publishTagsCommit(controller);
+        renderAutomation(controller);
+        fireEvent.click(screen.getByRole("radio", { name: "From this date" }));
+        expect(screen.getByRole("radio", { name: "From this date" })).toBeChecked();
+        fireEvent.click(screen.getByTestId("rule-automatic"));
+        expect(workflowMocks.persistReach).toHaveBeenLastCalledWith({
+            pubkeyHash: "viewer",
+            choice: expect.objectContaining({ reach: "from", applyOnLeaveRow: true })
+        });
+        expect(workflowMocks.applyProposal).not.toHaveBeenCalled();
+    });
+
+    it.each([true, false])(
+        "tracks two edits separately, respects clears and automatic %s",
+        (automatic) => {
+            const controller = createController();
+            const apply = vi.fn(() => null);
+            controller.registerRuleReachHandlers({
+                automatic,
+                apply,
+                commit: (owner) => ({
+                    owner,
+                    ruleId: FieldRuleIdSchema.parse(owner.field),
+                    choice: "all",
+                    subject: CONTEXT.subject,
+                    replaceExceptions: false,
+                    edit:
+                        owner.field === "tags"
+                            ? {
+                                  field: "tags",
+                                  edit: {
+                                      value: { mode: "add", tagIds: ["a"] },
+                                      added: ["a"],
+                                      removed: []
+                                  }
+                              }
+                            : {
+                                  field: "descriptionAlias",
+                                  edit: { value: { aliasId: "" }, added: [], removed: [] }
+                              }
+                })
+            });
+            controller.publishAutomationEditorCommit(
+                { columnId: "tags", transactionId: TRANSACTION_ID },
+                { ok: true, status: "changed" }
+            );
+            controller.setFocusedCell(TRANSACTION_ID, "description");
+            controller.publishAutomationEditorCommit(
+                { columnId: "description", transactionId: TRANSACTION_ID },
+                { ok: true, status: "changed" }
+            );
+            expect(controller.getSnapshot().automation.pending.size).toBe(2);
+            expect(apply).not.toHaveBeenCalled();
+            controller.setFocusedCell("tx-2", "tags");
+            expect(apply).toHaveBeenCalledTimes(automatic ? 1 : 0);
+            expect(
+                controller
+                    .getSnapshot()
+                    .automation.pending.has(FieldRuleIdSchema.parse("descriptionAlias"))
+            ).toBe(true);
+            expect(
+                controller.getSnapshot().automation.pending.has(FieldRuleIdSchema.parse("tags"))
+            ).toBe(!automatic);
+        }
+    );
 });
 
 describe("transaction inspector rule card Split gate", () => {
@@ -400,24 +461,5 @@ describe("transaction inspector rule card Split gate", () => {
         renderAutomation(createController());
         expect(cardEditor()).toHaveAttribute("data-can-split", "false");
         expect(cardEditor()).toHaveAttribute("data-pending-field", "");
-    });
-});
-
-describe("transaction inspector proposal title", () => {
-    it.each<[string, string, () => RuleExtensionTarget]>([
-        ["a create", "new", () => ({ kind: "create" })],
-        // Updating an output the rule already has edits that rule, so it reads as the rule.
-        ["an update-owner", "rule", () => ({ kind: "update-owner", rule: existingRule() })],
-        ["an extend", "extend", () => ({ kind: "extend", rule: existingRule() })]
-    ])("titles %s proposal as %s", (_label, titleKind, target) => {
-        workflowMocks.proposalTarget.current = target();
-        const controller = createController();
-        publishTagsCommit(controller);
-        renderAutomation(controller);
-        const proposal = screen.getByTestId("tags-rule-proposal");
-        expect(proposal.querySelector('[data-testid="field-rule-editor"]')).toHaveAttribute(
-            "data-title-kind",
-            titleKind
-        );
     });
 });

@@ -16,17 +16,8 @@ import type {
 import { type FieldRuleMutationError } from "@/lib/crdt/field-rule-mutations";
 import { resolvePersonDisplayName } from "@/lib/crdt/person";
 import { type RuleFieldValue } from "@/lib/domain/automation/population";
-import {
-    type RememberedRuleChoice,
-    rememberedApplyOnBlur,
-    rememberedScope
-} from "@/lib/domain/automation/preferences";
-import {
-    type FieldRule,
-    type RuleField,
-    ruleOutputFields,
-    type TagRuleMode
-} from "@/lib/domain/automation/rules";
+import type { RememberedRuleChoice } from "@/lib/domain/automation/preferences";
+import { type FieldRule, type RuleField, ruleOutputFields } from "@/lib/domain/automation/rules";
 import { getCurrency, type MoneyMinorUnits, toMajorUnits } from "@/lib/domain/currency";
 import { assertNever } from "@/lib/utils/exhaustive";
 
@@ -102,13 +93,12 @@ export function pickDraftOutput(
 }
 
 /**
- * A draft reproducing an existing rule: its stored conditions and every output. Scope and Apply on
- * blur are the user's remembered choices, never properties of the rule.
+ * A draft reproducing the stored conditions, reach and outputs of an existing rule.
  */
 export function draftFromRule(
     rule: FieldRule,
     currencyCode: string,
-    remembered: RememberedRuleChoice
+    _remembered: RememberedRuleChoice
 ): RuleEditorDraft {
     return {
         descriptionText: rule.descriptionText,
@@ -117,63 +107,11 @@ export function draftFromRule(
         useAmountScope: rule.amount != null,
         amountText: rule.amount == null ? "" : amountTextFromMinor(rule.amount, currencyCode),
         outputs: draftOutputsFromRule(rule),
-        scope: rememberedScope(remembered),
-        applyOnBlur: rememberedApplyOnBlur(remembered)
+        storedOutputs: draftOutputsFromRule(rule),
+        reach: rule.reach.kind,
+        reachDate: rule.reach.kind === "from" ? rule.reach.date.toString() : "",
+        replaceExceptions: false
     };
-}
-
-/**
- * The transaction facts a rule proposal is seeded from: the exact text the rule keys on, the value
- * the user just set, and the row's own account and amount so either restriction can be ticked.
- */
-export interface RuleProposalSeed {
-    readonly descriptionText: string;
-    /** The value the user just set, discriminated on the rule field it belongs to. */
-    readonly value:
-        | { readonly field: "descriptionAlias"; readonly aliasId: string }
-        | { readonly field: "tags"; readonly tagIds: readonly string[] }
-        | { readonly field: "allocation"; readonly allocations: Readonly<Record<string, number>> };
-    readonly accountId: string;
-    /** This transaction's amount, used when "only if $x" is ticked (frozen `:258-259`); `undefined` when blank. */
-    readonly amount: MoneyMinorUnits | undefined;
-}
-
-/**
- * A draft for a rule proposed from a field the user just changed on a transaction. It holds exactly
- * that one output. The restrictions are pre-filled from the row, so ticking either narrows the rule
- * to the row being looked at, and are ticked only if the user last chose them.
- */
-export function draftFromProposal(
-    seed: RuleProposalSeed,
-    currencyCode: string,
-    remembered: RememberedRuleChoice
-): RuleEditorDraft {
-    return {
-        descriptionText: seed.descriptionText,
-        useAccountScope: remembered.useAccountScope,
-        accountId: seed.accountId,
-        useAmountScope: remembered.useAmountScope,
-        amountText: seed.amount == null ? "" : amountTextFromMinor(seed.amount, currencyCode),
-        outputs: proposalOutputs(seed.value, remembered.tagMode),
-        scope: rememberedScope(remembered),
-        applyOnBlur: rememberedApplyOnBlur(remembered)
-    };
-}
-
-function proposalOutputs(
-    value: RuleProposalSeed["value"],
-    tagMode: TagRuleMode
-): RuleEditorDraft["outputs"] {
-    switch (value.field) {
-        case "descriptionAlias":
-            return { descriptionAlias: { aliasId: value.aliasId } };
-        case "tags":
-            return { tags: { mode: tagMode, tagIds: [...value.tagIds] } };
-        case "allocation":
-            return { allocation: allocationText(value.allocations) };
-        default:
-            return assertNever(value);
-    }
 }
 
 // ============================================================================

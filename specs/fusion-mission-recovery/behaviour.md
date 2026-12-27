@@ -11,6 +11,9 @@ mark:
 - **[saved plan]** — in Fusion's saved feature descriptions and acceptance criteria. Almost
   certainly derived from the interview, but paraphrased by the agent.
 - **[proposed]** — an agent's resolution of a question the plan left open. Not approved by you.
+- **[rule reach]** — current behaviour from
+  [the rule reach specification](../017-rule-reach/spec.md) and its
+  [worked examples](../017-rule-reach/mockup.html).
 
 Where the saved plan changes something your scratch file said, the change is called out.
 
@@ -37,140 +40,85 @@ implementation. Table interaction changes do not need mockups.
 
 ---
 
-## 2. How rules match — behaviour that must not change
+## 2. How rules match
 
-The entities and the matching pipeline are drawn in [domain-model.html](domain-model.html).
+The [domain model](domain-model.html) shows how MoneyFlow selects a rule for each field.
 
-This is the existing contract, which you wrote and the audit confirmed is what ships.
+**[confirmed]** A rule matches exact description text and can require a particular account, amount
+or both. For manual transactions, tags and allocations match the resolved alias name. Description
+rules apply only to imported transactions. Tags can be added to the existing set or replace it. An
+allocation sets all the person percentages together.
 
-**[confirmed]** A rule is keyed by exact description text. It may additionally be restricted to one
-account, one amount, or both. There can be only one rule per description text at each of those four
-levels of restriction.
+**[rule reach]** A match must also fall within the rule’s reach. For each field separately, a
+specific transaction wins first, then the latest start date on or before the transaction date, then
+all dates. Within a tie, account plus amount wins over account alone, then amount alone, then text
+alone. Creation time and id settle any remaining tie. A transaction stores its values. MoneyFlow
+recomputes the winner whenever it needs one.
 
-**[confirmed]** When several rules match a transaction, the most specific wins: text only, then text
-plus amount, then text plus account, then text plus account plus amount. Precedence is evaluated per
-field, so the description alias, the tags and the allocation of one transaction can each come from a
-different rule.
+## 3. Choosing how far a change applies
 
-**[confirmed]** Rules set fields on transactions. There is no stored link between a rule and a
-transaction. Which rule applies is recomputed whenever it is needed.
+**[rule reach]** While you edit a cell, the inspector previews what Enter and leaving the row will
+do. Enter saves the value and creates or updates a rule for that transaction. The rule copies only
+the edited field from its winner, with your changes applied. For tags it keeps add or set mode,
+removes the tags you unticked and adds the ones you ticked. With no winner, the new rule uses the
+row’s new value. Clearing an ungoverned field creates no rule.
 
-**[confirmed]** Rules run against newly imported transactions. Description-alias rules do not apply
-to manually created transactions, because those have no raw description text. Tag and allocation
-rules do apply to manual transactions.
+| Reach                 | What happens on Apply now                                                                                                       |
+| --------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| Only this transaction | Keep the exception. Other transactions keep their values.                                                                       |
+| From this date        | Start a version on this transaction’s date, including that day. Earlier transactions keep their previous rule.                  |
+| All matching          | Edit the winning wider rule for this field, keeping its start date if present. If none exists, widen the new rule to all dates. |
 
-**[confirmed]** Tag rules have two modes: add tags to whatever is there, or set tags, replacing
-whatever is there. An allocation rule covers the complete set of person percentages, not one
-person's share.
+**[rule reach]** MoneyFlow remembers both the reach and **Apply automatically when I leave the row**
+for each user. When automatic application is on, changing the active row applies the selected reach.
+Entering the inspector stays on the row. A clear can create an exception but never spreads
+automatically. With automatic application off, you can leave and return to press **Apply now**. Each
+edited field keeps its own pending choice. Only transactions whose values change are written.
 
-**[confirmed]** Your last choices for the scope controls are remembered per user, in the vault, and
-restored next time.
+## 4. Grouped rules, versions and exceptions
 
----
+**[rule reach]** The inspector shows one card for each rule that wins a field, with exceptions
+first. A rule can rename a description, set tags and allocate a payment together. An exception for
+tags still lets the other rule supply the description and allocation.
 
-## 3. Scope and automatic application
+For each field and set of conditions, there can be one rule for all dates and one per start date.
+Specific transaction sets must be disjoint. Creating or widening a rule into an occupied position
+combines it with the rule already there. A matching row outside the reach of every rule for a field
+offers to join a specific set or widen a dated rule to all dates.
 
-**[confirmed]** When you change a field on a transaction, the app offers to turn that change into a
-rule. The offer has two independent choices:
+Before widening, the card counts transactions that would change. Newly covered rows gain added tags
+and lose removed tags. **Also replace N exceptions** starts off. Selecting it removes covered
+exceptions with the same conditions and applies the change in one undo step. Rules with more
+specific conditions keep their rows. Narrowing to specific transactions keeps only the rows the rule
+currently wins for each field. It leaves the values untouched.
 
-- **Scope.** Update all: every matching transaction, past and future. Update new: only matching
-  transactions from this one onward, plus future imports.
-- **Automatic or manual.** Either the rule is applied when you move away from the row, or it waits
-  until you press the explicit apply button.
+## 5. Splitting and combining outputs
 
-**[saved plan]** The four-option select is replaced by two Update all / Update new radios plus an
-Apply on blur checkbox. The scope wording should explain the date cutoff inline, without a separate
-explanation button.
+**[rule reach]** On a saved rule with multiple outputs, **Split** previews a new rule containing the
+chosen output. Confirming copies the conditions and reach and leaves the remaining outputs on the
+original rule. Every transaction keeps its values. You can edit the two rules independently.
 
-**[saved plan — changed from your scratch file]** Update new includes transactions dated the same
-day as the selected transaction, as well as later ones. Your scratch file said strictly later. The
-saved plan is explicit that the cutoff is inclusive, which suggests you changed your mind in the
-interview, but there is no record of the words.
-
-**[confirmed]** When the editor is opened from the standalone automations page rather than from a
-transaction, Update new means all future imports.
-
-**[saved plan]** With Apply on blur unchecked, nothing is written until you press Apply. With it
-checked, the write happens only when focus genuinely leaves the row. Moving between controls inside
-the editor must never discard your edits or trigger a bulk change by accident.
-
-**[confirmed]** Cancelling writes nothing: no rule, no application, no remembered preference.
-
----
-
-## 4. Grouped rules and which rule an edit extends
-
-**[saved plan]** One rule can hold up to three outputs: a description alias, a tag set with its
-add/set mode, and a whole person allocation. Existing single-field rules keep working as they are
-and are never merged automatically.
-
-**[confirmed]** When you edit a field on a transaction and more than one rule already applies to it,
-the description rule is the preferred one to extend. For example: constrain a description rule to
-this account, then edit the tags, and the tags join that same rule rather than creating a second
-one.
-
-The plan left the harder cases open and asked for them to be settled before implementation. The
-agents proposed answers; you have not approved any of them.
-
-**[proposed]** Only rules whose match conditions are identical to what the edit would create are
-candidates for extension. A rule that matches this transaction under a broader or narrower condition
-is not, because folding into it would silently change which transactions the new output reaches.
-
-**[proposed]** If the edited field already has an owner among the candidates, that owner is updated
-in place by default. Moving the output to the description rule is offered as a labelled choice that
-states what happens to the old rule, never done silently.
-
-**[proposed]** If there are several candidates, none owns the edited field and none is a description
-rule, the app presents them with their conditions and outputs and asks you to choose. It never picks
-by recency or position.
-
-**[proposed]** If the rule currently implies a value the transaction does not actually have, the
-editor shows both before you confirm, since confirming rewrites the rule for every matching
-transaction.
-
-**[proposed]** When folding tags into a rule whose add/set mode differs from your remembered mode,
-the editor asks which mode to keep rather than guessing.
-
-**[proposed]** If a rule was changed or deleted by someone else while the editor was open, the
-editor says so and re-presents it rather than overwriting or silently recreating it.
-
----
-
-## 5. Splitting an output out of a rule
-
-**[saved plan]** Each output badge on a rule has a Split control. Splitting moves exactly that one
-output into a new rule with the same match conditions. The original keeps its remaining outputs.
-Nothing else is copied: scope and Apply on blur are your own remembered choices, not properties of a
-rule. Immediately after the split every transaction looks the same; subsequent edits to either rule
-are independent.
-
-**[saved plan]** The behaviour when the rule has only one output, or when the split would collide
-with an existing rule at the same level of restriction, follows the approved contract.
-**[proposed]** A collision is refused and the holding rule is named and offered as the target, never
-merged into automatically.
-
----
+Moving an output between existing rules requires identical conditions and reach. Combining a one-row
+rule with a compatible wider rule can change other transactions. The inspector shows the count
+before you combine them.
 
 ## 6. The shared rule editor
 
-**[saved plan]** Creation and editing use the same editor with the same structure, whether opened
-from a transaction or from the automations page. It shows:
+**[rule reach]** The inspector and Automations page share conditions, output badges, reach,
+**Save**, **Cancel** and **Delete rule**. Save applies changes after showing the count. Deleting a
+rule leaves the transactions alone. New rules made on Automations start at **All matching**. The
+page lists rules for all dates, then dated rules, then a counted, collapsed group for specific
+transactions.
 
-- the match conditions: description text, and the optional account and amount restrictions;
-- one badge per output, each with its own Split control, and the add/set mode for tags;
-- the Update all / Update new radios and the Apply on blur checkbox;
-- Apply, and Delete where the rule already exists.
+An orange indicator in the inspector and on the toolbar means a value differs from its winner.
+**Apply to this transaction** reconciles the row. A deliberate exception agreeing with its own rule
+and a row with no winner both stay neutral.
 
-**[saved plan]** The legacy duplicate action buttons are removed. All controls have accessible names
-and keyboard access.
-
-**[confirmed]** From a transaction, a matching rule is shown with an indicator. If the transaction's
-current values agree with what the rule implies, the indicator is neutral. If they differ, the
-indicator turns orange, not red, and the editor offers an "apply to this transaction" action.
-Applying to one transaction does not create a link to the rule.
-
-**[saved plan]** The inspector is roomier than today and scrolls independently when its content is
-long.
+Imports use the transaction date. A newly imported id cannot belong to an existing specific set.
+Deleting a transaction or import removes its ids from those sets. A duplicate merge carries
+membership to the surviving id. Empty sets and redundant exceptions disappear from active rules but
+their records remain available for offline merges. Wider rules remain available for later imports
+even when no current transactions match.
 
 ---
 
@@ -306,7 +254,9 @@ open or closed.
 
 ---
 
-## 8. Decisions recorded on 2026-10-11
+## 8. Historical decisions recorded on 2026-10-11
+
+Sections 2–6 supersede the original proposal and drift behaviour below.
 
 **[confirmed]** You reviewed the editor mockup scenarios for ownership conflicts, split, mismatch
 and pending edits and agreed with them:
@@ -323,7 +273,9 @@ and pending edits and agreed with them:
 - **[implemented]** Divergence shows only in the inspector and as an orange dot on the toolbar's
   inspector toggle, with no cell markers, and Update new is inclusive of the reference date.
 
-## 9. What you still need to decide
+## 9. Historical questions from the saved plan
+
+The rule reach specification resolves the reach, ownership and automatic application questions.
 
 1. **[decided: inclusive, implemented]** Whether the Update new cutoff is inclusive of the same
    date, as the saved plan says, or strictly later, as your scratch file says.
