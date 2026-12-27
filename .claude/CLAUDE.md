@@ -27,6 +27,9 @@
 - `run format` / `run format --check` - oxfmt formatting
 - `run test unit|cli|e2e` - vitest app tests, vitest CLI tests, Playwright E2E tests
 - `run db start|stop|reset|types` - local Supabase stack
+- Edit `supabase/schemas/`, generate with `run db migration NAME`, review, then
+  `run db schema-check`. `run db schema-export` stages a local comparison. See
+  `tests/database/README.md`.
 - `run deps outdated` - dependency updates old enough to pass the minimum release age
 - `run browser -s=<session> open http://localhost:3000` - manual browser testing
 - Bun is the package manager: `bun install`, `bun add`, `bun remove`. They run through safe-chain;

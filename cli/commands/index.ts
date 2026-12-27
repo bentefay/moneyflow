@@ -50,6 +50,9 @@ export const dispatch = (parsed: CliCommand): Promise<ExitCode> => {
         case "browser-install":
             return browser(parsed);
         case "db":
+        case "db-migration":
+        case "db-schema-check":
+        case "db-schema-export":
         case "db-types":
             return db(parsed);
         case "deps-outdated":
