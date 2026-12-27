@@ -22,7 +22,7 @@ export const tscCommand = command(
         ),
         watch: option("--watch", "-w", { description: message`Rerun on changes` })
     }),
-    { description: message`Type checks the app, the CLI, or both` }
+    { description: message`Type checks the app, the CLI, the infrastructure, or all of them` }
 );
 
 export const tsc = async ({ target, watch }: InferValue<typeof tscCommand>) => {

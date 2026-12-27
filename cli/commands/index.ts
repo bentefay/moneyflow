@@ -7,6 +7,7 @@ import { check, checkCommand } from "./check";
 import { db, dbCommand } from "./db";
 import { deps, depsCommand } from "./deps";
 import { format, formatCommand } from "./format";
+import { infra, infraCommand } from "./infra";
 import { lint, lintCommand } from "./lint";
 import { buildCommand, devCommand, next, startCommand } from "./next";
 import { test, testCommand } from "./test";
@@ -23,7 +24,8 @@ export const cli = or(
     testCommand,
     browserCommand,
     dbCommand,
-    depsCommand
+    depsCommand,
+    infraCommand
 );
 
 export type CliCommand = InferValue<typeof cli>;
@@ -57,5 +59,7 @@ export const dispatch = (parsed: CliCommand): Promise<ExitCode> => {
             return db(parsed);
         case "deps-outdated":
             return deps(parsed);
+        case "infra":
+            return infra(parsed);
     }
 };

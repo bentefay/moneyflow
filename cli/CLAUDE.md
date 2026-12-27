@@ -21,10 +21,16 @@ run db schema-export       # local export to a fresh temporary directory
 run db migration NAME      # strict pg-delta sync from history, no apply
 run db schema-check        # same sync in a temporary copy, fails on drift
 run deps outdated [--all]  # updates old enough to pass the minimum release age
+run infra <pulumi args>    # Pulumi with credentials from a MoneyFlow service-account token dialog
+run infra annotate-secrets # append access/usage notes to six 1Password items; requires write access
 ```
 
 `run` is on `PATH` through the flake's `shellHook`, which direnv loads. Outside the dev shell, call
 `cli/bin/run` directly.
+
+`infra annotate-secrets` always prompts for a write-enabled MoneyFlow service account. It preserves
+existing notes, verifies other item fields after updating, and never logs item values. Ordinary
+Pulumi operations need only read access. Neither operation uses 1Password desktop-app approval.
 
 ## Structure
 

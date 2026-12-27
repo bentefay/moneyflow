@@ -9,16 +9,24 @@ export type ExitCode = number;
 export interface ExecOptions {
     readonly cwd?: string;
     readonly env?: Readonly<Record<string, string>>;
+    /** Inherited variables the child must not see, such as credentials meant only for this process. */
+    readonly removeVariables?: readonly string[];
 }
 
 const signalExitCode = (signal: NodeJS.Signals | null): ExitCode =>
     signal == null ? 1 : 128 + constants.signals[signal];
 
-const childEnvironment = (options: ExecOptions): NodeJS.ProcessEnv => ({
-    ...process.env,
-    ...options.env,
-    PATH: [localBinaryPath, process.env.PATH ?? ""].join(path.delimiter)
-});
+const childEnvironment = (options: ExecOptions): NodeJS.ProcessEnv => {
+    const removed = new Set(options.removeVariables ?? []);
+    const inherited = Object.fromEntries(
+        Object.entries(process.env).filter(([name]) => !removed.has(name))
+    );
+    return {
+        ...inherited,
+        ...options.env,
+        PATH: [localBinaryPath, process.env.PATH ?? ""].join(path.delimiter)
+    };
+};
 
 const spawnTool = (
     command: string,

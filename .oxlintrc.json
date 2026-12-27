@@ -33,6 +33,7 @@
         "playwright-report/**",
         "test-results/**",
         "src/components/animate-ui/**",
-        "src/hooks/use-auto-height.tsx"
+        "src/hooks/use-auto-height.tsx",
+        "infra/sdks/**"
     ]
 }

@@ -2,12 +2,13 @@ import type { ExitCode } from "./exec";
 import { exec } from "./exec";
 import { runSteps } from "./steps";
 
-export const typeScriptTargets = ["app", "cli"] as const;
+export const typeScriptTargets = ["app", "cli", "infra"] as const;
 export type TypeScriptTarget = (typeof typeScriptTargets)[number];
 
 const projects: Readonly<Record<TypeScriptTarget, string>> = {
     app: "tsconfig.json",
-    cli: "cli/tsconfig.json"
+    cli: "cli/tsconfig.json",
+    infra: "infra/tsconfig.json"
 };
 
 export const runTypeScript = (

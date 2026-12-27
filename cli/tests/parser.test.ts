@@ -14,6 +14,14 @@ describe("cli parser", () => {
             expected: { command: "tsc", target: "cli", watch: true }
         },
         { argv: ["lint", "--fix"], expected: { command: "lint", args: ["--fix"] } },
+        {
+            argv: ["infra", "preview", "--stack", "production"],
+            expected: { command: "infra", args: ["preview", "--stack", "production"] }
+        },
+        {
+            argv: ["infra", "annotate-secrets"],
+            expected: { command: "infra", args: ["annotate-secrets"] }
+        },
         { argv: ["format"], expected: { command: "format", check: false, paths: [] } },
         {
             argv: ["format", "--check", "src/a.ts"],
