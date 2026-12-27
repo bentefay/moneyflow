@@ -22,6 +22,32 @@ describe("cli parser", () => {
             argv: ["infra", "annotate-secrets"],
             expected: { command: "infra", args: ["annotate-secrets"] }
         },
+        {
+            argv: ["infra", "inspect-production"],
+            expected: { command: "infra", args: ["inspect-production"] }
+        },
+        {
+            argv: [
+                "infra",
+                "--request-id",
+                "prod-preview-01",
+                "--requester",
+                "production_config",
+                "--reason",
+                "Preview production changes",
+                "preview",
+                "--stack",
+                "production",
+                "--diff"
+            ],
+            expected: {
+                command: "infra",
+                requestId: "prod-preview-01",
+                requester: "production_config",
+                reason: "Preview production changes",
+                args: ["preview", "--stack", "production", "--diff"]
+            }
+        },
         { argv: ["format"], expected: { command: "format", check: false, paths: [] } },
         {
             argv: ["format", "--check", "src/a.ts"],
@@ -59,6 +85,14 @@ describe("cli parser", () => {
         expect(result).toMatchObject({ success: true, value: expected });
     });
 
+    it.each(["", "<b>root</b>", "root\n", "root\u001b[2J", "x".repeat(241)])(
+        "rejects unsafe requester metadata %j",
+        (requester) => {
+            expect(parseSync(cli, ["infra", "--requester", requester, "preview"]).success).toBe(
+                false
+            );
+        }
+    );
     it.each([
         [["unknown"]],
         [["tsc", "nope"]],

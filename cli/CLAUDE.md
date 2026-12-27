@@ -10,7 +10,7 @@ run --help                 # every command; `run <command> --help` for one
 run dev                    # Next.js dev server (Turbopack); extra args go to `next dev`
 run build | run start      # production build / serve it
 run check                  # every pre-commit gate, in order, stopping at the first failure
-run tsc [app|cli|all]      # type check (default all); --watch for a single target
+run tsc [app|cli|infra|all] # type check (default all); --watch for a single target
 run lint                   # oxlint; extra args are passed through
 run format [--check] [PATH...]
 run test unit|cli [--watch] [--filter TEXT]...
@@ -23,6 +23,7 @@ run db schema-check        # same sync in a temporary copy, fails on drift
 run deps outdated [--all]  # updates old enough to pass the minimum release age
 run infra <pulumi args>    # Pulumi with credentials from a MoneyFlow service-account token dialog
 run infra annotate-secrets # append access/usage notes to six 1Password items; requires write access
+run infra inspect-production # read-only Vercel metadata and Supabase migration history; hides values
 ```
 
 `run` is on `PATH` through the flake's `shellHook`, which direnv loads. Outside the dev shell, call
@@ -31,6 +32,28 @@ run infra annotate-secrets # append access/usage notes to six 1Password items; r
 `infra annotate-secrets` always prompts for a write-enabled MoneyFlow service account. It preserves
 existing notes, verifies other item fields after updating, and never logs item values. Ordinary
 Pulumi operations need only read access. Neither operation uses 1Password desktop-app approval.
+
+`run check` includes the infrastructure TypeScript project. `infra inspect-production` prints only
+allowlisted metadata, never environment-variable values or API response bodies on failure.
+
+Credential requests accept `--request-id`, `--requester`, and `--reason` **before** the forwarded
+command, for example:
+
+```bash
+run infra --request-id prod-config-preview-01 --requester production_config --reason "Preview production configuration before applying it" preview --stack production --diff --non-interactive
+```
+
+The CLI prints a request summary before requesting credentials. The dialog repeats its ID, caller
+label, purpose, command summary, effect, vault access, checkout and process ID. The requester is
+caller-supplied attribution, not authenticated identity. Command summaries omit arbitrary arguments
+that could contain secrets. Manual callers may omit the metadata; the CLI generates an ID and uses
+an explicit unspecified-caller label and operation-derived purpose.
+
+Agents must supply all three metadata options. A worker sends the coordinator its request ID,
+requester, exact command, plain-language purpose, credential scope and production impact. The
+coordinator announces those details to the user, then acknowledges that the worker may open the
+matching dialog. A worker must wait for that acknowledgement. This is coordination guidance, not an
+IPC or approval system built into the CLI. Never put tokens or secret values in request metadata.
 
 ## Structure
 

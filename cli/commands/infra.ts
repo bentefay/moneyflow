@@ -1,10 +1,40 @@
 import type { InferValue } from "@optique/core";
-import { command, constant, message, object, passThrough } from "@optique/core";
+import {
+    command,
+    constant,
+    message,
+    object,
+    option,
+    optional,
+    passThrough,
+    string
+} from "@optique/core";
+
+import {
+    createInfrastructureRequest,
+    requestIdPattern,
+    requestTextPattern
+} from "../lib/infraRequest";
 
 export const infraCommand = command(
     "infra",
     object({
         command: constant("infra"),
+        requestId: optional(
+            option("--request-id", string({ pattern: requestIdPattern }), {
+                description: message`ID to match with the token dialog; put before the command`
+            })
+        ),
+        requester: optional(
+            option("--requester", string({ pattern: requestTextPattern }), {
+                description: message`Caller label, not authenticated identity; put before the command`
+            })
+        ),
+        reason: optional(
+            option("--reason", string({ pattern: requestTextPattern }), {
+                description: message`Why this credential request is needed; put before the command`
+            })
+        ),
         args: passThrough({ format: "greedy", description: message`Arguments for pulumi` })
     }),
     {
@@ -12,10 +42,44 @@ export const infraCommand = command(
     }
 );
 
-export const infra = async ({ args }: InferValue<typeof infraCommand>) => {
+export const infra = async ({
+    args,
+    requestId,
+    requester,
+    reason
+}: InferValue<typeof infraCommand>) => {
+    // Greedy passthrough captures --help; wrapper help must never request credentials.
+    if (args.length === 0 || args[0] === "--help" || args[0] === "-h") {
+        console.log(
+            [
+                "Usage: run infra [request options] <pulumi arguments | inspect-production | annotate-secrets>",
+                "",
+                "Request options must precede the command:",
+                "  --request-id ID    Match this ID with the token dialog and chat announcement",
+                "  --requester LABEL Caller-supplied attribution, not authenticated identity",
+                "  --reason TEXT     Why credentials are needed for this operation",
+                "",
+                "Omitted metadata gets a generated ID, an unspecified-caller label and an operation-derived reason.",
+                "Never put tokens or secret values in request metadata."
+            ].join("\n")
+        );
+        return 0;
+    }
+    const prepared = createInfrastructureRequest(args, { requestId, requester, reason });
+    if (prepared.kind === "invalid") {
+        console.error(
+            "run infra: request metadata must be bounded, nonempty plain text without markup or control characters."
+        );
+        return 1;
+    }
+    const request = prepared.request;
+    if (args[0] === "inspect-production") {
+        if (args.length !== 1) return 1;
+        return (await import("../lib/infraInspect")).inspectProduction(request);
+    }
     if (args[0] === "annotate-secrets") {
         if (args.length !== 1) return 1;
-        return (await import("../lib/infraNotes")).annotateInfraSecrets();
+        return (await import("../lib/infraNotes")).annotateInfraSecrets(request);
     }
-    return (await import("../lib/infra")).runPulumi(args);
+    return (await import("../lib/infra")).runPulumi(args, request);
 };

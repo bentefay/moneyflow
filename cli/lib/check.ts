@@ -11,6 +11,7 @@ export const runCheck = (): Promise<ExitCode> =>
     runSteps([
         { name: "tsc app", run: () => runTypeScript("app", { watch: false }) },
         { name: "tsc cli", run: () => runTypeScript("cli", { watch: false }) },
+        { name: "tsc infra", run: () => runTypeScript("infra", { watch: false }) },
         { name: "lint", run: () => runOxlint([]) },
         { name: "format --check", run: () => runOxfmt({ check: true, paths: [] }) },
         { name: "test unit", run: () => runVitest("unit", { watch: false, filters: [] }) },

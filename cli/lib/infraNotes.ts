@@ -3,7 +3,8 @@ import { isDeepStrictEqual } from "node:util";
 import type { Item } from "@1password/sdk";
 
 import type { ExitCode } from "./exec";
-import { askForSecret } from "./secretPrompt";
+import type { InfrastructureRequest } from "./infraRequest";
+import { obtainInfrastructureToken } from "./infraRequest";
 
 export const infrastructureNotes = [
     {
@@ -52,11 +53,8 @@ export const sameItemExceptNotesAndRevision = (before: Item, after: Item): boole
     );
 
 /** Item values stay in memory; errors deliberately omit SDK payloads, which can contain secrets. */
-export const annotateInfraSecrets = async (): Promise<ExitCode> => {
-    const answer = await askForSecret({
-        title: "MoneyFlow infrastructure notes",
-        text: "Paste the MoneyFlow 1Password service account token with write access.\nThis updates access/usage notes on six infrastructure items only."
-    });
+export const annotateInfraSecrets = async (request: InfrastructureRequest): Promise<ExitCode> => {
+    const answer = await obtainInfrastructureToken(request);
     if (answer.kind !== "entered") {
         console.error("run infra: notes update stopped because no token was received.");
         return 1;

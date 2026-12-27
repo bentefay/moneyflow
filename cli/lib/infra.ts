@@ -9,8 +9,9 @@ import {
 } from "../../infra/secrets";
 import type { ExitCode } from "./exec";
 import { exec } from "./exec";
+import type { InfrastructureRequest } from "./infraRequest";
+import { obtainInfrastructureToken } from "./infraRequest";
 import { repoRoot } from "./paths";
-import { askForSecret } from "./secretPrompt";
 
 const infraRoot = path.join(repoRoot, "infra");
 
@@ -45,15 +46,8 @@ type Resolution =
  * to resolve every secret. The token never leaves this function, so it is unreachable before
  * Pulumi starts.
  */
-const resolveSecrets = async (): Promise<Resolution> => {
-    const fromEnvironment = process.env[serviceAccountTokenVariable];
-    const answer =
-        fromEnvironment != null && fromEnvironment.length > 0
-            ? { kind: "entered" as const, secret: fromEnvironment }
-            : await askForSecret({
-                  title: "MoneyFlow infrastructure",
-                  text: "Paste the MoneyFlow 1Password service account token.\nIt is used once to read the MoneyFlow vault and is never stored."
-              });
+export const resolveInfraSecrets = async (request: InfrastructureRequest): Promise<Resolution> => {
+    const answer = await obtainInfrastructureToken(request);
     if (answer.kind === "cancelled") return { kind: "stopped", reason: "the prompt was cancelled" };
     if (answer.kind === "failed") {
         return { kind: "stopped", reason: `the token prompt failed: ${answer.reason}` };
@@ -94,10 +88,10 @@ const resolveSecrets = async (): Promise<Resolution> => {
                 }
             }
         };
-    } catch (error) {
+    } catch {
         return {
             kind: "stopped",
-            reason: `1Password could not resolve the secrets: ${error instanceof Error ? error.message : String(error)}`
+            reason: "1Password could not resolve the infrastructure secrets"
         };
     }
 };
@@ -117,8 +111,11 @@ const writePrivateFile = (file: string, contents: string): Promise<void> =>
  * passphrase and the program's secrets are files in that directory too, and the directory is
  * removed when pulumi exits.
  */
-export const runPulumi = async (args: readonly string[]): Promise<ExitCode> => {
-    const resolution = await resolveSecrets();
+export const runPulumi = async (
+    args: readonly string[],
+    request: InfrastructureRequest
+): Promise<ExitCode> => {
+    const resolution = await resolveInfraSecrets(request);
     if (resolution.kind === "stopped") {
         console.error(`run infra: stopped because ${resolution.reason}.`);
         return 1;

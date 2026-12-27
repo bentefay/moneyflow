@@ -35,7 +35,13 @@ export const askForSecret = ({ title, text }: SecretPrompt): Promise<SecretPromp
     new Promise((resolve) => {
         const child = spawn(
             "zenity",
-            ["--entry", "--hide-text", `--title=${title}`, `--text=${text}`, "--width=480"],
+            [
+                "--entry",
+                "--hide-text",
+                `--title=${title}`,
+                `--text=${escapeDialogText(text)}`,
+                "--width=680"
+            ],
             { stdio: ["ignore", "pipe", "ignore"] }
         );
         const chunks: Buffer[] = [];
@@ -45,3 +51,7 @@ export const askForSecret = ({ title, text }: SecretPrompt): Promise<SecretPromp
             resolve(interpretZenityResult(code, Buffer.concat(chunks).toString()))
         );
     });
+
+// Entry dialogs do not offer --no-markup; escape all text before handing it to Pango.
+export const escapeDialogText = (text: string): string =>
+    text.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
