@@ -66,11 +66,13 @@ export const annotateInfraSecrets = async (request: InfrastructureRequest): Prom
             integrationName: "moneyflow-infra",
             integrationVersion: "1.0.0"
         });
-        const vaults = (await client.vaults.list()).filter((vault) => vault.title === "MoneyFlow");
+        const vaults = (await client.vaults.list()).filter(
+            (vault) => vault.title === "MoneyThread"
+        );
         const vault = vaults[0];
         if (vaults.length !== 1 || vault == null) {
             console.error(
-                "run infra: expected exactly one accessible MoneyFlow vault; nothing changed."
+                "run infra: expected exactly one accessible MoneyThread vault; nothing changed."
             );
             return 1;
         }

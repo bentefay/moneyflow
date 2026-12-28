@@ -57,7 +57,10 @@ const projectDomainsSchema = z.object({
 /** Fixed read-only endpoints; ownership contacts, TXT contents and raw failures never leave this boundary. */
 export const inspectDomains = async (request: InfrastructureRequest): Promise<number> => {
     const resolution = await resolveInfraSecrets(request);
-    if (resolution.kind !== "resolved") return 1;
+    if (resolution.kind === "stopped") {
+        console.error(`run infra inspect-domains: stopped because ${resolution.reason}.`);
+        return 1;
+    }
     const token = resolution.secrets.program.vercelApiToken;
     const team = `teamId=${production.vercelTeamId}`;
     const requests = [

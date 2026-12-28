@@ -7,16 +7,16 @@
 
 /** Secrets Pulumi's engine needs before the program runs: the backend login and the passphrase. */
 export const engineSecretReferences = {
-    pulumiAccessToken: "op://MoneyFlow/Pulumi/credential",
-    pulumiPassphrase: "op://MoneyFlow/Pulumi Passphrase/password"
+    pulumiAccessToken: "op://MoneyThread/Pulumi/credential",
+    pulumiPassphrase: "op://MoneyThread/Pulumi Passphrase/password"
 } as const;
 
 /** Secrets only the program uses. Each provider receives just its own token. */
 export const programSecretReferences = {
-    githubToken: "op://MoneyFlow/GitHub/credential",
-    vercelApiToken: "op://MoneyFlow/Vercel/credential",
-    supabaseAccessToken: "op://MoneyFlow/Supabase/credential",
-    supabaseDatabasePassword: "op://MoneyFlow/Supabase DB password/password"
+    githubToken: "op://MoneyThread/GitHub/credential",
+    vercelApiToken: "op://MoneyThread/Vercel/credential",
+    supabaseAccessToken: "op://MoneyThread/Supabase/credential",
+    supabaseDatabasePassword: "op://MoneyThread/Supabase DB password/password"
 } as const;
 
 export type ProgramSecretName = keyof typeof programSecretReferences;

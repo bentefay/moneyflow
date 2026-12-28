@@ -103,7 +103,7 @@ const commandEffect = (args: readonly string[]): string => {
         case "reset-migrations":
             return "Discard production application database contents and apply baseline001 without seed data; retain the Supabase project.";
         case "annotate-secrets":
-            return "Append access/usage notes to six MoneyFlow 1Password items; no production changes.";
+            return "Append access/usage notes to six MoneyThread 1Password items; no production changes.";
         case "preview":
             return "Preview infrastructure changes; no production changes are applied.";
         case "import":
@@ -146,7 +146,7 @@ export const createInfrastructureRequest = (
 };
 
 export const infrastructureRequestPrompt = (request: InfrastructureRequest): SecretPrompt => ({
-    title: `MoneyFlow infrastructure | ${request.metadata.requestId}`,
+    title: `MoneyThread infrastructure | ${request.metadata.requestId}`,
     text: [
         `Request ID: ${request.metadata.requestId}`,
         `Requester: ${request.metadata.requester}`,
@@ -155,11 +155,11 @@ export const infrastructureRequestPrompt = (request: InfrastructureRequest): Sec
         `Why: ${request.metadata.reason}`,
         `Command: ${request.command}`,
         `Effect: ${request.effect}`,
-        `1Password: ${request.vaultAccess === "read" ? "Read six credentials from the MoneyFlow vault." : "Write notes on six MoneyFlow items; preserve secret values."}`,
+        `1Password: ${request.vaultAccess === "read" ? "Read six credentials from the MoneyThread vault." : "Write notes on six MoneyThread items; preserve secret values."}`,
         `Checkout: ${repoRoot}`,
         `Process: ${process.pid}`,
         "",
-        `Paste the MoneyFlow service-account token with ${request.vaultAccess === "read" ? "read" : "write"} access.`,
+        `Paste the MoneyThread service-account token with ${request.vaultAccess === "read" ? "read" : "write"} access.`,
         "Cancel if the ID or purpose does not match your request."
     ].join("\n")
 });

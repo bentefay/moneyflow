@@ -1,7 +1,7 @@
 # Production infrastructure
 
 Run infrastructure commands through `run infra`; do not log in to Pulumi or 1Password manually. The
-wrapper prompts for a MoneyFlow-vault service-account token and resolves the provider credentials.
+wrapper prompts for a MoneyThread-vault service-account token and resolves the provider credentials.
 Ordinary infrastructure commands need read access to that vault. Announce the command and token
 dialog before invoking it. Review a preview before applying production changes.
 
@@ -129,7 +129,12 @@ The repository was renamed outside Pulumi to `bentefay/moneythread`; its verifie
 ID remains `140139877`, default branch `main`, and homepage `https://moneythread.me`. Desired GitHub
 name and Vercel Git repository reference follow that existing rename. The Pulumi logical repository
 name `moneyflow`, ruleset logical name `main`, provider names/owner and stack identity remain
-intact. Vercel and Supabase project names and IDs are unchanged.
+intact. The existing Vercel project was also renamed to `moneythread`; its project ID and logical
+Pulumi name remain unchanged. Supabase project identity is unchanged.
+
+The 1Password vault was renamed to `MoneyThread`. Secret references and the credential dialog use
+that vault name; item names and fields are unchanged. The old `op://MoneyFlow/` references failed
+during secret resolution. Read-only inspection succeeded after updating the references.
 
 Before any apply, run a refreshed preview with this corrected configuration. The GitHub provider
 imports repository identity by name and ruleset identity by `repository:ruleset-id`; verify that
