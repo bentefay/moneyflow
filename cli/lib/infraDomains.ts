@@ -42,6 +42,7 @@ export const domainRecordsSchema = z.object({
     ),
     pagination: z.object({ next: z.number().nullable().optional() }).optional()
 });
+export const domainContactStatusSchema = z.object({ verified: z.boolean() });
 const projectDomainsSchema = z.object({
     domains: z.array(
         z.object({
@@ -60,6 +61,11 @@ export const inspectDomains = async (request: InfrastructureRequest): Promise<nu
     const token = resolution.secrets.program.vercelApiToken;
     const team = `teamId=${production.vercelTeamId}`;
     const requests = [
+        {
+            label: "Registrant verification status",
+            path: `/v1/registrar/domains/${moneyThreadDomain}/contact-verification?${team}`,
+            schema: domainContactStatusSchema
+        },
         {
             label: "Domain ownership",
             path: `/v5/domains/${moneyThreadDomain}?${team}`,
@@ -95,11 +101,18 @@ export const inspectDomains = async (request: InfrastructureRequest): Promise<nu
                     signal: AbortSignal.timeout(30_000)
                 });
                 if (!response.ok) {
+                    const timing =
+                        entry.label === "Registrant verification status"
+                            ? z
+                                  .object({ code: z.literal("bought_too_recently") })
+                                  .safeParse(await response.json().catch(() => null))
+                            : undefined;
                     console.log(
                         JSON.stringify({
                             inspection: entry.label,
                             status: response.status,
-                            response: "withheld"
+                            response: "withheld",
+                            ...(timing?.success ? { code: timing.data.code } : {})
                         })
                     );
                     return false;

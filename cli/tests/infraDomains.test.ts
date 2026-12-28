@@ -1,8 +1,22 @@
 import { describe, it, expect } from "vitest";
 
-import { domainOwnershipSchema, domainRecordsSchema } from "../lib/infraDomains";
+import {
+    domainOwnershipSchema,
+    domainRecordsSchema,
+    domainContactStatusSchema
+} from "../lib/infraDomains";
 
 describe("domain inspection boundaries", () => {
+    it("strips registrant email and deadlines from verification status", () => {
+        const parsed = domainContactStatusSchema.safeParse({
+            verified: false,
+            email: "private-contact",
+            verifyBy: 123
+        });
+        expect(parsed.success).toBe(true);
+        if (parsed.success) expect(parsed.data).toEqual({ verified: false });
+        expect(JSON.stringify(parsed)).not.toContain("private-contact");
+    });
     it("strips owner contact information and unknown private fields", () => {
         const parsed = domainOwnershipSchema.safeParse({
             domain: {
