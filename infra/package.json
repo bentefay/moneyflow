@@ -1,0 +1,19 @@
+{
+    "name": "moneyflow-infra",
+    "version": "1.0.0",
+    "private": true,
+    "type": "module",
+    "dependencies": {
+        "@pulumi/github": "6.15.0",
+        "@pulumi/pulumi": "3.274.1",
+        "@pulumi/supabase": "file:sdks/supabase",
+        "@pulumi/vercel": "file:sdks/vercel"
+    },
+    "devDependencies": {
+        "@types/bun": "1.4.4"
+    },
+    "trustedDependencies": [
+        "@pulumi/vercel",
+        "@pulumi/supabase"
+    ]
+}

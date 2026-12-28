@@ -10,7 +10,7 @@ run --help                 # every command; `run <command> --help` for one
 run dev                    # Next.js dev server (Turbopack); extra args go to `next dev`
 run build | run start      # production build / serve it
 run check                  # every pre-commit gate, in order, stopping at the first failure
-run tsc [app|cli|all]      # type check (default all); --watch for a single target
+run tsc [app|cli|infra|all] # type check (default all); --watch for a single target
 run lint                   # oxlint; extra args are passed through
 run format [--check] [PATH...]
 run test unit|cli [--watch] [--filter TEXT]...
@@ -21,10 +21,47 @@ run db schema-export       # local export to a fresh temporary directory
 run db migration NAME      # strict pg-delta sync from history, no apply
 run db schema-check        # same sync in a temporary copy, fails on drift
 run deps outdated [--all]  # updates old enough to pass the minimum release age
+run infra <pulumi args>    # Pulumi with credentials from a MoneyFlow service-account token dialog
+run infra annotate-secrets # append access/usage notes to six 1Password items; requires write access
+run infra inspect-production # read-only Vercel metadata and Supabase migration history; hides values
+run infra release-pr HEAD # authorized PR77 update/ready/merge guarded by reviewed clean HEAD
+run infra inspect-release # read-only Vercel production deployment SHA/status and migration history
+run infra inspect-migrations # read-only Supabase schema fingerprints and aggregate counts
+run infra reset-migrations # explicitly authorized destructive reset to reviewed001; no seeds
 ```
 
 `run` is on `PATH` through the flake's `shellHook`, which direnv loads. Outside the dev shell, call
 `cli/bin/run` directly.
+
+`infra annotate-secrets` always prompts for a write-enabled MoneyFlow service account. It preserves
+existing notes, verifies other item fields after updating, and never logs item values. Ordinary
+Pulumi operations need only read access. Neither operation uses 1Password desktop-app approval.
+
+`run check` includes the infrastructure TypeScript project. `infra inspect-production` prints only
+allowlisted metadata, never environment-variable values or API response bodies on failure.
+
+`infra inspect-migrations` uses the Management API read-only SQL endpoint with fixed queries. It
+emits schema fingerprints and counts only, never row values, for the historical005 layout or
+current001 baseline. It does not apply migrations or repair history.
+
+Credential requests accept `--request-id`, `--requester`, and `--reason` **before** the forwarded
+command, for example:
+
+```bash
+run infra --request-id prod-config-preview-01 --requester production_config --reason "Preview production configuration before applying it" preview --stack production --diff --non-interactive
+```
+
+The CLI prints a request summary before requesting credentials. The dialog repeats its ID, caller
+label, purpose, command summary, effect, vault access, checkout and process ID. The requester is
+caller-supplied attribution, not authenticated identity. Command summaries omit arbitrary arguments
+that could contain secrets. Manual callers may omit the metadata; the CLI generates an ID and uses
+an explicit unspecified-caller label and operation-derived purpose.
+
+Agents must supply all three metadata options. A worker sends the coordinator its request ID,
+requester, exact command, plain-language purpose, credential scope and production impact. The
+coordinator announces those details to the user, then acknowledges that the worker may open the
+matching dialog. A worker must wait for that acknowledgement. This is coordination guidance, not an
+IPC or approval system built into the CLI. Never put tokens or secret values in request metadata.
 
 ## Structure
 
@@ -79,3 +116,11 @@ The CLI is its own Bun project with its own `bun.lock`. `cli/bunfig.toml` is a s
 `bunfig.toml`, so both installs share one minimum release age. Packages the root already provides
 (`vitest`, `fast-check`, `typescript`, `@types/node`) resolve from the root `node_modules` and are
 not repeated here; bump them in the root `package.json`.
+
+`infra reset-migrations` is the explicitly authorized destructive replacement for historical
+reconciliation. It uses the absolute repository CLI at verified version3.8.0, pins the reviewed
+baseline SHA256, resets only the validated production pooler target without seeds, and verifies
+history001 plus application catalog/RLS/ACL/publication fingerprints before reporting success. The
+temporary001 prepends creation of extension namespaces removed by remote reset. Disable automatic
+production deployment before execution; every agent credential request still requires coordinator
+announcement and acknowledgement.

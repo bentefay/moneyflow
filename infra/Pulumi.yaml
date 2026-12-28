@@ -1,0 +1,17 @@
+name: moneyflow
+description: GitHub, Vercel and Supabase configuration for MoneyFlow production
+runtime: bun
+main: index.ts
+packages:
+    vercel:
+        source: terraform-provider
+        version: 1.5.1
+        parameters:
+            - vercel/vercel
+            - 5.25.0
+    supabase:
+        source: terraform-provider
+        version: 1.5.1
+        parameters:
+            - supabase/supabase
+            - 1.11.0

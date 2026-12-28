@@ -14,6 +14,7 @@
     "singleAttributePerLine": false,
     "ignorePatterns": [
         ".agents/skills/**",
+        "infra/sdks/**",
         "skills-lock.json",
         "AGENTS.md",
         "specs/014-transaction-grid-v9/evidence/raw/**",

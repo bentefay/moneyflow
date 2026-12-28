@@ -36,6 +36,19 @@ if [[ ! -d "${REPO}/cli/node_modules" ]]; then
 
 fi
 
+if [[ ! -d "${REPO}/infra/node_modules" ]]; then
+
+    echo -e "$FG_BLUE"
+    echo -e "###################################"
+    echo -e "# Install infra bun dependencies  #"
+    echo -e "###################################"
+    echo -e "$FG_RESET"
+
+    cd "${REPO}"/infra
+    bun install --frozen-lockfile
+
+fi
+
 cd "$REPO"
 
 NODE_NO_WARNINGS=1 exec bun "$REPO/cli/bin/run.ts" "$@"
