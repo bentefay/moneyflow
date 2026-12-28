@@ -228,9 +228,10 @@ The configuration commit can be reverted. Passkeys registered on the old hostnam
 
 The production environment variable changes and the application must rebuild. Trust remains configuration-derived, never request-header-derived.`;
 
-export const releaseOriginPullRequest = async (
+const releaseBranchPullRequest = async (
     token: string,
-    expectedHead: string
+    expectedHead: string,
+    target: { readonly branch: string; readonly title: string; readonly body: string }
 ): Promise<string> => {
     if (!commitSchema.safeParse(expectedHead).success) throw new Error("Invalid reviewed head");
     const branch = z
@@ -238,47 +239,91 @@ export const releaseOriginPullRequest = async (
         .safeParse(
             await githubReleaseJson(
                 token,
-                `/repos/bentefay/moneyflow/git/ref/heads/${originBranch}`,
+                `/repos/bentefay/moneyflow/git/ref/heads/${target.branch}`,
                 "GET"
             )
         );
-    if (!branch.success) throw new Error("Origin branch differs from reviewed head");
+    if (!branch.success) throw new Error("Release branch differs from reviewed head");
     const candidates = z
         .array(z.object({ number: z.number().int().positive() }))
         .safeParse(
             await githubReleaseJson(
                 token,
-                `/repos/bentefay/moneyflow/pulls?state=open&base=main&head=bentefay:${originBranch}`,
+                `/repos/bentefay/moneyflow/pulls?state=open&base=main&head=bentefay:${target.branch}`,
                 "GET"
             )
         );
     if (!candidates.success || candidates.data.length > 1)
-        throw new Error("Unexpected origin pull requests");
+        throw new Error("Unexpected release pull requests");
     const existing = candidates.data[0];
     const created =
         existing ??
         z.object({ number: z.number().int().positive() }).safeParse(
             await githubReleaseJson(token, "/repos/bentefay/moneyflow/pulls", "POST", {
-                title: originTitle,
-                body: originBody,
-                head: originBranch,
+                title: target.title,
+                body: target.body,
+                head: target.branch,
                 base: "main",
                 draft: true
             })
         ).data;
-    if (!created) throw new Error("Origin PR creation not confirmed");
+    if (!created) throw new Error("Release PR creation not confirmed");
     return mergeReviewedPullRequest(token, expectedHead, {
         number: created.number,
+        branch: target.branch,
+        title: target.title,
+        body: target.body
+    });
+};
+
+const moneythreadBranch = "feat-moneythread-domain";
+const moneythreadTitle = "Launch MoneyThread branding and moneythread.me production domain";
+const moneythreadBody = `## Summary
+
+\`\`\`text
+moneythread.me -> MoneyThread on Vercel -> existing Supabase project
+Pulumi -> custom domain + canonical WebAuthn origin
+\`\`\`
+
+Serve the application as MoneyThread at https://moneythread.me. Pulumi manages the custom domain and canonical production origin, which also defines the WebAuthn relying-party ID. Existing resource and storage identifiers remain unchanged.
+
+## Evidence
+
+- **Before:** MoneyFlow branding and a Vercel subdomain; no guarded MoneyThread release command.
+  **After:** MoneyThread branding and Pulumi-managed moneythread.me configuration; 23 focused release tests pass, including wrong-SHA, wrong-branch and duplicate-PR rejection.
+- CLI type checking and lint passed. Deployment SHA verification and browser passkey registration/unlock on moneythread.me follow rollout.
+
+## Merge Danger
+
+**Door:** two-way
+
+The application/configuration change can be reverted. Passkeys are scoped to their original relying-party domain; users recover with their phrase and register a new passkey on moneythread.me.
+
+**Blast Radius:** production
+
+Merging main deploys the application. DNS and custom-domain readiness must be verified separately; this command does not change DNS or apply Pulumi.`;
+
+export const releaseOriginPullRequest = (token: string, expectedHead: string): Promise<string> =>
+    releaseBranchPullRequest(token, expectedHead, {
         branch: originBranch,
         title: originTitle,
         body: originBody
     });
-};
+
+export const releaseMoneythreadPullRequest = (
+    token: string,
+    expectedHead: string
+): Promise<string> =>
+    releaseBranchPullRequest(token, expectedHead, {
+        branch: moneythreadBranch,
+        title: moneythreadTitle,
+        body: moneythreadBody
+    });
 
 export const releasePullRequest = async (
     request: InfrastructureRequest,
     expectedHead: string,
-    originFix = false
+    release: "production" | "origin" | "moneythread" = "production"
 ): Promise<ExitCode> => {
     try {
         if (!commitSchema.safeParse(expectedHead).success) throw new Error("Invalid reviewed head");
@@ -295,21 +340,25 @@ export const releasePullRequest = async (
             status.stdout.trim() !== ""
         )
             throw new Error("Checkout is not reviewed clean HEAD");
-        if (originFix) {
+        const releaseBranch = release === "origin" ? originBranch : moneythreadBranch;
+        if (release !== "production") {
             const branch = await execCapture("git", ["branch", "--show-current"], gitOptions);
-            if (branch.code !== 0 || branch.stdout.trim() !== originBranch)
+            if (branch.code !== 0 || branch.stdout.trim() !== releaseBranch)
                 throw new Error("Wrong release branch");
         }
         const resolution = await resolveInfraSecrets(request);
         if (resolution.kind !== "resolved") return 1;
-        const sha = await (originFix ? releaseOriginPullRequest : mergeReviewedPullRequest)(
-            resolution.secrets.program.githubToken,
-            expectedHead
-        );
+        const merge =
+            release === "origin"
+                ? releaseOriginPullRequest
+                : release === "moneythread"
+                  ? releaseMoneythreadPullRequest
+                  : mergeReviewedPullRequest;
+        const sha = await merge(resolution.secrets.program.githubToken, expectedHead);
         console.log(
             JSON.stringify({
                 repository: "bentefay/moneyflow",
-                release: originFix ? originBranch : "PR77",
+                release: release === "production" ? "PR77" : releaseBranch,
                 merged: true,
                 sha
             })

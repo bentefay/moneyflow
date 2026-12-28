@@ -49,8 +49,10 @@ const displayedCommands = new Set([
     "stack",
     "inspect-production",
     "inspect-release",
+    "inspect-domains",
     "release-pr",
     "release-origin-pr",
+    "release-moneythread-pr",
     "inspect-migrations",
     "reset-migrations",
     "annotate-secrets"
@@ -66,7 +68,7 @@ export const summarizeInfrastructureCommand = (args: readonly string[]): string 
     const tokens = args.slice(1).map((argument, index) => {
         const previous = args[index];
         if (
-            ["release-pr", "release-origin-pr"].includes(command) &&
+            ["release-pr", "release-origin-pr", "release-moneythread-pr"].includes(command) &&
             index === 0 &&
             /^[a-f0-9]{40}$/.test(argument)
         )
@@ -84,10 +86,14 @@ export const summarizeInfrastructureCommand = (args: readonly string[]): string 
 
 const commandEffect = (args: readonly string[]): string => {
     switch (args[0]) {
+        case "release-moneythread-pr":
+            return "Create or update the fixed MoneyThread release branch PR, mark ready and merge the reviewed SHA into main; this may deploy production.";
         case "release-origin-pr":
             return "Create or update the fixed origin-fix branch PR, mark ready and merge the reviewed SHA into main; this may deploy production.";
         case "release-pr":
             return "Update PR77, mark it ready, and merge its reviewed commit into main; this may trigger production deployment.";
+        case "inspect-domains":
+            return "Read MoneyThread domain ownership, DNS configuration and project attachment; no production changes.";
         case "inspect-release":
             return "Read Vercel production deployment metadata and Supabase migration history; no production changes.";
         case "inspect-production":
