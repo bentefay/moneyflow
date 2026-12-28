@@ -38,10 +38,15 @@ These settings were configured outside Pulumi and are not evidence of Pulumi cov
 - The separate Supabase-to-Vercel integration has not been installed; Pulumi manages the Vercel
   production environment variables.
 
-**Pending reset coordination:** the user confirmed that Supabase **Deploy to production** remains
-enabled. The authorized reset of the unreleased hosted application database has not been executed.
-Disable automatic production deployment and save before resetting, then verify the baseline and
-migration history before re-enabling it. Update this record when those steps complete.
+**Hosted reset completed — 2026-12-28:** the user disabled Supabase **Deploy to production** before
+request `prod-migration-reset-01`. The official CLI reset completed successfully without seed data,
+retaining project `jyzsetsvvhawrbmhzyas`. Hosted migration history is exactly
+`001 / initial_schema`. Application schema fingerprints matched the tested reset reference,
+including RLS, policies, functions, ACLs, constraints, indexes, triggers, views and Realtime
+publication configuration. Platform extension versions and `supabase_admin` default ACLs were
+excluded from cross-environment comparison. Keep automatic deployment off until the deployment
+branch and application rollout are ready. GitHub integration operation after user-authorization
+revocation remains unverified.
 
 ## Adopting the existing environment variables
 
