@@ -143,3 +143,17 @@ replacement or deletion, and review state-only identity reconciliation before pr
 protection does not prevent an in-place repository rename. Verify Supabase's separate GitHub
 connection and existing app/token repository scopes by repository identity; do not recreate projects
 or broaden permissions merely because the repository slug changed.
+
+## MoneyTag domain transition
+
+The requested public domain is now `moneytag.me`. Domain inspection targets that hostname. The
+existing protected `moneythread-apex` and `moneythread-www` resources retain their literal hostnames
+and routing; separate protected `moneytag-apex` and `moneytag-www` resources stage the new hostname,
+with `www.moneytag.me` redirecting to the apex. This avoids replacing or deleting the existing
+protected attachments.
+
+The configured application origin remains `https://moneythread.me` until MoneyTag DNS/TLS readiness
+is verified. Inspect the new domain attachment before applying: if it already exists, import it
+under the corresponding new logical resource name first. Do not reuse the MoneyThread import
+manifest. Repository and Vercel project physical names remain `moneythread`, and the 1Password vault
+remains `MoneyThread`; a public branding change does not rename these resources.

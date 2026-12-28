@@ -92,9 +92,33 @@ export const vercelProject = new vercel.Project(
     { provider: vercelProvider, protect: true }
 );
 
+// Preserve existing protected attachments while the new domain is provisioned.
+const previousPublicDomain = new vercel.ProjectDomain(
+    "moneythread-apex",
+    {
+        domain: "moneythread.me",
+        projectId: vercelProject.id,
+        teamId: production.vercelTeamId,
+        waitForReady: false
+    },
+    { provider: vercelProvider, protect: true }
+);
+new vercel.ProjectDomain(
+    "moneythread-www",
+    {
+        domain: "www.moneythread.me",
+        projectId: vercelProject.id,
+        teamId: production.vercelTeamId,
+        redirect: previousPublicDomain.domain,
+        redirectStatusCode: 308,
+        waitForReady: false
+    },
+    { provider: vercelProvider, protect: true }
+);
+
 // Attach before switching the canonical origin; DNS/TLS readiness is verified separately.
 const publicDomain = new vercel.ProjectDomain(
-    "moneythread-apex",
+    "moneytag-apex",
     {
         domain: production.publicDomain,
         projectId: vercelProject.id,
@@ -104,7 +128,7 @@ const publicDomain = new vercel.ProjectDomain(
     { provider: vercelProvider, protect: true }
 );
 new vercel.ProjectDomain(
-    "moneythread-www",
+    "moneytag-www",
     {
         domain: `www.${production.publicDomain}`,
         projectId: vercelProject.id,

@@ -4,7 +4,7 @@ export const production = {
     supabaseProjectRef: "jyzsetsvvhawrbmhzyas",
     vercelTeamId: "team_sgHoGdkKolBj895q2ySsmTsA",
     vercelProjectId: "prj_RZ24F3VbUqOvHQBjGoG4nmF7dh2Z",
-    publicDomain: "moneythread.me",
+    publicDomain: "moneytag.me",
     appOrigin: "https://moneythread.me"
 } as const;
 

@@ -4,11 +4,11 @@ import { production } from "../../infra/production";
 import { resolveInfraSecrets } from "./infra";
 import type { InfrastructureRequest } from "./infraRequest";
 
-export const moneyThreadDomain = production.publicDomain;
+export const publicDomain = production.publicDomain;
 const timestamp = z.union([z.number(), z.string()]).nullable().optional();
 export const domainOwnershipSchema = z.object({
     domain: z.object({
-        name: z.literal(moneyThreadDomain),
+        name: z.literal(publicDomain),
         verified: z.boolean().optional(),
         boughtAt: timestamp,
         expiresAt: timestamp,
@@ -66,27 +66,27 @@ export const inspectDomains = async (request: InfrastructureRequest): Promise<nu
     const requests = [
         {
             label: "Registrant verification status",
-            path: `/v1/registrar/domains/${moneyThreadDomain}/contact-verification?${team}`,
+            path: `/v1/registrar/domains/${publicDomain}/contact-verification?${team}`,
             schema: domainContactStatusSchema
         },
         {
             label: "Domain ownership",
-            path: `/v5/domains/${moneyThreadDomain}?${team}`,
+            path: `/v5/domains/${publicDomain}?${team}`,
             schema: domainOwnershipSchema
         },
         {
             label: "Apex DNS configuration",
-            path: `/v6/domains/${moneyThreadDomain}/config?${team}&projectIdOrName=${production.vercelProjectId}&strict=true`,
+            path: `/v6/domains/${publicDomain}/config?${team}&projectIdOrName=${production.vercelProjectId}&strict=true`,
             schema: domainConfigurationSchema
         },
         {
             label: "WWW DNS configuration",
-            path: `/v6/domains/www.${moneyThreadDomain}/config?${team}&projectIdOrName=${production.vercelProjectId}&strict=true`,
+            path: `/v6/domains/www.${publicDomain}/config?${team}&projectIdOrName=${production.vercelProjectId}&strict=true`,
             schema: domainConfigurationSchema
         },
         {
             label: "DNS records",
-            path: `/v5/domains/${moneyThreadDomain}/records?${team}&limit=100`,
+            path: `/v5/domains/${publicDomain}/records?${team}&limit=100`,
             schema: domainRecordsSchema
         },
         {

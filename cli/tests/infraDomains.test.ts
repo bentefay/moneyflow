@@ -20,7 +20,7 @@ describe("domain inspection boundaries", () => {
     it("strips owner contact information and unknown private fields", () => {
         const parsed = domainOwnershipSchema.safeParse({
             domain: {
-                name: "moneythread.me",
+                name: "moneytag.me",
                 verified: true,
                 creator: { email: "private-email" },
                 transferCode: "private-code"
