@@ -21,12 +21,12 @@ and wrapped as a Pulumi secret. Provider tokens and the database password stay o
 Browser-facing configuration and the canonical app origin use Vercel's Config classification. All
 five variables target Production only.
 
-The canonical production origin is `https://moneyflowvault.vercel.app`. Pulumi sets
+The desired canonical production origin is `https://moneythread.me`. Pulumi sets
 `NEXT_PUBLIC_APP_ORIGIN` to this exact origin; passkey verification derives its trusted RP ID from
 that configuration, never request headers. A production rebuild is required after changing it.
-Passkeys created for the previous `moneyflow-bens-projects-6a7cb393.vercel.app` hostname cannot
-transparently migrate: users must recover with their seed phrase and register a passkey on the
-canonical hostname.
+Passkeys created for previous `moneyflowvault.vercel.app` or
+`moneyflow-bens-projects-6a7cb393.vercel.app` hostnames cannot transparently migrate: users must
+recover with their seed phrase and register a passkey on the canonical hostname.
 
 ## Manual GitHub integration setup — 2026-12-28
 
@@ -101,21 +101,27 @@ unit, CLI and browser suites. A live Pulumi preview remains necessary to validat
 
 The purchased `moneythread.me` apex was already attached to the production Vercel project when
 inspected. Import that attachment with `import-moneythread-domain.json` before applying its
-resource; this adopts state without changing live routing. The protected `moneythread-www`
+resource; this adopts state without changing live routing. The protected `moneythread-www` desired
 attachment redirects to the apex with HTTP308. Domain resources do not wait for readiness while DNS
 delegation is pending.
 
-Keep the canonical origin at `https://moneyflowvault.vercel.app` until apex DNS and HTTPS are
-verified. The initial inspection found verified Vercel ownership, intended nameservers
-`ns1.vercel-dns.com` and `ns2.vercel-dns.com`, but no delegated nameservers and no accepted
-certificate challenges. DNS-record inventory returned403, so no DNS record ownership or write access
-has been established. Do not guess records or modify DNS until the actual zone can be inspected.
+Public apex DNS and HTTPS now resolve successfully: an anonymous request to `https://moneythread.me`
+returned200 with valid TLS. The desired canonical origin is staged as `https://moneythread.me`, but
+credential resolution has blocked Pulumi work: the existing apex is **not yet imported**, the new
+origin is **not yet applied**, and a production rebuild using it is **not yet verified**. Current
+production retains the previous configured origin until apply and deployment complete. WWW readiness
+remains unverified.
+
+The initial inspection found verified Vercel ownership, intended nameservers `ns1.vercel-dns.com`
+and `ns2.vercel-dns.com`, but no delegated nameservers and no accepted certificate challenges.
+DNS-record inventory returned403, so no DNS record ownership or write access has been established.
+Do not guess records or modify DNS until the actual zone can be inspected.
 `run infra inspect-domains` reports allowlisted ownership, recommended routing records and project
 attachments; a nonnull pagination cursor means inventory is incomplete.
 
-After DNS/TLS readiness, separately preview and apply the canonical origin change, then merge for a
-fresh production build. Existing passkeys and browser storage remain bound to their original
-hostname; recovery on the new hostname is required.
+After importing the existing apex, review a refreshed preview of the domain attachments and
+canonical origin change, then apply and merge for a fresh production build. Existing passkeys and
+browser storage remain bound to their original hostname; recovery on the new hostname is required.
 
 ## Existing GitHub repository rename
 
