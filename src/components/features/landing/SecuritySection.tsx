@@ -1,7 +1,7 @@
 /**
  * Security Section Component
  *
- * Explains the security model and privacy properties of MoneyFlow.
+ * Explains the security model and privacy properties of MoneyThread.
  *
  * Wording here is deliberately literal and states the limits of the model as plainly as its
  * strengths. Primitive names match the actual calls in src/lib/crypto, not the labels in the
@@ -64,7 +64,7 @@ export function SecuritySection() {
                         How your data is protected
                     </h2>
                     <p className="mt-6 text-lg leading-8 text-zinc-600 dark:text-zinc-400">
-                        MoneyFlow does not invent its own cryptography — it uses standard, widely
+                        MoneyThread does not invent its own cryptography — it uses standard, widely
                         reviewed primitives. Below is what that does and does not protect.
                     </p>
                 </div>

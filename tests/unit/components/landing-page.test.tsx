@@ -11,7 +11,7 @@
 import { render, screen, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 
-import MarketingLayout from "@/app/(marketing)/layout";
+import MarketingLayout, { metadata } from "@/app/(marketing)/layout";
 import LandingPage from "@/app/(marketing)/page";
 
 function renderLanding() {
@@ -28,6 +28,13 @@ function visibleText(): string {
 }
 
 describe("landing page semantics", () => {
+    it("uses MoneyThread in page metadata and visible navigation", () => {
+        renderLanding();
+        expect(metadata.title).toBe("MoneyThread — categorise and allocate shared transactions");
+        expect(screen.getByRole("banner")).toHaveTextContent("MoneyThread");
+        expect(screen.getByRole("contentinfo")).toHaveTextContent("MoneyThread");
+        expect(visibleText()).not.toContain("MoneyFlow");
+    });
     it("renders one h1 that states the product positioning", () => {
         renderLanding();
 

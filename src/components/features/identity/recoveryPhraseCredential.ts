@@ -23,7 +23,7 @@ export const WORD_SLOT_COUNT = 12;
  * name, so a single fixed identifier makes the phrase saved during creation the same credential
  * offered back during unlock. It must never contain any part of the phrase.
  */
-export const RECOVERY_PHRASE_ACCOUNT_NAME = "MoneyFlow recovery phrase";
+export const RECOVERY_PHRASE_ACCOUNT_NAME = "MoneyThread recovery phrase";
 
 /** DOM id of the canonical credential field. Stable ids help managers match a saved credential. */
 export const RECOVERY_PHRASE_FIELD_ID = "recovery-phrase";

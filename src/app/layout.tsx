@@ -17,7 +17,7 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-    title: "MoneyFlow",
+    title: "MoneyThread",
     description:
         "Track shared household expenses with real-time collaboration and end-to-end encryption."
 };
