@@ -1,4 +1,4 @@
-# MoneyFlow Development Guidelines
+# MoneyTag Development Guidelines
 
 ## Critical Rules
 

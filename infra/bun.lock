@@ -3,7 +3,7 @@
   "configVersion": 1,
   "workspaces": {
     "": {
-      "name": "moneyflow-infra",
+      "name": "moneytag-infra",
       "dependencies": {
         "@pulumi/github": "6.15.0",
         "@pulumi/pulumi": "3.274.1",

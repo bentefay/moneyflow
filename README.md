@@ -35,10 +35,13 @@ the repo. Bun installs packages through safe-chain and only accepts versions at 
 
 ### Development Setup
 
+New checkouts use the `moneytag` directory. Existing checkout paths and local Supabase container
+names can remain unchanged; the commands below retain the configured `moneyflow` container name.
+
 ```bash
 # Clone repository
-git clone https://github.com/your-org/moneyflow.git
-cd moneyflow
+git clone https://github.com/bentefay/moneytag.git
+cd moneytag
 
 # Load the dev shell, which puts `run` on PATH
 direnv allow
