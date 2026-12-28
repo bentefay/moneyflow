@@ -93,7 +93,7 @@ const commandEffect = (args: readonly string[]): string => {
         case "release-pr":
             return "Update PR77, mark it ready, and merge its reviewed commit into main; this may trigger production deployment.";
         case "inspect-domains":
-            return "Read MoneyThread domain ownership, DNS configuration and project attachment; no production changes.";
+            return "Read MoneyTag domain ownership, DNS configuration and project attachment; no production changes.";
         case "inspect-release":
             return "Read Vercel production deployment metadata and Supabase migration history; no production changes.";
         case "inspect-production":
@@ -103,7 +103,7 @@ const commandEffect = (args: readonly string[]): string => {
         case "reset-migrations":
             return "Discard production application database contents and apply baseline001 without seed data; retain the Supabase project.";
         case "annotate-secrets":
-            return "Append access/usage notes to six MoneyThread 1Password items; no production changes.";
+            return "Prefix six 1Password item titles with MoneyTag and update access/usage notes; preserve secret values.";
         case "preview":
             return "Preview infrastructure changes; no production changes are applied.";
         case "import":
@@ -146,7 +146,7 @@ export const createInfrastructureRequest = (
 };
 
 export const infrastructureRequestPrompt = (request: InfrastructureRequest): SecretPrompt => ({
-    title: `MoneyThread infrastructure | ${request.metadata.requestId}`,
+    title: `MoneyTag infrastructure | ${request.metadata.requestId}`,
     text: [
         `Request ID: ${request.metadata.requestId}`,
         `Requester: ${request.metadata.requester}`,
@@ -155,11 +155,11 @@ export const infrastructureRequestPrompt = (request: InfrastructureRequest): Sec
         `Why: ${request.metadata.reason}`,
         `Command: ${request.command}`,
         `Effect: ${request.effect}`,
-        `1Password: ${request.vaultAccess === "read" ? "Read six credentials from the MoneyThread vault." : "Write notes on six MoneyThread items; preserve secret values."}`,
+        `1Password: ${request.vaultAccess === "read" ? "Read six credentials from the MoneyTag vault." : "Update titles and notes on six MoneyTag items; preserve secret values."}`,
         `Checkout: ${repoRoot}`,
         `Process: ${process.pid}`,
         "",
-        `Paste the MoneyThread service-account token with ${request.vaultAccess === "read" ? "read" : "write"} access.`,
+        `Paste the MoneyTag service-account token with ${request.vaultAccess === "read" ? "read" : "write"} access.`,
         "Cancel if the ID or purpose does not match your request."
     ].join("\n")
 });

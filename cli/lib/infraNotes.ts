@@ -6,7 +6,7 @@ import type { ExitCode } from "./exec";
 import type { InfrastructureRequest } from "./infraRequest";
 import { obtainInfrastructureToken } from "./infraRequest";
 
-export const infrastructureNotes = [
+const legacyInfrastructureNotes = [
     {
         title: "Pulumi",
         description:
@@ -39,18 +39,116 @@ export const infrastructureNotes = [
     }
 ] as const;
 
-export const appendInfrastructureNotes = (existing: string, description: string): string => {
-    const block = `MoneyFlow infrastructure — access and usage\n${description}`;
-    return existing.includes(block)
-        ? existing
-        : `${existing}${existing.length > 0 ? "\n\n" : ""}${block}`;
+export const infrastructureNotes = legacyInfrastructureNotes.map((note) => ({
+    oldTitle: note.title,
+    title: `MoneyTag ${note.title}`,
+    legacyDescription: note.description,
+    description: note.description
+        .replaceAll("MoneyFlow production", "MoneyTag production")
+        .replaceAll("bentefay/moneyflow", "bentefay/moneythread")
+        .replaceAll("project-scoped to moneyflow", "project-scoped to moneytag")
+}));
+
+export const appendInfrastructureNotes = (
+    existing: string,
+    description: string,
+    legacyDescription?: string
+): string => {
+    const block = `MoneyTag infrastructure — access and usage\n${description}`;
+    // Replace only a complete block that this command previously authored. User notes are opaque.
+    const migrated =
+        legacyDescription == null
+            ? existing
+            : existing.replaceAll(
+                  `MoneyFlow infrastructure — access and usage\n${legacyDescription}`,
+                  block
+              );
+    return migrated.includes(block)
+        ? migrated
+        : `${migrated}${migrated.length > 0 ? "\n\n" : ""}${block}`;
 };
 
-export const sameItemExceptNotesAndRevision = (before: Item, after: Item): boolean =>
+export const sameItemExceptTitleNotesAndRevision = (before: Item, after: Item): boolean =>
     isDeepStrictEqual(
-        { ...before, notes: after.notes, version: after.version, updatedAt: after.updatedAt },
+        {
+            ...before,
+            title: after.title,
+            notes: after.notes,
+            version: after.version,
+            updatedAt: after.updatedAt
+        },
         after
     );
+
+type ItemAccess = {
+    list: (vaultId: string) => Promise<readonly { id: string; title: string; state: string }[]>;
+    get: (vaultId: string, itemId: string) => Promise<Item>;
+    put: (item: Item) => Promise<unknown>;
+};
+
+export const migrateInfrastructureItems = async (
+    items: ItemAccess,
+    vaultId: string
+): Promise<ExitCode> => {
+    const active = (await items.list(vaultId)).filter((item) => item.state === "active");
+    const targets = infrastructureNotes.map((note) => ({
+        note,
+        matches: active.filter((item) => item.title === note.oldTitle || item.title === note.title)
+    }));
+    if (
+        active.length !== infrastructureNotes.length ||
+        targets.some(({ matches }) => matches.length !== 1)
+    ) {
+        console.error(
+            `run infra: expected exactly six uniquely identified infrastructure items; found ${active.length} active items. Nothing changed.`
+        );
+        return 1;
+    }
+    // Fetch and validate every complete item before the first write; recheck titles against listing.
+    const prepared = await Promise.all(
+        targets.map(async ({ note, matches }) => {
+            const target = matches[0];
+            if (target == null) return undefined;
+            const before = await items.get(vaultId, target.id);
+            if (
+                before.vaultId !== vaultId ||
+                before.id !== target.id ||
+                before.title !== target.title
+            )
+                return undefined;
+            return {
+                note,
+                before,
+                notes: appendInfrastructureNotes(
+                    before.notes,
+                    note.description,
+                    note.legacyDescription
+                )
+            };
+        })
+    );
+    if (prepared.some((target) => target == null)) {
+        console.error("run infra: item identity changed during preflight; nothing changed.");
+        return 1;
+    }
+    for (const target of prepared) {
+        if (target == null) return 1;
+        const { note, before, notes } = target;
+        if (notes !== before.notes || note.title !== before.title)
+            await items.put({ ...before, title: note.title, notes });
+        const after = await items.get(vaultId, before.id);
+        if (
+            after.title !== note.title ||
+            after.notes !== notes ||
+            !sameItemExceptTitleNotesAndRevision(before, after)
+        ) {
+            console.error(`run infra: verification failed for ${note.title}; stopping.`);
+            return 1;
+        }
+        console.log(`Verified title, notes and unchanged secret fields: ${note.title}`);
+    }
+    return 0;
+};
 
 /** Item values stay in memory; errors deliberately omit SDK payloads, which can contain secrets. */
 export const annotateInfraSecrets = async (request: InfrastructureRequest): Promise<ExitCode> => {
@@ -66,40 +164,15 @@ export const annotateInfraSecrets = async (request: InfrastructureRequest): Prom
             integrationName: "moneyflow-infra",
             integrationVersion: "1.0.0"
         });
-        const vaults = (await client.vaults.list()).filter(
-            (vault) => vault.title === "MoneyThread"
-        );
+        const vaults = (await client.vaults.list()).filter((vault) => vault.title === "MoneyTag");
         const vault = vaults[0];
         if (vaults.length !== 1 || vault == null) {
             console.error(
-                "run infra: expected exactly one accessible MoneyThread vault; nothing changed."
+                "run infra: expected exactly one accessible MoneyTag vault; nothing changed."
             );
             return 1;
         }
-        const items = await client.items.list(vault.id);
-        // Resolve every target before writing, so missing or ambiguous names never cause a partial update.
-        const targets = infrastructureNotes.map((note) => ({
-            note,
-            matches: items.filter((item) => item.title === note.title && item.state === "active")
-        }));
-        if (targets.some(({ matches }) => matches.length !== 1)) {
-            console.error("run infra: missing or ambiguous infrastructure item; nothing changed.");
-            return 1;
-        }
-        for (const { note, matches } of targets) {
-            const target = matches[0];
-            if (target == null) return 1;
-            const before = await client.items.get(vault.id, target.id);
-            const notes = appendInfrastructureNotes(before.notes, note.description);
-            if (notes !== before.notes) await client.items.put({ ...before, notes });
-            const after = await client.items.get(vault.id, target.id);
-            if (after.notes !== notes || !sameItemExceptNotesAndRevision(before, after)) {
-                console.error(`run infra: verification failed for ${note.title}; stopping.`);
-                return 1;
-            }
-            console.log(`Verified notes and unchanged fields: ${note.title}`);
-        }
-        return 0;
+        return await migrateInfrastructureItems(client.items, vault.id);
     } catch {
         console.error(
             "run infra: notes update failed. Earlier verified items may have been updated; no secret details are logged."
