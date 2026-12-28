@@ -38,6 +38,12 @@ describe("cli parser", () => {
             expected: { command: "browser", args: ["-s=demo", "open", "http://localhost:3000"] }
         },
         { argv: ["db", "reset"], expected: { command: "db", lifecycle: "reset" } },
+        { argv: ["db", "schema-export"], expected: { command: "db-schema-export" } },
+        { argv: ["db", "schema-check"], expected: { command: "db-schema-check" } },
+        {
+            argv: ["db", "migration", "add_note"],
+            expected: { command: "db-migration", name: "add_note" }
+        },
         { argv: ["db", "types"], expected: { command: "db-types" } },
         { argv: ["deps", "outdated"], expected: { command: "deps-outdated", all: false } }
     ])("parses $argv", ({ argv, expected }) => {
@@ -45,10 +51,16 @@ describe("cli parser", () => {
         expect(result).toMatchObject({ success: true, value: expected });
     });
 
-    it.each([[["unknown"]], [["tsc", "nope"]], [["db"]], [["test", "nope"]]])(
-        "rejects %j",
-        (argv) => {
-            expect(parseSync(cli, argv).success).toBe(false);
-        }
-    );
+    it.each([
+        [["unknown"]],
+        [["tsc", "nope"]],
+        [["db"]],
+        [["db", "migration"]],
+        [["db", "migration", "../escape"]],
+        [["db", "migration", "note", "--apply"]],
+        [["db", "schema-export", "--linked"]],
+        [["test", "nope"]]
+    ])("rejects %j", (argv) => {
+        expect(parseSync(cli, argv).success).toBe(false);
+    });
 });

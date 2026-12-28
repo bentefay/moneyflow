@@ -82,6 +82,12 @@ container's symmetric key via `docker inspect`, which is why Docker must be runn
 three is missing the realtime suites fail with a message naming exactly what to supply; they never
 skip themselves silently.
 
+### Database changes
+
+Edit `supabase/schemas/`, run `run db migration change_name`, review the SQL, then run
+`run db schema-check`. See the [database guide](tests/database/README.md) for isolated checks,
+security review and how existing installations must reconcile the pre-release history.
+
 ### Running Tests
 
 ```bash
@@ -142,7 +148,8 @@ tests/
 └── e2e/                      # Playwright E2E tests
 
 supabase/
-├── migrations/               # Database migrations
+├── schemas/                  # Edit these current SQL definitions
+├── migrations/               # Reviewed SQL applied in version order
 └── config.toml               # Supabase configuration
 ```
 
@@ -175,6 +182,9 @@ run db start               # Start local Supabase
 run db stop                # Stop local Supabase
 run db reset               # Reset DB and apply migrations
 run db types               # Generate TypeScript types from schema
+run db migration add_note  # Generate SQL from supabase/schemas without applying it
+run db schema-check        # Check declarations against migration history
+run db schema-export       # Stage a local export for inspection
 
 # Dependencies
 run deps outdated          # Updates old enough to pass the minimum release age

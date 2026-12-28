@@ -17,6 +17,9 @@ run test unit|cli [--watch] [--filter TEXT]...
 run test e2e [playwright args...]  # e.g. --ui, --reporter=html, a spec path
 run browser install | run browser <playwright-cli args...>
 run db start|stop|reset|types
+run db schema-export       # local export to a fresh temporary directory
+run db migration NAME      # strict pg-delta sync from history, no apply
+run db schema-check        # same sync in a temporary copy, fails on drift
 run deps outdated [--all]  # updates old enough to pass the minimum release age
 ```
 

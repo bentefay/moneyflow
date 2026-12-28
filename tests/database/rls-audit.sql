@@ -1,6 +1,6 @@
 BEGIN;
 CREATE EXTENSION IF NOT EXISTS pgtap WITH SCHEMA extensions;
-SELECT plan(97);
+SELECT plan(104);
 
 SELECT has_table('public', 'request_nonces', 'replay table exists');
 SELECT has_table('public', 'vault_updates_legacy', 'legacy rows are quarantined');
@@ -24,6 +24,18 @@ SELECT has_function('public', 'realtime_topic_send_allowed', ARRAY['text', 'text
 SELECT hasnt_function('public', 'current_pubkey_hash', ARRAY[]::text[]);
 SELECT hasnt_function('public', 'is_vault_member', ARRAY['uuid']);
 SELECT hasnt_function('public', 'is_vault_owner', ARRAY['uuid']);
+SELECT has_table('public', 'passkey_credentials', 'passkey credential storage exists');
+SELECT has_table('public', 'passkey_challenges', 'single-use passkey challenge storage exists');
+SELECT has_function('public', 'current_realtime_vault_id', ARRAY[]::text[]);
+SELECT ok(NOT has_table_privilege('authenticated', 'public.passkey_credentials', 'SELECT'), 'browser cannot enumerate passkey credentials');
+SELECT ok(has_table_privilege('service_role', 'public.passkey_credentials', 'SELECT'), 'server can look up passkey credentials');
+SELECT ok(NOT has_table_privilege('service_role', 'public.passkey_challenges', 'SELECT'), 'passkey challenges remain RPC-only');
+SELECT ok(
+    (SELECT qual LIKE '%current_realtime_vault_id()%'
+     FROM pg_policies WHERE schemaname = 'public' AND tablename = 'vault_ops'
+       AND policyname = 'Exact live Realtime grant reads vault ops'),
+    'vault ops read policy exposes its indexable vault equality'
+);
 
 SELECT ok(has_table_privilege('service_role', 'public.user_data', 'SELECT'), 'service role can find verified identities');
 SELECT ok(has_table_privilege('service_role', 'public.user_data', 'INSERT'), 'service role can register verified identities');
@@ -55,7 +67,7 @@ SELECT is(
     'vault_ops',
     'only permanent ops are published'
 );
-SELECT is((SELECT count(*) FROM pg_policies WHERE policyname = 'Direct API access denied'), 7::bigint, 'non-realtime tables explicitly deny direct API roles');
+SELECT is((SELECT count(*) FROM pg_policies WHERE schemaname = 'public' AND policyname = 'Direct API access denied'), 9::bigint, 'non-realtime tables including passkeys explicitly deny direct API roles');
 SELECT is((SELECT count(*) FROM pg_policies WHERE policyname = 'Exact live Realtime grant reads vault ops'), 1::bigint, 'vault ops have one exact live-grant read policy');
 
 SELECT ok(public.claim_request_nonce(repeat('a', 64), repeat('b', 44), (extract(epoch FROM clock_timestamp()) * 1000)::bigint), 'fresh verified nonce is claimed');
