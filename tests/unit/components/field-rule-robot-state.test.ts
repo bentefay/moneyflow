@@ -1,4 +1,4 @@
-import fc from "fast-check";
+import * as fc from "fast-check";
 import { Temporal } from "temporal-polyfill";
 import { describe, expect, it } from "vitest";
 
@@ -191,8 +191,8 @@ describe("computeFieldRuleRobotState — description parity and precedence", () 
         if (state.kind !== "none") expect(state.rule.id).toBe("specific");
     });
 
-    it("property: add-mode match iff the rule's tags are a subset of current tags", () => {
-        fc.assert(
+    it("property: add-mode match iff the rule's tags are a subset of current tags", async () => {
+        await fc.assert(
             fc.property(
                 fc.uniqueArray(fc.string({ minLength: 1 }), { minLength: 1, maxLength: 4 }),
                 fc.uniqueArray(fc.string({ minLength: 1 }), { maxLength: 4 }),

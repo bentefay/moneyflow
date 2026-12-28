@@ -173,8 +173,8 @@ describe("splitMnemonic + joinMnemonic roundtrip", () => {
         expect(validateSeedPhrase(roundtripped)).toBe(true);
     });
 
-    it("roundtrips with property-based testing", () => {
-        fc.assert(
+    it("roundtrips with property-based testing", async () => {
+        await fc.assert(
             fc.property(fc.constant(null), () => {
                 const mnemonic = generateSeedPhrase();
                 const roundtripped = joinMnemonic(splitMnemonic(mnemonic));

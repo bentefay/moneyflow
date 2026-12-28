@@ -1,4 +1,4 @@
-import fc from "fast-check";
+import * as fc from "fast-check";
 import { describe, expect, it } from "vitest";
 
 import {
@@ -31,8 +31,8 @@ describe("revealScrollDelta", () => {
         expect(revealScrollDelta(VIEWPORT, target, STICKY_TOP)).toEqual(expected);
     });
 
-    it("always leaves a target that fits fully visible below the sticky header", () => {
-        fc.assert(
+    it("always leaves a target that fits fully visible below the sticky header", async () => {
+        await fc.assert(
             fc.property(
                 fc.integer({ min: -2_000, max: 2_000 }),
                 fc.integer({ min: -2_000, max: 2_000 }),
@@ -71,8 +71,8 @@ describe("dragEdgeScrollVelocity", () => {
         expect(dragEdgeScrollVelocity(VIEWPORT, pointer, STICKY_TOP)).toEqual(expected);
     });
 
-    it("never exceeds the maximum speed and only scrolls toward the nearer edge", () => {
-        fc.assert(
+    it("never exceeds the maximum speed and only scrolls toward the nearer edge", async () => {
+        await fc.assert(
             fc.property(
                 fc.integer({ min: -1_000, max: 2_000 }),
                 fc.integer({ min: -1_000, max: 2_000 }),

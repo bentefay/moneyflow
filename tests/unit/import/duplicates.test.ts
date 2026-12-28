@@ -635,8 +635,8 @@ describe("duplicate detection properties", () => {
     });
 
     // Property: identical transactions always match
-    it("identical transactions always match (property-based)", () => {
-        fc.assert(
+    it("identical transactions always match (property-based)", async () => {
+        await fc.assert(
             fc.property(transactionArb, (tx) => {
                 const tx1 = { ...tx, id: "tx-1" };
                 const tx2 = { ...tx, id: "tx-2" };
@@ -663,8 +663,8 @@ describe("duplicate detection properties", () => {
     });
 
     // Property: date outside tolerance never matches
-    it("transactions far apart in date never match (property-based)", () => {
-        fc.assert(
+    it("transactions far apart in date never match (property-based)", async () => {
+        await fc.assert(
             fc.property(transactionArb, (tx) => {
                 const tx1 = { ...tx, id: "tx-1", date: isoDate("2024-01-01") };
                 const tx2 = { ...tx, id: "tx-2", date: isoDate("2024-06-01") }; // 6 months apart
@@ -676,8 +676,8 @@ describe("duplicate detection properties", () => {
     });
 
     // Property: confidence is between 0 and 1
-    it("confidence is between 0 and 1 (property-based)", () => {
-        fc.assert(
+    it("confidence is between 0 and 1 (property-based)", async () => {
+        await fc.assert(
             fc.property(transactionArb, transactionArb, (tx1, tx2) => {
                 const match = checkDuplicate({ ...tx1, id: "tx-1" }, { ...tx2, id: "tx-2" });
 

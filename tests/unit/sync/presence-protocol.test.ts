@@ -5,7 +5,7 @@
  * never a real vault key, seed phrase or derived identity secret.
  */
 
-import fc from "fast-check";
+import * as fc from "fast-check";
 import { EphemeralStore } from "loro-crdt";
 import { beforeAll, describe, expect, it } from "vitest";
 
@@ -488,8 +488,8 @@ describe("projection to the UI", () => {
         expect(readPresenceSessions(target, "self").map((s) => s.sessionId)).toEqual(["good"]);
     });
 
-    it("never reports a field without a transaction", () => {
-        fc.assert(
+    it("never reports a field without a transaction", async () => {
+        await fc.assert(
             fc.property(
                 fc.array(
                     fc.record({

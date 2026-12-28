@@ -168,7 +168,7 @@ function installScrolledViewportHitTestGeometry(grid: HTMLElement) {
 
     expect(header.className).toContain("sticky");
     expect(header.className).toContain("z-10");
-    expect(header.style.gridTemplateColumns).toContain("minmax(112px,128px)");
+    expect(header.style.gridTemplateColumns).toMatch(/minmax\(112px,\s*128px\)/);
     expect(virtualWrapper.style.transform).toBe("translateY(0px)");
     expect(checkboxCell.className).toContain("border-b");
 

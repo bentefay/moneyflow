@@ -4,7 +4,7 @@
  * Tests for date formatting utilities, especially formatTransactionDate.
  */
 
-import fc from "fast-check";
+import * as fc from "fast-check";
 import { Temporal } from "temporal-polyfill";
 import { describe, expect, it } from "vitest";
 
@@ -192,8 +192,8 @@ describe("stepEditedDate", () => {
         expect(stepEditedDate("nonsense", "", 1, "en-GB", REFERENCE)).toBeNull();
     });
 
-    it("round-trips: a step and its reverse return to the same date and text", () => {
-        fc.assert(
+    it("round-trips: a step and its reverse return to the same date and text", async () => {
+        await fc.assert(
             fc.property(
                 fc.integer({ min: 0, max: 365 * 200 }),
                 fc.integer({ min: -400, max: 400 }),

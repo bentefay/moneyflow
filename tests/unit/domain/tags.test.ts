@@ -461,8 +461,8 @@ describe("property-based tests", () => {
         deletedAt: fc.constant(undefined)
     });
 
-    it("root tags always have depth 0", () => {
-        fc.assert(
+    it("root tags always have depth 0", async () => {
+        await fc.assert(
             fc.property(fc.array(rootTagArb, { minLength: 1, maxLength: 10 }), (tags) => {
                 for (const tag of tags) {
                     expect(getTagDepth(tag.id, tags)).toBe(0);
@@ -471,8 +471,8 @@ describe("property-based tests", () => {
         );
     });
 
-    it("root tags have no ancestors", () => {
-        fc.assert(
+    it("root tags have no ancestors", async () => {
+        await fc.assert(
             fc.property(fc.array(rootTagArb, { minLength: 1, maxLength: 10 }), (tags) => {
                 for (const tag of tags) {
                     expect(getTagAncestors(tag.id, tags)).toEqual([]);
@@ -481,8 +481,8 @@ describe("property-based tests", () => {
         );
     });
 
-    it("hierarchical list preserves all tags", () => {
-        fc.assert(
+    it("hierarchical list preserves all tags", async () => {
+        await fc.assert(
             fc.property(fc.array(rootTagArb, { minLength: 0, maxLength: 10 }), (tags) => {
                 const list = buildHierarchicalTagList(tags);
                 expect(list).toHaveLength(tags.length);
@@ -495,8 +495,8 @@ describe("property-based tests", () => {
         );
     });
 
-    it("getTagPath always starts with tag's own name as last element", () => {
-        fc.assert(
+    it("getTagPath always starts with tag's own name as last element", async () => {
+        await fc.assert(
             fc.property(fc.array(rootTagArb, { minLength: 1, maxLength: 10 }), (tags) => {
                 for (const tag of tags) {
                     const path = getTagPath(tag.id, tags);

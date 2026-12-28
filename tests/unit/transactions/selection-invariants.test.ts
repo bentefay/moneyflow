@@ -13,7 +13,7 @@
  * over arbitrary gesture sequences and arbitrary changes to the matching set.
  */
 
-import fc from "fast-check";
+import * as fc from "fast-check";
 import { describe, expect, it } from "vitest";
 
 import {
@@ -35,8 +35,8 @@ function startingSelection(selectAll: boolean): TransactionSelection {
 }
 
 describe("selection representation invariants", () => {
-    it("counts exactly what a full enumeration would, after arbitrary gestures", () => {
-        fc.assert(
+    it("counts exactly what a full enumeration would, after arbitrary gestures", async () => {
+        await fc.assert(
             fc.property(
                 fc.array(fc.integer({ min: 0, max: 19 }), { maxLength: 40 }),
                 fc.boolean(),
@@ -62,8 +62,8 @@ describe("selection representation invariants", () => {
         );
     });
 
-    it("keeps the header's tri-state agreeing with the rows it summarises", () => {
-        fc.assert(
+    it("keeps the header's tri-state agreeing with the rows it summarises", async () => {
+        await fc.assert(
             fc.property(
                 fc.array(fc.integer({ min: 0, max: 11 }), { maxLength: 30 }),
                 fc.boolean(),
@@ -87,8 +87,8 @@ describe("selection representation invariants", () => {
         );
     });
 
-    it("re-derives as a true intersection when the matching set changes", () => {
-        fc.assert(
+    it("re-derives as a true intersection when the matching set changes", async () => {
+        await fc.assert(
             fc.property(
                 fc.uniqueArray(fc.integer({ min: 0, max: 30 }), { maxLength: 20 }),
                 fc.uniqueArray(fc.integer({ min: 0, max: 30 }), { maxLength: 20 }),

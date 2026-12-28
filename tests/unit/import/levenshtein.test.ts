@@ -50,8 +50,8 @@ describe("levenshtein", () => {
 
     describe("properties", () => {
         // Property: distance is symmetric
-        it("is symmetric (property-based)", () => {
-            fc.assert(
+        it("is symmetric (property-based)", async () => {
+            await fc.assert(
                 fc.property(fc.string({ maxLength: 20 }), fc.string({ maxLength: 20 }), (a, b) => {
                     expect(levenshtein(a, b)).toBe(levenshtein(b, a));
                 })
@@ -59,8 +59,8 @@ describe("levenshtein", () => {
         });
 
         // Property: distance(a, a) = 0
-        it("distance to self is 0 (property-based)", () => {
-            fc.assert(
+        it("distance to self is 0 (property-based)", async () => {
+            await fc.assert(
                 fc.property(fc.string({ maxLength: 50 }), (s) => {
                     expect(levenshtein(s, s)).toBe(0);
                 })
@@ -68,8 +68,8 @@ describe("levenshtein", () => {
         });
 
         // Property: distance is non-negative
-        it("is non-negative (property-based)", () => {
-            fc.assert(
+        it("is non-negative (property-based)", async () => {
+            await fc.assert(
                 fc.property(fc.string({ maxLength: 20 }), fc.string({ maxLength: 20 }), (a, b) => {
                     expect(levenshtein(a, b)).toBeGreaterThanOrEqual(0);
                 })
@@ -77,8 +77,8 @@ describe("levenshtein", () => {
         });
 
         // Property: case-insensitive
-        it("is case-insensitive (property-based)", () => {
-            fc.assert(
+        it("is case-insensitive (property-based)", async () => {
+            await fc.assert(
                 fc.property(fc.string({ maxLength: 20 }), (s) => {
                     expect(levenshtein(s.toUpperCase(), s.toLowerCase())).toBe(0);
                 })
@@ -120,8 +120,8 @@ describe("similarity", () => {
 
     describe("properties", () => {
         // Property: similarity is between 0 and 1
-        it("is between 0 and 1 (property-based)", () => {
-            fc.assert(
+        it("is between 0 and 1 (property-based)", async () => {
+            await fc.assert(
                 fc.property(fc.string({ maxLength: 20 }), fc.string({ maxLength: 20 }), (a, b) => {
                     const sim = similarity(a, b);
                     expect(sim).toBeGreaterThanOrEqual(0);
@@ -131,8 +131,8 @@ describe("similarity", () => {
         });
 
         // Property: similarity is symmetric
-        it("is symmetric (property-based)", () => {
-            fc.assert(
+        it("is symmetric (property-based)", async () => {
+            await fc.assert(
                 fc.property(fc.string({ maxLength: 20 }), fc.string({ maxLength: 20 }), (a, b) => {
                     expect(similarity(a, b)).toBeCloseTo(similarity(b, a), 10);
                 })
@@ -140,8 +140,8 @@ describe("similarity", () => {
         });
 
         // Property: identical strings have similarity 1
-        it("identical strings have similarity 1 (property-based)", () => {
-            fc.assert(
+        it("identical strings have similarity 1 (property-based)", async () => {
+            await fc.assert(
                 fc.property(fc.string({ maxLength: 50 }), (s) => {
                     expect(similarity(s, s)).toBe(1);
                 })
@@ -176,8 +176,8 @@ describe("isSimilar", () => {
     });
 
     // Property: isSimilar agrees with similarity function
-    it("agrees with similarity function (property-based)", () => {
-        fc.assert(
+    it("agrees with similarity function (property-based)", async () => {
+        await fc.assert(
             fc.property(
                 fc.string({ maxLength: 15 }),
                 fc.string({ maxLength: 15 }),
@@ -223,8 +223,8 @@ describe("normalizeForComparison", () => {
     }
 
     // Property: normalized string only contains alphanumeric and single spaces
-    it("only contains allowed characters (property-based)", () => {
-        fc.assert(
+    it("only contains allowed characters (property-based)", async () => {
+        await fc.assert(
             fc.property(fc.string({ maxLength: 50 }), (s) => {
                 const normalized = normalizeForComparison(s);
                 // Only lowercase letters, digits, and spaces
@@ -235,8 +235,8 @@ describe("normalizeForComparison", () => {
     });
 
     // Property: idempotent
-    it("is idempotent (property-based)", () => {
-        fc.assert(
+    it("is idempotent (property-based)", async () => {
+        await fc.assert(
             fc.property(fc.string({ maxLength: 50 }), (s) => {
                 const once = normalizeForComparison(s);
                 const twice = normalizeForComparison(once);
@@ -270,8 +270,8 @@ describe("normalizedSimilarity", () => {
     });
 
     // Property: normalized similarity >= regular similarity for different cases
-    it("handles case invariance (property-based)", () => {
-        fc.assert(
+    it("handles case invariance (property-based)", async () => {
+        await fc.assert(
             fc.property(fc.string({ maxLength: 20 }), (s) => {
                 const upper = s.toUpperCase();
                 const lower = s.toLowerCase();

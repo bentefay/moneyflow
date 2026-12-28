@@ -186,7 +186,7 @@ describe("uniqueness", () => {
         expect(hasUniqueRuleKeys(forward)).toBe(true);
     });
 
-    it("dedupe never keeps a grouped rule that would share a slot, in any order", () => {
+    it("dedupe never keeps a grouped rule that would share a slot, in any order", async () => {
         // r3 (newest) takes the alias slot, so r1 (which also wants alias) is dropped and the tags
         // slot falls to r2. Keeping r1 for its tags would leave two alias holders.
         const r1 = makeRule({
@@ -202,7 +202,7 @@ describe("uniqueness", () => {
             outputs: { descriptionAlias: { aliasId: "a3" } },
             createdAtOffsetMs: 1000
         });
-        fc.assert(
+        await fc.assert(
             fc.property(fc.shuffledSubarray([r1, r2, r3], { minLength: 3 }), (shuffled) => {
                 const survivors = dedupeRulesByUniqueness(shuffled);
                 expect(survivors.map((rule) => rule.id).sort()).toEqual(["r2", "r3"]);
@@ -383,8 +383,8 @@ describe("selectWinningRule precedence", () => {
         expect(selectWinningRule(all, "tags", subject())?.id).toBe(bothScoped.id);
     });
 
-    it("is order-independent under shuffle", () => {
-        fc.assert(
+    it("is order-independent under shuffle", async () => {
+        await fc.assert(
             fc.property(fc.shuffledSubarray(all, { minLength: all.length }), (shuffled) => {
                 expect(selectWinningRule(shuffled, "tags", subject())?.id).toBe(bothScoped.id);
             }),
@@ -456,7 +456,7 @@ describe("selectWinningRule precedence", () => {
         expect(selectWinningRule([narrowAlias], "allocation", subject())).toBeNull();
     });
 
-    it("lets one grouped rule win several fields while precedence stays per field", () => {
+    it("lets one grouped rule win several fields while precedence stays per field", async () => {
         const grouped = makeRule({
             id: "r-grouped",
             descriptionText: "COFFEE SHOP 123",
@@ -468,7 +468,7 @@ describe("selectWinningRule precedence", () => {
             }
         });
         const rules = [unscoped, amountScoped, bothScoped, grouped];
-        fc.assert(
+        await fc.assert(
             fc.property(fc.shuffledSubarray(rules, { minLength: rules.length }), (shuffled) => {
                 const winners = selectWinningRulesByField(shuffled, subject());
                 // bothScoped (rank 3) still beats the grouped rule (rank 2) for tags.

@@ -221,8 +221,8 @@ describe("allocation result graph immutability", () => {
         }
     });
 
-    it("keeps generated successful result graphs and values unchanged after mutation attempts", () => {
-        fc.assert(
+    it("keeps generated successful result graphs and values unchanged after mutation attempts", async () => {
+        await fc.assert(
             fc.property(
                 fc.record({
                     amount: fc.integer({ min: -1_000_000, max: 1_000_000 }),
@@ -438,8 +438,8 @@ describe("owner remainder and effective allocation", () => {
         });
     });
 
-    it("preserves explicit sets and exact totals across fixed-seed generated inputs", () => {
-        fc.assert(
+    it("preserves explicit sets and exact totals across fixed-seed generated inputs", async () => {
+        await fc.assert(
             fc.property(
                 fc.record({
                     alice: fc.integer({ min: -10_000, max: 10_000 }),
@@ -533,8 +533,8 @@ describe("signed minor-unit apportionment", () => {
         });
     });
 
-    it("conserves positive, negative and zero amounts for ownership and effective weights", () => {
-        fc.assert(
+    it("conserves positive, negative and zero amounts for ownership and effective weights", async () => {
+        await fc.assert(
             fc.property(
                 fc.record({
                     amount: fc.integer({ min: -1_000_000, max: 1_000_000 }),

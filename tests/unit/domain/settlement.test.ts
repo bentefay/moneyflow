@@ -523,7 +523,7 @@ describe("exact Loro collection metadata boundary", () => {
         assertFrozenGraph(reverse);
     });
 
-    it("generates primitive account/status entries and insertion permutations with an independent exact issue oracle", () => {
+    it("generates primitive account/status entries and insertion permutations with an independent exact issue oracle", async () => {
         const entryId = fc
             .string({ maxLength: 20, minLength: 1 })
             .filter(
@@ -548,7 +548,7 @@ describe("exact Loro collection metadata boundary", () => {
             selector: ([id]) => id
         });
 
-        fc.assert(
+        await fc.assert(
             fc.property(
                 fc.boolean(),
                 fc.boolean(),
@@ -969,8 +969,8 @@ describe("retained runtime boundary sanitization", () => {
         expect(Object.isFrozen(ownerships)).toBe(false);
     });
 
-    it("rejects generated non-record financial containers at either boundary", () => {
-        fc.assert(
+    it("rejects generated non-record financial containers at either boundary", async () => {
+        await fc.assert(
             fc.property(
                 fc.integer({
                     min: 0,
@@ -1551,8 +1551,8 @@ describe("complete exception-safe materialized snapshots", () => {
         }
     });
 
-    it("generates reflection mechanisms and descriptor shapes beyond a finite object factory", () => {
-        fc.assert(
+    it("generates reflection mechanisms and descriptor shapes beyond a finite object factory", async () => {
+        await fc.assert(
             fc.property(
                 fc.string({ maxLength: 24, minLength: 1 }),
                 fc.integer({ max: 100, min: 0 }),
@@ -1946,7 +1946,7 @@ describe("hierarchical retained-topology eligibility", () => {
         }
     });
 
-    it("matches Temporal rejection for generated numeric hierarchy discriminators", () => {
+    it("matches Temporal rejection for generated numeric hierarchy discriminators", async () => {
         const discriminator = fc.oneof(
             fc.integer({ max: 300_000, min: -300_000 }),
             fc.double({
@@ -1963,7 +1963,7 @@ describe("hierarchical retained-topology eligibility", () => {
                 Number.MAX_SAFE_INTEGER + 1
             )
         );
-        fc.assert(
+        await fc.assert(
             fc.property(discriminator, discriminator, discriminator, (year, month, day) => {
                 const isComponent = (value: number) =>
                     Number.isSafeInteger(value) && !Object.is(value, -0);
@@ -2068,7 +2068,7 @@ describe("hierarchical retained-topology eligibility", () => {
         assertFrozenGraph(forward);
     });
 
-    it("matches an independent generated hierarchy context oracle under insertion changes", () => {
+    it("matches an independent generated hierarchy context oracle under insertion changes", async () => {
         const hierarchyLevels = [
             "account-tree",
             "years",
@@ -2092,7 +2092,7 @@ describe("hierarchical retained-topology eligibility", () => {
             years: "years"
         };
 
-        fc.assert(
+        await fc.assert(
             fc.property(
                 fc.uniqueArray(fc.constantFrom(...hierarchyLevels), {
                     minLength: 1,
@@ -2377,7 +2377,7 @@ describe("collision-free settlement identities", () => {
         ]);
     });
 
-    it("is permutation invariant for generated delimiter, NUL and Unicode person IDs", () => {
+    it("is permutation invariant for generated delimiter, NUL and Unicode person IDs", async () => {
         const adversarialPersonId = fc
             .tuple(
                 fc.constantFrom("", ":", "|", "=", "\u0000", "💸", "e\u0301", "𐐷"),
@@ -2386,7 +2386,7 @@ describe("collision-free settlement identities", () => {
             )
             .map(([prefix, body, suffix]) => `${prefix}${body}${suffix}`);
 
-        fc.assert(
+        await fc.assert(
             fc.property(
                 fc.uniqueArray(adversarialPersonId, {
                     minLength: 2,
@@ -2422,7 +2422,7 @@ describe("collision-free settlement identities", () => {
         );
     });
 
-    it("preserves every generated malformed issue across adversarial insertion permutations", () => {
+    it("preserves every generated malformed issue across adversarial insertion permutations", async () => {
         const adversarialPersonId = fc
             .tuple(
                 fc.constantFrom(":", "|", "=", "\u0000", "💸", "e\u0301", "𐐷"),
@@ -2439,7 +2439,7 @@ describe("collision-free settlement identities", () => {
             {}
         ];
 
-        fc.assert(
+        await fc.assert(
             fc.property(
                 fc.uniqueArray(adversarialPersonId, {
                     minLength: 1,
@@ -2669,8 +2669,8 @@ describe("typed issues exclude invalid financial inputs", () => {
 });
 
 describe("fixed-seed independent integer/rational properties", () => {
-    it("conserves signed positions and matches a BigInt hundredths oracle", () => {
-        fc.assert(
+    it("conserves signed positions and matches a BigInt hundredths oracle", async () => {
+        await fc.assert(
             fc.property(
                 fc.integer({ min: -1_000_000, max: 1_000_000 }),
                 fc.integer({ min: -100, max: 100 }),
@@ -2703,8 +2703,8 @@ describe("fixed-seed independent integer/rational properties", () => {
         );
     });
 
-    it("conserves each currency and preserves reverse-net source sums under insertion changes", () => {
-        fc.assert(
+    it("conserves each currency and preserves reverse-net source sums under insertion changes", async () => {
+        await fc.assert(
             fc.property(
                 fc.array(fc.integer({ min: -10_000, max: 10_000 }), {
                     minLength: 8,
@@ -2762,8 +2762,8 @@ describe("fixed-seed independent integer/rational properties", () => {
         );
     });
 
-    it("matches a multi-owner rational oracle across positive, zero and negative remainder", () => {
-        fc.assert(
+    it("matches a multi-owner rational oracle across positive, zero and negative remainder", async () => {
+        await fc.assert(
             fc.property(
                 fc.oneof(
                     fc.constantFrom(-1, 0, 1),

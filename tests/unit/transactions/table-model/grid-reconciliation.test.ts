@@ -989,8 +989,8 @@ describe("transaction grid structural reconciliation", () => {
         expect(cancelled).toEqual({ ok: true, value: result.value.state.origin.snapshot });
     });
 
-    it("always returns either neutral idle, pending, or one canonical one-cell engagement", () => {
-        fc.assert(
+    it("always returns either neutral idle, pending, or one canonical one-cell engagement", async () => {
+        await fc.assert(
             fc.property(
                 fc.uniqueArray(fc.string({ minLength: 1, maxLength: 8 }), {
                     minLength: 1,

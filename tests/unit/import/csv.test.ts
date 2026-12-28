@@ -323,8 +323,8 @@ describe("parseNumber", () => {
     });
 
     // Property: roundtrip number formatting
-    it("parses formatted numbers correctly (property-based)", () => {
-        fc.assert(
+    it("parses formatted numbers correctly (property-based)", async () => {
+        await fc.assert(
             fc.property(
                 fc.double({
                     min: -999999.99,

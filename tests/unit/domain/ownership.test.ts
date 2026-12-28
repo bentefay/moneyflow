@@ -94,8 +94,8 @@ describe("sumOwnerships", () => {
         expect(sumOwnerships({ alice: 50, bob: 30, charlie: 20 })).toBe(100);
     });
 
-    it("property: sum equals sum of values", () => {
-        fc.assert(
+    it("property: sum equals sum of values", async () => {
+        await fc.assert(
             fc.property(anyOwnershipsArb, (ownerships) => {
                 const expected = Object.values(ownerships).reduce((a, b) => a + b, 0);
                 expect(sumOwnerships(ownerships)).toBeCloseTo(expected, 10);
@@ -174,8 +174,8 @@ describe("validateOwnerships", () => {
         }
     });
 
-    it("property: valid ownerships pass validation", () => {
-        fc.assert(
+    it("property: valid ownerships pass validation", async () => {
+        await fc.assert(
             fc.property(validOwnershipsArb(), (ownerships) => {
                 const result = validateOwnerships(ownerships);
                 expect(result.valid).toBe(true);
@@ -251,8 +251,8 @@ describe("validateOwnerships", () => {
         expect(ownerships).toEqual(before);
     });
 
-    it("fixed-seed property rejects every non-finite and negative-zero entry", () => {
-        fc.assert(
+    it("fixed-seed property rejects every non-finite and negative-zero entry", async () => {
+        await fc.assert(
             fc.property(
                 fc.constantFrom(Number.NaN, Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY, -0),
                 fc.uuid(),
@@ -316,8 +316,8 @@ describe("validateOwnerships", () => {
         }
     });
 
-    it("keeps generated ownership result graphs unchanged after mutation attempts", () => {
-        fc.assert(
+    it("keeps generated ownership result graphs unchanged after mutation attempts", async () => {
+        await fc.assert(
             fc.property(fc.integer({ min: 0, max: 10_000 }), (split) => {
                 const ownerships = {
                     alice: split / 100,
@@ -383,8 +383,8 @@ describe("normalizeOwnerships", () => {
         expect(sumOwnerships(result)).toBeCloseTo(100);
     });
 
-    it("property: normalized ownerships always sum to 100%", () => {
-        fc.assert(
+    it("property: normalized ownerships always sum to 100%", async () => {
+        await fc.assert(
             fc.property(
                 fc
                     .array(
@@ -406,8 +406,8 @@ describe("normalizeOwnerships", () => {
         );
     });
 
-    it("property: preserves relative proportions", () => {
-        fc.assert(
+    it("property: preserves relative proportions", async () => {
+        await fc.assert(
             fc.property(validOwnershipsArb(2, 5), (ownerships) => {
                 const normalized = normalizeOwnerships(ownerships);
                 const ids = Object.keys(ownerships);
@@ -449,8 +449,8 @@ describe("createEqualOwnerships", () => {
         expect(sumOwnerships(result)).toBeCloseTo(100);
     });
 
-    it("property: equal ownerships always sum to 100%", () => {
-        fc.assert(
+    it("property: equal ownerships always sum to 100%", async () => {
+        await fc.assert(
             fc.property(fc.array(personIdArb, { minLength: 1, maxLength: 10 }), (personIds) => {
                 const result = createEqualOwnerships(personIds);
                 expect(sumOwnerships(result)).toBeCloseTo(100, 10);
@@ -458,8 +458,8 @@ describe("createEqualOwnerships", () => {
         );
     });
 
-    it("property: all owners have equal share", () => {
-        fc.assert(
+    it("property: all owners have equal share", async () => {
+        await fc.assert(
             fc.property(fc.array(personIdArb, { minLength: 2, maxLength: 10 }), (personIds) => {
                 const result = createEqualOwnerships(personIds);
                 const values = Object.values(result);
@@ -499,8 +499,8 @@ describe("addOwner", () => {
         expect(sumOwnerships(result)).toBeCloseTo(100);
     });
 
-    it("property: adding owner maintains 100% total", () => {
-        fc.assert(
+    it("property: adding owner maintains 100% total", async () => {
+        await fc.assert(
             fc.property(
                 validOwnershipsArb(),
                 personIdArb,
@@ -538,8 +538,8 @@ describe("removeOwner", () => {
         expect(sumOwnerships(result)).toBeCloseTo(100);
     });
 
-    it("property: removing owner maintains 100% total (if owners remain)", () => {
-        fc.assert(
+    it("property: removing owner maintains 100% total (if owners remain)", async () => {
+        await fc.assert(
             fc.property(validOwnershipsArb(2, 5), (ownerships) => {
                 const personId = Object.keys(ownerships)[0];
                 const result = removeOwner(ownerships, personId);
@@ -581,8 +581,8 @@ describe("updateOwnerPercentage", () => {
         expect(result.bob).toBeCloseTo(0);
     });
 
-    it("property: updating maintains 100% total", () => {
-        fc.assert(
+    it("property: updating maintains 100% total", async () => {
+        await fc.assert(
             fc.property(
                 validOwnershipsArb(2, 5),
                 fc.float({ min: Math.fround(0), max: Math.fround(100), noNaN: true }),

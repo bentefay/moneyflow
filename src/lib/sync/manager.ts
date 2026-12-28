@@ -165,7 +165,6 @@ interface EnqueuedLocalUpdate {
  */
 export class SyncManager {
     private vaultId: string;
-    private pubkeyHash: string;
     private vaultKey: Uint8Array;
     private doc: LoroDoc;
     private trpc: SyncManagerOptions["trpc"];
@@ -205,7 +204,6 @@ export class SyncManager {
 
     constructor(options: SyncManagerOptions) {
         this.vaultId = options.vaultId;
-        this.pubkeyHash = options.pubkeyHash;
         this.vaultKey = options.vaultKey;
         this.doc = options.doc;
         this.trpc = options.trpc;

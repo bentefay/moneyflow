@@ -448,10 +448,10 @@ describe("resolveRuleExtensionTarget", () => {
 
     it.each(SCENARIOS)(
         "$name — independent of rule order",
-        ({ rules, field, predicate: draft, subject: row }) => {
+        async ({ rules, field, predicate: draft, subject: row }) => {
             const query = { field, predicate: draft, subject: row ?? subject() };
             const reference = resolveRuleExtensionTarget({ ...query, rules });
-            fc.assert(
+            await fc.assert(
                 fc.property(
                     fc.shuffledSubarray([...rules], { minLength: rules.length }),
                     (shuffled) => {
@@ -465,7 +465,7 @@ describe("resolveRuleExtensionTarget", () => {
         }
     );
 
-    it("never depends on rule order for arbitrary rule sets", () => {
+    it("never depends on rule order for arbitrary rule sets", async () => {
         const outputsArbitrary = fc.constantFrom<RuleOutputs>(
             ALIAS,
             TAGS,
@@ -487,7 +487,7 @@ describe("resolveRuleExtensionTarget", () => {
                     rule({ id: `r${index}`, outputs, ...scope, createdAtOffsetMs: offset * 1000 })
                 )
             );
-        fc.assert(
+        await fc.assert(
             fc.property(
                 rulesArbitrary.chain((rules) =>
                     fc.tuple(

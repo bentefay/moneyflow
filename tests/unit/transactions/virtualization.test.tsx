@@ -400,7 +400,7 @@ describe("TransactionTable virtualization", () => {
         // columns rather than passed in — so an allocation column cannot appear in the cells without
         // its track appearing in the template.
         const header = screen.getByRole("row", { name: /Select all/ });
-        const headerTemplate = header.style.gridTemplateColumns;
+        const headerTemplate = header.style.gridTemplateColumns.replace(/,\s*/g, ",");
         expect(headerTemplate).toContain("minmax(112px,128px)");
 
         const rows = screen.getAllByTestId("transaction-row");

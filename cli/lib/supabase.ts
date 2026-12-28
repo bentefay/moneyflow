@@ -16,12 +16,7 @@ export const runDatabase = (lifecycle: DatabaseLifecycle): Promise<ExitCode> =>
 
 /** Regenerates the database types from the local stack, leaving the file untouched on failure. */
 export const generateDatabaseTypes = async (): Promise<ExitCode> => {
-    const { code, stdout } = await execCapture("supabase", [
-        "gen",
-        "types",
-        "typescript",
-        "--local"
-    ]);
+    const { code, stdout } = await execCapture("supabase", ["gen", "types", "typescript"]);
     if (code !== 0) return code;
     await writeFile(generatedTypesPath, stdout);
     console.log(`Wrote ${path.relative(repoRoot, generatedTypesPath)}`);

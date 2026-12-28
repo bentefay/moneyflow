@@ -18,7 +18,7 @@
         pkgs = nixpkgs.legacyPackages.${system};
 
         # Safe-chain binary (pre-built from Aikido releases)
-        safe-chain-version = "1.5.25";
+        safe-chain-version = "1.5.32";
 
         safe-chain-platformMap = {
           "x86_64-linux" = "linuxstatic-x64";
@@ -30,10 +30,10 @@
         safe-chain-platform = safe-chain-platformMap.${system};
 
         safe-chain-hashes = {
-          "x86_64-linux" = "sha256-NGKoOV+CKzkrfAgIxwEW75DheloUeeYEz8QdV7+9gnw=";
-          "aarch64-linux" = "sha256-wYDyYvk18hZ6Y3mKsZVwny+S8cWBj9EZLAfCLBFp2d8=";
-          "x86_64-darwin" = "sha256-nsCvBva7vg1BbdjANyeTDtq+OXIDYc2hs5jDKtdpw3g=";
-          "aarch64-darwin" = "sha256-W9SJaGjiFPa96qYA3I35chUBF2aGiIUT60bTrVHSLYY=";
+          "x86_64-linux" = "sha256-OxFJkIR1bomsNPOSxHtFfSWEhUb++CmkgeTeh7p4IkA=";
+          "aarch64-linux" = "sha256-wuXH0kuh+AZSqOknkaURF9mO0E12RkO/XRKsxQb2350=";
+          "x86_64-darwin" = "sha256-yx3cmiWNZsYX471AwEdjE17lj4/05qEi0tVmQev8m7M=";
+          "aarch64-darwin" = "sha256-69NMWL5unWttrl6PGNMSYxMAOb3bIEGKQnbyaPv3vkw=";
         };
 
         safe-chain = pkgs.stdenv.mkDerivation {
@@ -66,7 +66,7 @@
 
         # Bun, pinned from the @oven/bun-<platform> npm-registry tarball rather than nixpkgs so the
         # version moves only when this flake is edited, subject to the same minimum package age.
-        bun-version = "1.4.3";
+        bun-version = "1.5.0";
 
         bun-platformMap = {
           "x86_64-linux" = "linux-x64";
@@ -76,10 +76,10 @@
         };
 
         bun-hashes = {
-          "x86_64-linux" = "sha256-79Bp1HTmrdzu3g3JwJgbRCHPNc6zNI5Lg0YgU6F3KB8=";
-          "aarch64-linux" = "sha256-VX6dVocbMWzMVoVplSg+eYg5svyyGt7vOdZBO3FWM+E=";
-          "x86_64-darwin" = "sha256-bvx8xNmFqzGF+gK72OsgC2orfngD7nzIELGt8RdxERI=";
-          "aarch64-darwin" = "sha256-76w0M7dcu+hHi9CjOfK/GW0swbyN00gRjGiTkbQSv3k=";
+          "x86_64-linux" = "sha256-rSfKfeZVo5hy28aCe7Qc0b3DIe7qy22Ehh0okIeE97Y=";
+          "aarch64-linux" = "sha256-7eWv4xksqz18/LgIc1E24hTugx4GJpWuq+xcBWrtmig=";
+          "x86_64-darwin" = "sha256-DmzBpbeOW0m/agX/NX/l5oVY22xpiAJx0zlZA5vHww0=";
+          "aarch64-darwin" = "sha256-49Nb+vA1eXC0Loav7NTX/OAqm+fjs0NN5d5x/sdfL54=";
         };
 
         bun-raw = pkgs.stdenvNoCC.mkDerivation {
@@ -184,7 +184,7 @@
               pkgs.git
               pkgs.ripgrep
 
-              # Python for spec-kit
+              # Python for database validation and local tooling
               pkgs.python312
               pkgs.uv
             ]

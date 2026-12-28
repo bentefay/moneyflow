@@ -413,6 +413,8 @@ export class EphemeralPresenceManager {
                 { vaultId: this.options.vaultId, sessionId: this.sessionId },
                 this.options.presenceKey
             );
+            // Disposal can destroy both stores while the envelope is being opened.
+            if (this.disposed) return;
             if (!opened.ok) continue;
             live.add(opened.sessionId);
             if (applyPresenceUpdate(this.store, this.scratch, opened.sessionId, opened.update)) {

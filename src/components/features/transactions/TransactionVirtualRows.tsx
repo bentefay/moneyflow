@@ -101,6 +101,7 @@ export function TransactionVirtualRows({
     scrollElement,
     scrollToRowIndex
 }: TransactionVirtualRowsProps) {
+    // oxlint-disable-next-line react/incompatible-library -- This component isolates the compiler bailout described above.
     const virtualizer = useVirtualizer({
         count,
         estimateSize: () => estimatedRowHeight,

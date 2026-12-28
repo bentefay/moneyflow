@@ -176,8 +176,8 @@ describe("buildRuleIndex", () => {
         expect(candidateRulesFor(index, { ...base, descriptionText: "COFFEE" })).toHaveLength(1);
     });
 
-    it("keys a list and its index on the same rules", () => {
-        fc.assert(
+    it("keys a list and its index on the same rules", async () => {
+        await fc.assert(
             fc.property(rulesArbitrary, fc.constantFrom(...TEXTS, "UNKNOWN"), (rules, text) => {
                 expect(rulesKeyedOnText(buildRuleIndex(rules), text)).toEqual(
                     rulesKeyedOnText(rules, text)
@@ -189,8 +189,8 @@ describe("buildRuleIndex", () => {
 });
 
 describe("index-backed engine equals list-backed engine", () => {
-    it("selects the identical winner for every field", () => {
-        fc.assert(
+    it("selects the identical winner for every field", async () => {
+        await fc.assert(
             fc.property(rulesArbitrary, subjectArbitrary, (rules, subject) => {
                 const index = buildRuleIndex(rules);
                 for (const field of RULE_FIELDS) {
@@ -206,8 +206,8 @@ describe("index-backed engine equals list-backed engine", () => {
         );
     });
 
-    it("counts the identical population", () => {
-        fc.assert(
+    it("counts the identical population", async () => {
+        await fc.assert(
             fc.property(
                 rulesArbitrary,
                 ruleArbitrary,
@@ -241,8 +241,8 @@ describe("index-backed engine equals list-backed engine", () => {
         );
     });
 
-    it("resolves the identical extension target", () => {
-        fc.assert(
+    it("resolves the identical extension target", async () => {
+        await fc.assert(
             fc.property(
                 rulesArbitrary,
                 subjectArbitrary,
@@ -265,8 +265,8 @@ describe("index-backed engine equals list-backed engine", () => {
         );
     });
 
-    it("resolves the identical fold offer", () => {
-        fc.assert(
+    it("resolves the identical fold offer", async () => {
+        await fc.assert(
             fc.property(
                 rulesArbitrary,
                 ruleArbitrary,

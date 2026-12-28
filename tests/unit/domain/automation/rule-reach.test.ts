@@ -271,8 +271,8 @@ describe("selectWinningRule with reach", () => {
     });
     const subjectArbitrary = fc.constantFrom(ROW_A, ROW_B, ROW_C);
 
-    it("always picks a rule that governs the row, preferring any explicit set that does", () => {
-        fc.assert(
+    it("always picks a rule that governs the row, preferring any explicit set that does", async () => {
+        await fc.assert(
             fc.property(uniqueRulesArbitrary, subjectArbitrary, (rules, row) => {
                 for (const field of RULE_FIELDS) {
                     const winner = selectWinningRule(rules, field, row);
@@ -292,8 +292,8 @@ describe("selectWinningRule with reach", () => {
         );
     });
 
-    it("is unchanged by indexing and by input order", () => {
-        fc.assert(
+    it("is unchanged by indexing and by input order", async () => {
+        await fc.assert(
             fc.property(uniqueRulesArbitrary, subjectArbitrary, (rules, row) => {
                 for (const field of RULE_FIELDS) {
                     const expected = selectWinningRule(rules, field, row);
@@ -630,8 +630,8 @@ describe("timeline, copied edits and derived garbage", () => {
         ).toEqual({ allocations: {} });
     });
 
-    it("tag transforms are idempotent and retain their base mode", () => {
-        fc.assert(
+    it("tag transforms are idempotent and retain their base mode", async () => {
+        await fc.assert(
             fc.property(
                 fc.uniqueArray(fc.string()),
                 fc.uniqueArray(fc.string()),
@@ -655,8 +655,8 @@ describe("timeline, copied edits and derived garbage", () => {
         );
     });
 
-    it("date precedence is antisymmetric and transitive", () => {
-        fc.assert(
+    it("date precedence is antisymmetric and transitive", async () => {
+        await fc.assert(
             fc.property(
                 fc.integer({ min: 0, max: 365 }),
                 fc.integer({ min: 0, max: 365 }),
@@ -671,7 +671,7 @@ describe("timeline, copied edits and derived garbage", () => {
         );
     });
 
-    it("collects redundant exceptions but preserves deliberate differences and every wide rule", () => {
+    it("collects redundant exceptions but preserves deliberate differences and every wide rule", async () => {
         const subject: RuleMatchSubject = {
             transactionId: B,
             date: JUL_25,
@@ -687,7 +687,7 @@ describe("timeline, copied edits and derived garbage", () => {
         expect(hiddenRuleIds([wide, equal, different, orphan], new Map([[B, subject]]))).toEqual(
             new Set(["equal", "orphan"])
         );
-        fc.assert(
+        await fc.assert(
             fc.property(fc.array(fc.string()), (ids) => {
                 const explicit = rule({ id: "explicit", reach: only(...ids.map(asTransactionId)) });
                 const collected = hiddenRuleIds([wide, explicit], new Map());

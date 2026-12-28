@@ -1,4 +1,4 @@
-import fc from "fast-check";
+import * as fc from "fast-check";
 import { describe, expect, it } from "vitest";
 
 import {
@@ -61,8 +61,8 @@ describe("normaliseNumericText", () => {
         expect(normaliseNumericText("9".repeat(400))).toEqual({ kind: "blank" });
     });
 
-    it("is blank exactly when the text contains no digit", () => {
-        fc.assert(
+    it("is blank exactly when the text contains no digit", async () => {
+        await fc.assert(
             fc.property(fc.string(), (text) => {
                 const result = normaliseNumericText(text);
                 const hasDigit = /\d/.test(text);
@@ -72,8 +72,8 @@ describe("normaliseNumericText", () => {
         );
     });
 
-    it("reads canonical decimal text exactly", () => {
-        fc.assert(
+    it("reads canonical decimal text exactly", async () => {
+        await fc.assert(
             fc.property(
                 fc.boolean(),
                 fc.integer({ min: 0, max: 999_999_999 }),
@@ -90,9 +90,9 @@ describe("normaliseNumericText", () => {
         );
     });
 
-    it("ignores letters, spaces, plus signs and group separators wherever they appear", () => {
+    it("ignores letters, spaces, plus signs and group separators wherever they appear", async () => {
         const noise = fc.stringMatching(/^[a-zA-Z ,+$€()]{0,3}$/);
-        fc.assert(
+        await fc.assert(
             fc.property(
                 fc.integer({ min: -999_999, max: 999_999 }),
                 fc.nat({ max: 99 }),
@@ -111,8 +111,8 @@ describe("normaliseNumericText", () => {
         );
     });
 
-    it("is idempotent over its own output", () => {
-        fc.assert(
+    it("is idempotent over its own output", async () => {
+        await fc.assert(
             fc.property(fc.string(), (text) => {
                 const first = normaliseNumericText(text);
                 if (first.kind === "blank" || Math.abs(first.value) >= 1e15) return;
@@ -146,8 +146,8 @@ describe("normaliseAmountText", () => {
         if (result.kind === "amount") expect(Object.is(result.minorUnits, -0)).toBe(false);
     });
 
-    it("round-trips every safe minor-unit amount formatted at currency precision", () => {
-        fc.assert(
+    it("round-trips every safe minor-unit amount formatted at currency precision", async () => {
+        await fc.assert(
             fc.property(
                 fc.integer({ min: -1_000_000_000_000, max: 1_000_000_000_000 }),
                 (minorUnits) => {
@@ -162,8 +162,8 @@ describe("normaliseAmountText", () => {
         );
     });
 
-    it("always stores a safe integer or blank", () => {
-        fc.assert(
+    it("always stores a safe integer or blank", async () => {
+        await fc.assert(
             fc.property(fc.string(), fc.constantFrom("USD", "JPY", "KWD"), (text, currency) => {
                 const result = normaliseAmountText(text, currency);
                 if (result.kind === "amount") {
@@ -195,8 +195,8 @@ describe("normaliseAllocationText", () => {
         expect(result).toEqual({ kind: "percentage", value: expected });
     });
 
-    it("never clamps a finite percentage", () => {
-        fc.assert(
+    it("never clamps a finite percentage", async () => {
+        await fc.assert(
             fc.property(fc.integer({ min: -1_000_000, max: 1_000_000 }), (value) => {
                 expect(normaliseAllocationText(String(value))).toEqual({
                     kind: "percentage",

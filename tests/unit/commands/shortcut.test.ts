@@ -1,4 +1,4 @@
-import fc from "fast-check";
+import * as fc from "fast-check";
 import { describe, expect, it } from "vitest";
 
 import {
@@ -44,10 +44,10 @@ describe("shortcut formatting", () => {
         expect(detectShortcutPlatform(platform)).toBe(expected);
     });
 
-    it("never writes a modifier token literally", () => {
+    it("never writes a modifier token literally", async () => {
         const modifier = fc.constantFrom("$mod", "Alt", "Shift", "Control", "Meta");
         const key = fc.constantFrom("KeyA", "KeyZ", "Digit3", "Backspace", "ArrowUp", "?");
-        fc.assert(
+        await fc.assert(
             fc.property(
                 fc.uniqueArray(modifier, { maxLength: 3 }),
                 key,
@@ -88,8 +88,8 @@ describe("where a shortcut may fire", () => {
         expect(shortcutAllowed(shortcut, shortcut.keys[0], focus)).toBe(allowed);
     });
 
-    it("never lets a plain key fire in the grid or a text field, whatever it declares", () => {
-        fc.assert(
+    it("never lets a plain key fire in the grid or a text field, whatever it declares", async () => {
+        await fc.assert(
             fc.property(fc.boolean(), fc.boolean(), fc.boolean(), (inGrid, inText, declared) => {
                 fc.pre(inGrid || inText);
                 const shortcut: CommandShortcut = { inTextEntry: declared, keys: ["?"] };

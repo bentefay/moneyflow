@@ -1,4 +1,4 @@
-import fc from "fast-check";
+import * as fc from "fast-check";
 import { describe, expect, it } from "vitest";
 
 import {
@@ -49,8 +49,8 @@ describe("apply-mode domain", () => {
         }
     });
 
-    it("property: the two axes reconstruct the mode name (updating/update prefix, All/New suffix)", () => {
-        fc.assert(
+    it("property: the two axes reconstruct the mode name (updating/update prefix, All/New suffix)", async () => {
+        await fc.assert(
             fc.property(fc.constantFrom(...APPLY_MODES), (mode) => {
                 const prefix = applyModeIsAutomatic(mode) ? "updating" : "update";
                 const suffix = applyModeTargetsNewOnly(mode) ? "New" : "All";
@@ -83,8 +83,8 @@ describe("apply-mode domain", () => {
         expect(applyModeFrom(scope, applyOnBlur)).toBe(mode);
     });
 
-    it("property: applyModeFrom inverts the two axes for every mode", () => {
-        fc.assert(
+    it("property: applyModeFrom inverts the two axes for every mode", async () => {
+        await fc.assert(
             fc.property(fc.constantFrom(...APPLY_MODES), (mode) => {
                 const scope: ApplyScope = applyModeTargetsNewOnly(mode) ? "new" : "all";
                 expect(applyModeFrom(scope, applyModeIsAutomatic(mode))).toBe(mode);

@@ -1,4 +1,4 @@
-import fc from "fast-check";
+import * as fc from "fast-check";
 import { Temporal } from "temporal-polyfill";
 import { describe, expect, it } from "vitest";
 
@@ -576,8 +576,8 @@ describe("atomic description alias mutations", () => {
         expect(referenceIds(state.descriptionAliases.alias.transactionIds)).toEqual([]);
     });
 
-    it("conserves forward and reverse references across randomized reassignment/removal", () => {
-        fc.assert(
+    it("conserves forward and reverse references across randomized reassignment/removal", async () => {
+        await fc.assert(
             fc.property(
                 fc.array(fc.tuple(fc.integer({ min: 0, max: 5 }), fc.integer({ min: 0, max: 2 })), {
                     minLength: 1,
@@ -618,8 +618,8 @@ describe("atomic description alias mutations", () => {
         );
     });
 
-    it("preserves legal graphs through fixed-seed full-operation and malformed-repair sequences", () => {
-        fc.assert(
+    it("preserves legal graphs through fixed-seed full-operation and malformed-repair sequences", async () => {
+        await fc.assert(
             fc.property(
                 fc.array(fc.integer({ min: 0, max: 8 }), { minLength: 20, maxLength: 100 }),
                 (operations) => {

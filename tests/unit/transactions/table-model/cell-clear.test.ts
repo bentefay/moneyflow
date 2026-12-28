@@ -1,4 +1,4 @@
-import fc from "fast-check";
+import * as fc from "fast-check";
 import { describe, expect, it } from "vitest";
 
 import {
@@ -181,8 +181,8 @@ describe("transaction cell clear", () => {
         tagIds: fc.array(fc.string())
     });
 
-    it("never plans more than one clear per clearable cell, and only for those cells", () => {
-        fc.assert(
+    it("never plans more than one clear per clearable cell, and only for those cells", async () => {
+        await fc.assert(
             fc.property(fc.array(rowArbitrary), fc.array(columnArbitrary), (rows, columns) => {
                 const planned = planTransactionRangeClear(rows, columns);
                 const clearableCount = columns.filter(isClearableTransactionColumn).length;
@@ -194,8 +194,8 @@ describe("transaction cell clear", () => {
         );
     });
 
-    it("plans nothing for a row that is already blank", () => {
-        fc.assert(
+    it("plans nothing for a row that is already blank", async () => {
+        await fc.assert(
             fc.property(fc.array(columnArbitrary), (columns) => {
                 expect(planTransactionRangeClear([BLANK], columns)).toEqual([]);
             })

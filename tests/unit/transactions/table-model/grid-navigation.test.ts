@@ -84,8 +84,8 @@ describe("transaction projection navigation", () => {
         });
     });
 
-    it("keeps every directional target inside canonical bounds", () => {
-        fc.assert(
+    it("keeps every directional target inside canonical bounds", async () => {
+        await fc.assert(
             fc.property(
                 fc.integer({ min: 1, max: 100 }),
                 fc.integer({ min: 0, max: 99 }),

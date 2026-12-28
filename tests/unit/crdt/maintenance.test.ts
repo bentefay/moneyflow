@@ -1,4 +1,4 @@
-import fc from "fast-check";
+import * as fc from "fast-check";
 import { isContainerId, LoroList, LoroMap } from "loro-crdt";
 import { Temporal } from "temporal-polyfill";
 import { describe, expect, it, vi } from "vitest";
@@ -969,8 +969,8 @@ describe("bounded vault maintenance", () => {
         mirror.dispose();
     });
 
-    it("conserves transaction identities and converges across two maintaining peers", () => {
-        fc.assert(
+    it("conserves transaction identities and converges across two maintaining peers", async () => {
+        await fc.assert(
             fc.property(
                 fc.uniqueArray(fc.integer({ min: 0, max: 30 }), { minLength: 1, maxLength: 8 }),
                 fc.uniqueArray(fc.integer({ min: 31, max: 60 }), {

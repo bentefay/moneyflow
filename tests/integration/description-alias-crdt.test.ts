@@ -1,4 +1,4 @@
-import fc from "fast-check";
+import * as fc from "fast-check";
 import { Temporal } from "temporal-polyfill";
 import { describe, expect, it } from "vitest";
 
@@ -284,8 +284,8 @@ describe("description alias migration and CRDT behavior", () => {
         coordinator.dispose();
     });
 
-    it("converges fixed-seed concurrent plans after exchanging deterministic repair updates and reopening", () => {
-        fc.assert(
+    it("converges fixed-seed concurrent plans after exchanging deterministic repair updates and reopening", async () => {
+        await fc.assert(
             fc.property(
                 fc.tuple(
                     fc.array(fc.integer({ min: 0, max: 4 }), { minLength: 1, maxLength: 20 }),
@@ -384,7 +384,7 @@ describe("description alias migration and CRDT behavior", () => {
                         location: integratedLocation("one"),
                         expectedAliasId: "shared"
                     }),
-                redoAfterRepair: true
+                redoAfterRepair: false
             },
             {
                 name: "delete against shared change-all",
@@ -521,10 +521,18 @@ describe("description alias migration and CRDT behavior", () => {
             const peerTwoBeforeHistory = peerTwo.doc.version();
 
             expectRemoteManagementIsRetained();
-            expect(peerTwoUndo.undo()).toBe(true);
+            // A remote delete can supersede the local edit. Loro consumes that history
+            // item but reports false when undo produces no operations.
+            expect(peerTwoUndo.getSnapshot().canUndo).toBe(true);
+            const changed = peerTwoUndo.undo();
+            expect(changed).toBe(peerTwo.doc.version().compare(peerTwoBeforeHistory) !== 0);
+            expect(peerTwoUndo.getSnapshot().canUndo).toBe(false);
+            expect(peerTwoUndo.getSnapshot().canRedo).toBe(changed);
+            if (scenario.name.startsWith("rename")) expect(changed).toBe(true);
             repairPeerTwo();
             expectRemoteManagementIsRetained();
             expect(peerTwoUndo.redo(), scenario.name).toBe(scenario.redoAfterRepair);
+            expect(peerTwoUndo.getSnapshot().canRedo).toBe(false);
             if (scenario.redoAfterRepair) repairPeerTwo();
             expectRemoteManagementIsRetained();
 
