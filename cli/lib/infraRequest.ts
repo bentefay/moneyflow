@@ -50,6 +50,7 @@ const displayedCommands = new Set([
     "inspect-production",
     "inspect-release",
     "release-pr",
+    "release-origin-pr",
     "inspect-migrations",
     "reset-migrations",
     "annotate-secrets"
@@ -64,7 +65,11 @@ export const summarizeInfrastructureCommand = (args: readonly string[]): string 
     if (["config", "stack"].includes(command)) return `run infra ${command} [arguments omitted]`;
     const tokens = args.slice(1).map((argument, index) => {
         const previous = args[index];
-        if (command === "release-pr" && index === 0 && /^[a-f0-9]{40}$/.test(argument))
+        if (
+            ["release-pr", "release-origin-pr"].includes(command) &&
+            index === 0 &&
+            /^[a-f0-9]{40}$/.test(argument)
+        )
             return argument;
         if (displayedFlags.has(argument)) return argument;
         if (argument === "--stack" || argument === "-s") return argument;
@@ -79,6 +84,8 @@ export const summarizeInfrastructureCommand = (args: readonly string[]): string 
 
 const commandEffect = (args: readonly string[]): string => {
     switch (args[0]) {
+        case "release-origin-pr":
+            return "Create or update the fixed origin-fix branch PR, mark ready and merge the reviewed SHA into main; this may deploy production.";
         case "release-pr":
             return "Update PR77, mark it ready, and merge its reviewed commit into main; this may trigger production deployment.";
         case "inspect-release":

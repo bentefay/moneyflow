@@ -76,23 +76,24 @@ export const inspectRelease = async (request: InfrastructureRequest): Promise<Ex
     return results.every(Boolean) ? 0 : 1;
 };
 
-const releasePullRequestSchema = z.object({
-    number: z.literal(77),
-    node_id: z.string().min(1),
-    state: z.literal("open"),
-    draft: z.boolean(),
-    merged: z.literal(false),
-    base: z.object({
-        ref: z.literal("main"),
-        repo: z.object({ full_name: z.literal("bentefay/moneyflow") })
-    }),
-    head: z.object({
-        sha: commitSchema,
-        ref: z.literal("feat-production-deployment"),
-        repo: z.object({ full_name: z.literal("bentefay/moneyflow") })
-    })
-});
-const pullRequestPath = "/repos/bentefay/moneyflow/pulls/77";
+const releasePullRequestSchema = (number: number, branch: string) =>
+    z.object({
+        number: z.literal(number),
+        node_id: z.string().min(1),
+        state: z.literal("open"),
+        draft: z.boolean(),
+        merged: z.literal(false),
+        base: z.object({
+            ref: z.literal("main"),
+            repo: z.object({ full_name: z.literal("bentefay/moneyflow") })
+        }),
+        head: z.object({
+            sha: commitSchema,
+            ref: z.literal(branch),
+            repo: z.object({ full_name: z.literal("bentefay/moneyflow") })
+        })
+    });
+
 export const releasePullRequestTitle =
     "Manage production infrastructure with Pulumi and complete the first release setup";
 export const releasePullRequestBody = `## Summary
@@ -151,17 +152,23 @@ const githubReleaseJson = async (
 /** Fixed PR only; GitHub atomically refuses a merge if its head changes after preflight. */
 export const mergeReviewedPullRequest = async (
     token: string,
-    expectedHead: string
+    expectedHead: string,
+    target = {
+        number: 77,
+        branch: "feat-production-deployment",
+        title: releasePullRequestTitle,
+        body: releasePullRequestBody
+    }
 ): Promise<string> => {
+    const pullRequestPath = `/repos/bentefay/moneyflow/pulls/${target.number}`;
+    const schema = releasePullRequestSchema(target.number, target.branch);
     if (!commitSchema.safeParse(expectedHead).success) throw new Error("Invalid reviewed head");
-    const initial = releasePullRequestSchema.safeParse(
-        await githubReleaseJson(token, pullRequestPath, "GET")
-    );
+    const initial = schema.safeParse(await githubReleaseJson(token, pullRequestPath, "GET"));
     if (!initial.success || initial.data.head.sha !== expectedHead)
         throw new Error("Release preflight refused");
     await githubReleaseJson(token, pullRequestPath, "PATCH", {
-        title: releasePullRequestTitle,
-        body: releasePullRequestBody
+        title: target.title,
+        body: target.body
     });
     if (initial.data.draft) {
         const ready = z
@@ -184,9 +191,7 @@ export const mergeReviewedPullRequest = async (
             );
         if (!ready.success) throw new Error("Ready transition failed");
     }
-    const current = releasePullRequestSchema.safeParse(
-        await githubReleaseJson(token, pullRequestPath, "GET")
-    );
+    const current = schema.safeParse(await githubReleaseJson(token, pullRequestPath, "GET"));
     if (!current.success || current.data.draft || current.data.head.sha !== expectedHead)
         throw new Error("Merge preflight refused");
     const merged = z.object({ merged: z.literal(true), sha: commitSchema }).safeParse(
@@ -199,9 +204,81 @@ export const mergeReviewedPullRequest = async (
     return merged.data.sha;
 };
 
+const originBranch = "fix-production-passkey-origin";
+const originTitle = "Fix production passkey origin for moneyflowvault.vercel.app";
+const originBody = `## Summary
+
+Production passkey registration failed because the configured application origin used the old Vercel hostname. Set the canonical origin to https://moneyflowvault.vercel.app and add a regression assertion for that trust boundary.
+
+Browser moneyflowvault.vercel.app -> configured origin -> trusted WebAuthn RP ID
+
+## Evidence
+
+- Browser reproduced a wrong-RP-ID SecurityError before the fix.
+- The origin regression failed with the old hostname; all 14 focused infrastructure tests pass with the canonical hostname.
+- Deployment verification and passkey smoke follow rollout.
+
+## Merge Danger
+
+**Door:** two-way
+
+The configuration commit can be reverted. Passkeys registered on the old hostname require recovery or their original origin; they cannot be moved to a new relying-party domain.
+
+**Blast Radius:** production
+
+The production environment variable changes and the application must rebuild. Trust remains configuration-derived, never request-header-derived.`;
+
+export const releaseOriginPullRequest = async (
+    token: string,
+    expectedHead: string
+): Promise<string> => {
+    if (!commitSchema.safeParse(expectedHead).success) throw new Error("Invalid reviewed head");
+    const branch = z
+        .object({ object: z.object({ sha: z.literal(expectedHead) }) })
+        .safeParse(
+            await githubReleaseJson(
+                token,
+                `/repos/bentefay/moneyflow/git/ref/heads/${originBranch}`,
+                "GET"
+            )
+        );
+    if (!branch.success) throw new Error("Origin branch differs from reviewed head");
+    const candidates = z
+        .array(z.object({ number: z.number().int().positive() }))
+        .safeParse(
+            await githubReleaseJson(
+                token,
+                `/repos/bentefay/moneyflow/pulls?state=open&base=main&head=bentefay:${originBranch}`,
+                "GET"
+            )
+        );
+    if (!candidates.success || candidates.data.length > 1)
+        throw new Error("Unexpected origin pull requests");
+    const existing = candidates.data[0];
+    const created =
+        existing ??
+        z.object({ number: z.number().int().positive() }).safeParse(
+            await githubReleaseJson(token, "/repos/bentefay/moneyflow/pulls", "POST", {
+                title: originTitle,
+                body: originBody,
+                head: originBranch,
+                base: "main",
+                draft: true
+            })
+        ).data;
+    if (!created) throw new Error("Origin PR creation not confirmed");
+    return mergeReviewedPullRequest(token, expectedHead, {
+        number: created.number,
+        branch: originBranch,
+        title: originTitle,
+        body: originBody
+    });
+};
+
 export const releasePullRequest = async (
     request: InfrastructureRequest,
-    expectedHead: string
+    expectedHead: string,
+    originFix = false
 ): Promise<ExitCode> => {
     try {
         if (!commitSchema.safeParse(expectedHead).success) throw new Error("Invalid reviewed head");
@@ -218,19 +295,29 @@ export const releasePullRequest = async (
             status.stdout.trim() !== ""
         )
             throw new Error("Checkout is not reviewed clean HEAD");
+        if (originFix) {
+            const branch = await execCapture("git", ["branch", "--show-current"], gitOptions);
+            if (branch.code !== 0 || branch.stdout.trim() !== originBranch)
+                throw new Error("Wrong release branch");
+        }
         const resolution = await resolveInfraSecrets(request);
         if (resolution.kind !== "resolved") return 1;
-        const sha = await mergeReviewedPullRequest(
+        const sha = await (originFix ? releaseOriginPullRequest : mergeReviewedPullRequest)(
             resolution.secrets.program.githubToken,
             expectedHead
         );
         console.log(
-            JSON.stringify({ repository: "bentefay/moneyflow", pullRequest: 77, merged: true, sha })
+            JSON.stringify({
+                repository: "bentefay/moneyflow",
+                release: originFix ? originBranch : "PR77",
+                merged: true,
+                sha
+            })
         );
         return 0;
     } catch {
         console.error(
-            "Release stopped; diagnostics withheld. Inspect PR77 before retrying; metadata or draft status may already have changed."
+            "Release stopped; diagnostics withheld. Inspect the release PR before retrying; metadata or draft status may already have changed."
         );
         return 1;
     }

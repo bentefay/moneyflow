@@ -52,7 +52,7 @@ export const infra = async ({
     if (args.length === 0 || args[0] === "--help" || args[0] === "-h") {
         console.log(
             [
-                "Usage: run infra [request options] <pulumi arguments | inspect-production | inspect-release | release-pr HEAD | inspect-migrations | reset-migrations | annotate-secrets>",
+                "Usage: run infra [request options] <pulumi arguments | inspect-production | inspect-release | release-pr HEAD | release-origin-pr HEAD | inspect-migrations | reset-migrations | annotate-secrets>",
                 "",
                 "Request options must precede the command:",
                 "  --request-id ID    Match this ID with the token dialog and chat announcement",
@@ -73,9 +73,13 @@ export const infra = async ({
         return 1;
     }
     const request = prepared.request;
-    if (args[0] === "release-pr") {
+    if (args[0] === "release-pr" || args[0] === "release-origin-pr") {
         if (args.length !== 2 || args[1] == null) return 1;
-        return (await import("../lib/infraRelease")).releasePullRequest(request, args[1]);
+        return (await import("../lib/infraRelease")).releasePullRequest(
+            request,
+            args[1],
+            args[0] === "release-origin-pr"
+        );
     }
     if (args[0] === "inspect-release") {
         if (args.length !== 1) return 1;

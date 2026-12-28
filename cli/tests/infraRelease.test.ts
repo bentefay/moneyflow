@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { production } from "../../infra/production";
 import {
     mergeReviewedPullRequest,
+    releaseOriginPullRequest,
     releaseProjectSchema,
     releasePullRequest
 } from "../lib/infraRelease";
@@ -173,4 +174,69 @@ describe("release local and identity guards", () => {
             "private-value"
         );
     });
+});
+
+describe("canonical origin release", () => {
+    it("refuses changed remote branch before creating a PR", async () => {
+        const fetcher = vi.fn().mockResolvedValue(response({ object: { sha: "b".repeat(40) } }));
+        vi.stubGlobal("fetch", fetcher);
+        await expect(releaseOriginPullRequest("synthetic", reviewedHead)).rejects.toThrow(
+            "reviewed head"
+        );
+        expect(fetcher).toHaveBeenCalledTimes(1);
+    });
+    it("creates only the fixed branch PR then uses guarded merge", async () => {
+        const pr = {
+            ...pullRequest(reviewedHead, false),
+            number: 88,
+            head: { ...pullRequest().head, ref: "fix-production-passkey-origin" }
+        };
+        const fetcher = vi
+            .fn()
+            .mockResolvedValueOnce(response({ object: { sha: reviewedHead } }))
+            .mockResolvedValueOnce(response([]))
+            .mockResolvedValueOnce(response({ number: 88 }))
+            .mockResolvedValueOnce(response(pr))
+            .mockResolvedValueOnce(response({}))
+            .mockResolvedValueOnce(response(pr))
+            .mockResolvedValueOnce(response({ merged: true, sha: "c".repeat(40) }));
+        vi.stubGlobal("fetch", fetcher);
+        await expect(releaseOriginPullRequest("synthetic", reviewedHead)).resolves.toBe(
+            "c".repeat(40)
+        );
+        expect(fetcher.mock.calls[2]?.[1].body).toContain('"head":"fix-production-passkey-origin"');
+        expect(fetcher.mock.calls[6]?.[1].body).toBe(
+            JSON.stringify({ sha: reviewedHead, merge_method: "merge" })
+        );
+    });
+    it("refuses multiple existing PRs", async () => {
+        const fetcher = vi
+            .fn()
+            .mockResolvedValueOnce(response({ object: { sha: reviewedHead } }))
+            .mockResolvedValueOnce(response([{ number: 88 }, { number: 89 }]));
+        vi.stubGlobal("fetch", fetcher);
+        await expect(releaseOriginPullRequest("synthetic", reviewedHead)).rejects.toThrow(
+            "Unexpected origin"
+        );
+        expect(fetcher).toHaveBeenCalledTimes(2);
+    });
+});
+
+it("refuses origin release on a different local branch before credentials", async () => {
+    vi.mocked(execCapture)
+        .mockResolvedValueOnce({ code: 0, stdout: reviewedHead, stderr: "" })
+        .mockResolvedValueOnce({ code: 0, stdout: "", stderr: "" })
+        .mockResolvedValueOnce({ code: 0, stdout: "other-branch", stderr: "" });
+    const fetcher = vi.fn();
+    vi.stubGlobal("fetch", fetcher);
+    const request = createInfrastructureRequest(["release-origin-pr", reviewedHead], {});
+    if (request.kind !== "ready") throw new Error("test request");
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+        expect(await releasePullRequest(request.request, reviewedHead, true)).toBe(1);
+    } finally {
+        error.mockRestore();
+    }
+    expect(resolveInfraSecrets).not.toHaveBeenCalled();
+    expect(fetcher).not.toHaveBeenCalled();
 });
