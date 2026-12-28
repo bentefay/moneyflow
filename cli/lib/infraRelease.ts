@@ -85,12 +85,12 @@ const releasePullRequestSchema = (number: number, branch: string) =>
         merged: z.literal(false),
         base: z.object({
             ref: z.literal("main"),
-            repo: z.object({ full_name: z.literal("bentefay/moneyflow") })
+            repo: z.object({ full_name: z.literal("bentefay/moneythread") })
         }),
         head: z.object({
             sha: commitSchema,
             ref: z.literal(branch),
-            repo: z.object({ full_name: z.literal("bentefay/moneyflow") })
+            repo: z.object({ full_name: z.literal("bentefay/moneythread") })
         })
     });
 
@@ -160,7 +160,7 @@ export const mergeReviewedPullRequest = async (
         body: releasePullRequestBody
     }
 ): Promise<string> => {
-    const pullRequestPath = `/repos/bentefay/moneyflow/pulls/${target.number}`;
+    const pullRequestPath = `/repos/bentefay/moneythread/pulls/${target.number}`;
     const schema = releasePullRequestSchema(target.number, target.branch);
     if (!commitSchema.safeParse(expectedHead).success) throw new Error("Invalid reviewed head");
     const initial = schema.safeParse(await githubReleaseJson(token, pullRequestPath, "GET"));
@@ -239,7 +239,7 @@ const releaseBranchPullRequest = async (
         .safeParse(
             await githubReleaseJson(
                 token,
-                `/repos/bentefay/moneyflow/git/ref/heads/${target.branch}`,
+                `/repos/bentefay/moneythread/git/ref/heads/${target.branch}`,
                 "GET"
             )
         );
@@ -249,7 +249,7 @@ const releaseBranchPullRequest = async (
         .safeParse(
             await githubReleaseJson(
                 token,
-                `/repos/bentefay/moneyflow/pulls?state=open&base=main&head=bentefay:${target.branch}`,
+                `/repos/bentefay/moneythread/pulls?state=open&base=main&head=bentefay:${target.branch}`,
                 "GET"
             )
         );
@@ -259,7 +259,7 @@ const releaseBranchPullRequest = async (
     const created =
         existing ??
         z.object({ number: z.number().int().positive() }).safeParse(
-            await githubReleaseJson(token, "/repos/bentefay/moneyflow/pulls", "POST", {
+            await githubReleaseJson(token, "/repos/bentefay/moneythread/pulls", "POST", {
                 title: target.title,
                 body: target.body,
                 head: target.branch,
@@ -290,7 +290,7 @@ Serve the application as MoneyThread at https://moneythread.me. Pulumi manages t
 ## Evidence
 
 - **Before:** MoneyFlow branding and a Vercel subdomain; no guarded MoneyThread release command.
-  **After:** MoneyThread branding and Pulumi-managed moneythread.me configuration; 23 focused release tests pass, including wrong-SHA, wrong-branch and duplicate-PR rejection.
+  **After:** MoneyThread branding and Pulumi-managed moneythread.me configuration; 25 focused release tests pass, including wrong-SHA, wrong-branch and duplicate-PR rejection.
 - CLI type checking and lint passed. Deployment SHA verification and browser passkey registration/unlock on moneythread.me follow rollout.
 
 ## Merge Danger
@@ -357,7 +357,7 @@ export const releasePullRequest = async (
         const sha = await merge(resolution.secrets.program.githubToken, expectedHead);
         console.log(
             JSON.stringify({
-                repository: "bentefay/moneyflow",
+                repository: "bentefay/moneythread",
                 release: release === "production" ? "PR77" : releaseBranch,
                 merged: true,
                 sha
