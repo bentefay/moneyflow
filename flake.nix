@@ -184,7 +184,7 @@
               pkgs.git
               pkgs.ripgrep
 
-              # Python for spec-kit
+              # Python for database validation and local tooling
               pkgs.python312
               pkgs.uv
             ]
