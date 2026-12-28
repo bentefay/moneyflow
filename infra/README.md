@@ -21,6 +21,13 @@ and wrapped as a Pulumi secret. Provider tokens and the database password stay o
 Browser-facing configuration and the canonical app origin use Vercel's Config classification. All
 five variables target Production only.
 
+The canonical production origin is `https://moneyflowvault.vercel.app`. Pulumi sets
+`NEXT_PUBLIC_APP_ORIGIN` to this exact origin; passkey verification derives its trusted RP ID from
+that configuration, never request headers. A production rebuild is required after changing it.
+Passkeys created for the previous `moneyflow-bens-projects-6a7cb393.vercel.app` hostname cannot
+transparently migrate: users must recover with their seed phrase and register a passkey on the
+canonical hostname.
+
 ## Manual GitHub integration setup — 2026-12-28
 
 These settings were configured outside Pulumi and are not evidence of Pulumi coverage:
@@ -44,8 +51,8 @@ retaining project `jyzsetsvvhawrbmhzyas`. Hosted migration history is exactly
 `001 / initial_schema`. Application schema fingerprints matched the tested reset reference,
 including RLS, policies, functions, ACLs, constraints, indexes, triggers, views and Realtime
 publication configuration. Platform extension versions and `supabase_admin` default ACLs were
-excluded from cross-environment comparison. Keep automatic deployment off until the deployment
-branch and application rollout are ready. GitHub integration operation after user-authorization
+excluded from cross-environment comparison. The user subsequently re-enabled Supabase **Deploy to
+production** after the initial release. GitHub integration operation after user-authorization
 revocation remains unverified.
 
 ## Rollout verification — 2026-12-28

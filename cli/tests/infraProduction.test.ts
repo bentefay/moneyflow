@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import {
+    production,
     readManagementJson,
     readProductionJwtSecret,
     requirePublishableKey
@@ -10,6 +11,12 @@ import { environmentInventorySchema } from "../lib/infraInspect";
 afterEach(() => vi.unstubAllGlobals());
 
 describe("production inspection boundaries", () => {
+    it("binds production passkeys to the public MoneyFlow hostname", () => {
+        const relyingParty = new URL(production.appOrigin);
+        expect(relyingParty.origin).toBe("https://moneyflowvault.vercel.app");
+        expect(relyingParty.hostname).toBe("moneyflowvault.vercel.app");
+    });
+
     it("removes secret values and unknown metadata before inventory output", () => {
         const result = environmentInventorySchema.safeParse({
             token: "private-token",
