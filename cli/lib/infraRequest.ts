@@ -48,6 +48,7 @@ const displayedCommands = new Set([
     "config",
     "stack",
     "inspect-production",
+    "inspect-release",
     "inspect-migrations",
     "reset-migrations",
     "annotate-secrets"
@@ -75,6 +76,8 @@ export const summarizeInfrastructureCommand = (args: readonly string[]): string 
 
 const commandEffect = (args: readonly string[]): string => {
     switch (args[0]) {
+        case "inspect-release":
+            return "Read Vercel production deployment metadata and Supabase migration history; no production changes.";
         case "inspect-production":
             return "Read production metadata; no production changes.";
         case "inspect-migrations":

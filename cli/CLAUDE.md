@@ -24,6 +24,7 @@ run deps outdated [--all]  # updates old enough to pass the minimum release age
 run infra <pulumi args>    # Pulumi with credentials from a MoneyFlow service-account token dialog
 run infra annotate-secrets # append access/usage notes to six 1Password items; requires write access
 run infra inspect-production # read-only Vercel metadata and Supabase migration history; hides values
+run infra inspect-release # read-only Vercel production deployment SHA/status and migration history
 run infra inspect-migrations # read-only Supabase schema fingerprints and aggregate counts
 run infra reset-migrations # explicitly authorized destructive reset to reviewed001; no seeds
 ```
