@@ -21,6 +21,28 @@ and wrapped as a Pulumi secret. Provider tokens and the database password stay o
 Browser-facing configuration and the canonical app origin use Vercel's Config classification. All
 five variables target Production only.
 
+## Manual GitHub integration setup — 2026-12-28
+
+These settings were configured outside Pulumi and are not evidence of Pulumi coverage:
+
+- Installed the Vercel and Supabase GitHub Apps on `bentefay`, each restricted to the
+  `bentefay/moneyflow` repository. Installation settings were verified in user-provided screenshots.
+- Connected the Supabase project to `bentefay/moneyflow`, with working directory `.` and production
+  branch `main`. Automatic preview branching is off. These settings were shown in the dashboard.
+- The user reports revoking both apps under GitHub **Authorized GitHub Apps**, while retaining their
+  installations under **Installed GitHub Apps**. These were GitHub App user authorizations, not
+  OAuth App installations. No post-revocation deployment has yet verified continued operation.
+- Revoking user authorization removes the grant to act on that user's behalf; it does not remove the
+  installation's repository permissions. Supabase may request authorization again to list
+  repositories or change the project connection. Do not silently reauthorize either app.
+- The separate Supabase-to-Vercel integration has not been installed; Pulumi manages the Vercel
+  production environment variables.
+
+**Pending reset coordination:** the user confirmed that Supabase **Deploy to production** remains
+enabled. The authorized reset of the unreleased hosted application database has not been executed.
+Disable automatic production deployment and save before resetting, then verify the baseline and
+migration history before re-enabling it. Update this record when those steps complete.
+
 ## Adopting the existing environment variables
 
 `import-production-environment.json` records the three manually created production variables found
