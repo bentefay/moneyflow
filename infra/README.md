@@ -48,6 +48,14 @@ excluded from cross-environment comparison. Keep automatic deployment off until 
 branch and application rollout are ready. GitHub integration operation after user-authorization
 revocation remains unverified.
 
+## Rollout verification — 2026-12-28
+
+Request `prod-final-preview-01` completed a refreshed Pulumi preview with **14 resources unchanged**
+and no resource changes. Outputs were suppressed. Read-only release inspection found Vercel serving
+`main` commit `b700dc378700123a745d8b753cad43642e782cdf` and confirmed hosted migration `001`. The
+infrastructure branch still requires PR merge and deployment verification; these checks do not
+establish that the application release is complete.
+
 ## Adopting the existing environment variables
 
 `import-production-environment.json` records the three manually created production variables found
