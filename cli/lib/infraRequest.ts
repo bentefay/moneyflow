@@ -48,6 +48,8 @@ const displayedCommands = new Set([
     "config",
     "stack",
     "inspect-production",
+    "inspect-migrations",
+    "reset-migrations",
     "annotate-secrets"
 ]);
 const safeStackPattern = /^[A-Za-z0-9][A-Za-z0-9_./-]{0,79}$(?![\s\S])/;
@@ -75,6 +77,10 @@ const commandEffect = (args: readonly string[]): string => {
     switch (args[0]) {
         case "inspect-production":
             return "Read production metadata; no production changes.";
+        case "inspect-migrations":
+            return "Read production schema fingerprints, migration history and aggregate counts; no production changes.";
+        case "reset-migrations":
+            return "Discard production application database contents and apply baseline001 without seed data; retain the Supabase project.";
         case "annotate-secrets":
             return "Append access/usage notes to six MoneyFlow 1Password items; no production changes.";
         case "preview":

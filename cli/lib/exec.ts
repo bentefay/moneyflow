@@ -11,6 +11,8 @@ export interface ExecOptions {
     readonly env?: Readonly<Record<string, string>>;
     /** Inherited variables the child must not see, such as credentials meant only for this process. */
     readonly removeVariables?: readonly string[];
+    /** Keep sensitive tool diagnostics in memory instead of printing them. */
+    readonly captureStderr?: boolean;
 }
 
 const signalExitCode = (signal: NodeJS.Signals | null): ExitCode =>
@@ -33,15 +35,17 @@ const spawnTool = (
     args: readonly string[],
     options: ExecOptions,
     stdout: "inherit" | "pipe"
-): Promise<{ readonly code: ExitCode; readonly stdout: string }> =>
+): Promise<{ readonly code: ExitCode; readonly stdout: string; readonly stderr: string }> =>
     new Promise((resolve, reject) => {
         const child = spawn(command, [...args], {
             cwd: options.cwd ?? repoRoot,
             env: childEnvironment(options),
-            stdio: ["inherit", stdout, "inherit"]
+            stdio: ["inherit", stdout, options.captureStderr ? "pipe" : "inherit"]
         });
         const chunks: Buffer[] = [];
         child.stdout?.on("data", (chunk: Buffer) => chunks.push(chunk));
+        const errorChunks: Buffer[] = [];
+        child.stderr?.on("data", (chunk: Buffer) => errorChunks.push(chunk));
 
         // The terminal delivers Ctrl-C to the whole process group, so the child already has it.
         // Ignoring it here lets the child shut down cleanly and its exit code become ours.
@@ -62,7 +66,8 @@ const spawnTool = (
             detach();
             resolve({
                 code: code ?? signalExitCode(signal),
-                stdout: Buffer.concat(chunks).toString("utf8")
+                stdout: Buffer.concat(chunks).toString("utf8"),
+                stderr: Buffer.concat(errorChunks).toString("utf8")
             });
         });
     });
@@ -82,5 +87,5 @@ export const execCapture = (
     command: string,
     args: readonly string[],
     options: ExecOptions = {}
-): Promise<{ readonly code: ExitCode; readonly stdout: string }> =>
+): Promise<{ readonly code: ExitCode; readonly stdout: string; readonly stderr: string }> =>
     spawnTool(command, args, options, "pipe");

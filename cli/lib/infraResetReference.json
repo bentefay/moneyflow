@@ -1,0 +1,1032 @@
+[
+    {
+        "category": "column",
+        "identity": "passkey_challenges.ceremony",
+        "fingerprint": "2e0692b76a349d5ff19fbc34b8cb1975"
+    },
+    {
+        "category": "column",
+        "identity": "passkey_challenges.challenge",
+        "fingerprint": "da64a2fa820a654dda30425b13691152"
+    },
+    {
+        "category": "column",
+        "identity": "passkey_challenges.created_at",
+        "fingerprint": "42865676103eeef56357e1a31a22c18a"
+    },
+    {
+        "category": "column",
+        "identity": "passkey_challenges.expires_at",
+        "fingerprint": "30cba13406dcb6b49a91ca22e6713be5"
+    },
+    {
+        "category": "column",
+        "identity": "passkey_challenges.id",
+        "fingerprint": "0ae9e3e62eff6a7a53ba9fe13be83d39"
+    },
+    {
+        "category": "column",
+        "identity": "passkey_challenges.pubkey_hash",
+        "fingerprint": "343cf0eff5b4c08db603cd257b6717fb"
+    },
+    {
+        "category": "column",
+        "identity": "passkey_credentials.aaguid",
+        "fingerprint": "7331d1c2adaf0c42cb4a69b58f3b7cf9"
+    },
+    {
+        "category": "column",
+        "identity": "passkey_credentials.backed_up",
+        "fingerprint": "0aa46895b17164fcc061794be414abd8"
+    },
+    {
+        "category": "column",
+        "identity": "passkey_credentials.counter",
+        "fingerprint": "bb628820d341705e089095a97e306213"
+    },
+    {
+        "category": "column",
+        "identity": "passkey_credentials.created_at",
+        "fingerprint": "5f076ab5c21c4260863fcc5eb20fff77"
+    },
+    {
+        "category": "column",
+        "identity": "passkey_credentials.credential_id",
+        "fingerprint": "c8168a315a599c6b864a921f31fd7e37"
+    },
+    {
+        "category": "column",
+        "identity": "passkey_credentials.device_type",
+        "fingerprint": "fffc825f022a28e61821e6f48b90ecbd"
+    },
+    {
+        "category": "column",
+        "identity": "passkey_credentials.label",
+        "fingerprint": "655b20342a9123b1e9f9edf60cc87837"
+    },
+    {
+        "category": "column",
+        "identity": "passkey_credentials.last_used_at",
+        "fingerprint": "6268c5cd43c7245540655308926abb27"
+    },
+    {
+        "category": "column",
+        "identity": "passkey_credentials.pubkey_hash",
+        "fingerprint": "da64a2fa820a654dda30425b13691152"
+    },
+    {
+        "category": "column",
+        "identity": "passkey_credentials.public_key",
+        "fingerprint": "2e0692b76a349d5ff19fbc34b8cb1975"
+    },
+    {
+        "category": "column",
+        "identity": "passkey_credentials.transports",
+        "fingerprint": "ddb4780309a0a248c43baa2eba347d57"
+    },
+    {
+        "category": "column",
+        "identity": "passkey_credentials.wrap_version",
+        "fingerprint": "68bd5e4eb84670611392b1a52072b5b4"
+    },
+    {
+        "category": "column",
+        "identity": "passkey_credentials.wrapped_secret",
+        "fingerprint": "37b3140120006eb1c35fde2f0a092471"
+    },
+    {
+        "category": "column",
+        "identity": "realtime_grants.created_at",
+        "fingerprint": "a12d61e69f0681f0e27377bcb993f96e"
+    },
+    {
+        "category": "column",
+        "identity": "realtime_grants.expires_at",
+        "fingerprint": "fec06d09b50f62e0ea40a34263aa591b"
+    },
+    {
+        "category": "column",
+        "identity": "realtime_grants.id",
+        "fingerprint": "a27fc917a10a8df45de1becb101db800"
+    },
+    {
+        "category": "column",
+        "identity": "realtime_grants.pubkey_hash",
+        "fingerprint": "2e0692b76a349d5ff19fbc34b8cb1975"
+    },
+    {
+        "category": "column",
+        "identity": "realtime_grants.purpose",
+        "fingerprint": "3f363834e87f98a3f3fe429618fcd3e7"
+    },
+    {
+        "category": "column",
+        "identity": "realtime_grants.revoked_at",
+        "fingerprint": "d84adb121698e8bffbebb581f50e20ef"
+    },
+    {
+        "category": "column",
+        "identity": "realtime_grants.vault_id",
+        "fingerprint": "3856f337958238e3abd6e271cb2e6291"
+    },
+    {
+        "category": "column",
+        "identity": "realtime_grants.vault_role",
+        "fingerprint": "c621b464c9a460bb0b71b2c9e313b7ee"
+    },
+    {
+        "category": "column",
+        "identity": "request_nonces.expires_at",
+        "fingerprint": "c52d74b9c284d5289f5c3b895db916cd"
+    },
+    {
+        "category": "column",
+        "identity": "request_nonces.nonce",
+        "fingerprint": "da64a2fa820a654dda30425b13691152"
+    },
+    {
+        "category": "column",
+        "identity": "request_nonces.pubkey_hash",
+        "fingerprint": "c8168a315a599c6b864a921f31fd7e37"
+    },
+    {
+        "category": "column",
+        "identity": "request_nonces.request_timestamp_ms",
+        "fingerprint": "c3d836ed8b28ce4b563d31081eb9501a"
+    },
+    {
+        "category": "column",
+        "identity": "user_data.pubkey_hash",
+        "fingerprint": "c8168a315a599c6b864a921f31fd7e37"
+    },
+    {
+        "category": "column",
+        "identity": "user_data.updated_at",
+        "fingerprint": "5376b98e96866b2b3584efb7858b01db"
+    },
+    {
+        "category": "column",
+        "identity": "vault_invites.created_at",
+        "fingerprint": "9264d31df534884126dc004b73215481"
+    },
+    {
+        "category": "column",
+        "identity": "vault_invites.created_by",
+        "fingerprint": "ef5a5763a7e824a61fc6cae0733b5327"
+    },
+    {
+        "category": "column",
+        "identity": "vault_invites.enc_public_key",
+        "fingerprint": "8d276dacf4c5419bdb699aa9dcb19c07"
+    },
+    {
+        "category": "column",
+        "identity": "vault_invites.encrypted_vault_key",
+        "fingerprint": "c621b464c9a460bb0b71b2c9e313b7ee"
+    },
+    {
+        "category": "column",
+        "identity": "vault_invites.expires_at",
+        "fingerprint": "32c9af99f7b0900bace165a94252eaad"
+    },
+    {
+        "category": "column",
+        "identity": "vault_invites.id",
+        "fingerprint": "226042a92fe4b276047b3a143a4ea373"
+    },
+    {
+        "category": "column",
+        "identity": "vault_invites.invite_pubkey",
+        "fingerprint": "2e0692b76a349d5ff19fbc34b8cb1975"
+    },
+    {
+        "category": "column",
+        "identity": "vault_invites.role",
+        "fingerprint": "3f363834e87f98a3f3fe429618fcd3e7"
+    },
+    {
+        "category": "column",
+        "identity": "vault_invites.vault_id",
+        "fingerprint": "3856f337958238e3abd6e271cb2e6291"
+    },
+    {
+        "category": "column",
+        "identity": "vault_memberships.created_at",
+        "fingerprint": "0f18c76159c491a65f05115f78a0203e"
+    },
+    {
+        "category": "column",
+        "identity": "vault_memberships.enc_public_key",
+        "fingerprint": "32fe4a813147bde1bc1d5ff188e95ee4"
+    },
+    {
+        "category": "column",
+        "identity": "vault_memberships.encrypted_vault_key",
+        "fingerprint": "c621b464c9a460bb0b71b2c9e313b7ee"
+    },
+    {
+        "category": "column",
+        "identity": "vault_memberships.id",
+        "fingerprint": "226042a92fe4b276047b3a143a4ea373"
+    },
+    {
+        "category": "column",
+        "identity": "vault_memberships.pubkey_hash",
+        "fingerprint": "2e0692b76a349d5ff19fbc34b8cb1975"
+    },
+    {
+        "category": "column",
+        "identity": "vault_memberships.role",
+        "fingerprint": "3f363834e87f98a3f3fe429618fcd3e7"
+    },
+    {
+        "category": "column",
+        "identity": "vault_memberships.vault_id",
+        "fingerprint": "3856f337958238e3abd6e271cb2e6291"
+    },
+    {
+        "category": "column",
+        "identity": "vault_ops.author_pubkey_hash",
+        "fingerprint": "3f363834e87f98a3f3fe429618fcd3e7"
+    },
+    {
+        "category": "column",
+        "identity": "vault_ops.created_at",
+        "fingerprint": "0f18c76159c491a65f05115f78a0203e"
+    },
+    {
+        "category": "column",
+        "identity": "vault_ops.encrypted_data",
+        "fingerprint": "c621b464c9a460bb0b71b2c9e313b7ee"
+    },
+    {
+        "category": "column",
+        "identity": "vault_ops.id",
+        "fingerprint": "226042a92fe4b276047b3a143a4ea373"
+    },
+    {
+        "category": "column",
+        "identity": "vault_ops.legacy_base_snapshot_version",
+        "fingerprint": "99227ee62c8694c5ae6053727ae22912"
+    },
+    {
+        "category": "column",
+        "identity": "vault_ops.legacy_hlc_timestamp",
+        "fingerprint": "8d276dacf4c5419bdb699aa9dcb19c07"
+    },
+    {
+        "category": "column",
+        "identity": "vault_ops.legacy_update_id",
+        "fingerprint": "5eb183a432ca8606aa8b692bbb247a01"
+    },
+    {
+        "category": "column",
+        "identity": "vault_ops.vault_id",
+        "fingerprint": "3856f337958238e3abd6e271cb2e6291"
+    },
+    {
+        "category": "column",
+        "identity": "vault_ops.version_vector",
+        "fingerprint": "2e0692b76a349d5ff19fbc34b8cb1975"
+    },
+    {
+        "category": "column",
+        "identity": "vault_snapshots.created_at",
+        "fingerprint": "0f18c76159c491a65f05115f78a0203e"
+    },
+    {
+        "category": "column",
+        "identity": "vault_snapshots.encrypted_data",
+        "fingerprint": "3f363834e87f98a3f3fe429618fcd3e7"
+    },
+    {
+        "category": "column",
+        "identity": "vault_snapshots.hlc_timestamp",
+        "fingerprint": "c621b464c9a460bb0b71b2c9e313b7ee"
+    },
+    {
+        "category": "column",
+        "identity": "vault_snapshots.id",
+        "fingerprint": "226042a92fe4b276047b3a143a4ea373"
+    },
+    {
+        "category": "column",
+        "identity": "vault_snapshots.updated_at",
+        "fingerprint": "9264d31df534884126dc004b73215481"
+    },
+    {
+        "category": "column",
+        "identity": "vault_snapshots.vault_id",
+        "fingerprint": "3856f337958238e3abd6e271cb2e6291"
+    },
+    {
+        "category": "column",
+        "identity": "vault_snapshots.version",
+        "fingerprint": "430420a0be2825c0d11b1c51c4e939fd"
+    },
+    {
+        "category": "column",
+        "identity": "vault_snapshots.version_vector",
+        "fingerprint": "369533a5402417e355f7fd8aa1347f9a"
+    },
+    {
+        "category": "column",
+        "identity": "vault_updates.author_pubkey_hash",
+        "fingerprint": "7331d1c2adaf0c42cb4a69b58f3b7cf9"
+    },
+    {
+        "category": "column",
+        "identity": "vault_updates.base_snapshot_version",
+        "fingerprint": "71d81900185c6182b6f0e6d79b721683"
+    },
+    {
+        "category": "column",
+        "identity": "vault_updates.created_at",
+        "fingerprint": "d84adb121698e8bffbebb581f50e20ef"
+    },
+    {
+        "category": "column",
+        "identity": "vault_updates.encrypted_data",
+        "fingerprint": "abeae683ec80db285c80f3c420eff132"
+    },
+    {
+        "category": "column",
+        "identity": "vault_updates.hlc_timestamp",
+        "fingerprint": "343cf0eff5b4c08db603cd257b6717fb"
+    },
+    {
+        "category": "column",
+        "identity": "vault_updates.id",
+        "fingerprint": "8ffd120667149ceb650b8df0a942c263"
+    },
+    {
+        "category": "column",
+        "identity": "vault_updates.vault_id",
+        "fingerprint": "5e08b2a91de62cc9088fe9fd188e65be"
+    },
+    {
+        "category": "column",
+        "identity": "vault_updates_legacy.author_pubkey_hash",
+        "fingerprint": "ef5a5763a7e824a61fc6cae0733b5327"
+    },
+    {
+        "category": "column",
+        "identity": "vault_updates_legacy.base_snapshot_version",
+        "fingerprint": "430420a0be2825c0d11b1c51c4e939fd"
+    },
+    {
+        "category": "column",
+        "identity": "vault_updates_legacy.created_at",
+        "fingerprint": "1cea94904e626433581b77757513805e"
+    },
+    {
+        "category": "column",
+        "identity": "vault_updates_legacy.encrypted_data",
+        "fingerprint": "3f363834e87f98a3f3fe429618fcd3e7"
+    },
+    {
+        "category": "column",
+        "identity": "vault_updates_legacy.hlc_timestamp",
+        "fingerprint": "c621b464c9a460bb0b71b2c9e313b7ee"
+    },
+    {
+        "category": "column",
+        "identity": "vault_updates_legacy.id",
+        "fingerprint": "226042a92fe4b276047b3a143a4ea373"
+    },
+    {
+        "category": "column",
+        "identity": "vault_updates_legacy.vault_id",
+        "fingerprint": "3856f337958238e3abd6e271cb2e6291"
+    },
+    {
+        "category": "column",
+        "identity": "vaults.created_at",
+        "fingerprint": "5376b98e96866b2b3584efb7858b01db"
+    },
+    {
+        "category": "column",
+        "identity": "vaults.deleted_at",
+        "fingerprint": "80caa103c4a186e7c53f8f52b3469d92"
+    },
+    {
+        "category": "column",
+        "identity": "vaults.id",
+        "fingerprint": "226042a92fe4b276047b3a143a4ea373"
+    },
+    {
+        "category": "constraint",
+        "identity": "passkey_challenges.passkey_challenges_ceremony_check",
+        "fingerprint": "592b50d9a4a127c59d1c2cebc0e6031f"
+    },
+    {
+        "category": "constraint",
+        "identity": "passkey_challenges.passkey_challenges_challenge_check",
+        "fingerprint": "8383d487427d642b02aecef416baa955"
+    },
+    {
+        "category": "constraint",
+        "identity": "passkey_challenges.passkey_challenges_pkey",
+        "fingerprint": "4c6419b3704337bbfe50f018842a9ad3"
+    },
+    {
+        "category": "constraint",
+        "identity": "passkey_challenges.passkey_challenges_pubkey_hash_check",
+        "fingerprint": "68f7a5da186a8eaf16bd78cc29185ec3"
+    },
+    {
+        "category": "constraint",
+        "identity": "passkey_credentials.passkey_credentials_counter_check",
+        "fingerprint": "f6e5efefb345e17f9c2a47ac5c00fa60"
+    },
+    {
+        "category": "constraint",
+        "identity": "passkey_credentials.passkey_credentials_credential_id_check",
+        "fingerprint": "7bee5bed2e1fc644d8bc5e63053d58c7"
+    },
+    {
+        "category": "constraint",
+        "identity": "passkey_credentials.passkey_credentials_device_type_check",
+        "fingerprint": "34ed01a84e7cb9f6ae234d35ef87addb"
+    },
+    {
+        "category": "constraint",
+        "identity": "passkey_credentials.passkey_credentials_label_check",
+        "fingerprint": "b697ac5921ca30787201b26d41e3d77b"
+    },
+    {
+        "category": "constraint",
+        "identity": "passkey_credentials.passkey_credentials_pkey",
+        "fingerprint": "338fbccf4c2ab03f9073c9f20e084e19"
+    },
+    {
+        "category": "constraint",
+        "identity": "passkey_credentials.passkey_credentials_pubkey_hash_check",
+        "fingerprint": "68f7a5da186a8eaf16bd78cc29185ec3"
+    },
+    {
+        "category": "constraint",
+        "identity": "passkey_credentials.passkey_credentials_public_key_check",
+        "fingerprint": "434f22412f094b172fb6f1b4099958cb"
+    },
+    {
+        "category": "constraint",
+        "identity": "passkey_credentials.passkey_credentials_wrap_version_check",
+        "fingerprint": "b8d5fc511be5a92cd0bede4693ba32d9"
+    },
+    {
+        "category": "constraint",
+        "identity": "passkey_credentials.passkey_credentials_wrapped_secret_check",
+        "fingerprint": "3272470a578df146589686cc7eb7f6be"
+    },
+    {
+        "category": "constraint",
+        "identity": "realtime_grants.realtime_grants_pkey",
+        "fingerprint": "4c6419b3704337bbfe50f018842a9ad3"
+    },
+    {
+        "category": "constraint",
+        "identity": "realtime_grants.realtime_grants_pubkey_hash_check",
+        "fingerprint": "68f7a5da186a8eaf16bd78cc29185ec3"
+    },
+    {
+        "category": "constraint",
+        "identity": "realtime_grants.realtime_grants_purpose_check",
+        "fingerprint": "837ac0f3d292b1239d35467a9921b99a"
+    },
+    {
+        "category": "constraint",
+        "identity": "realtime_grants.realtime_grants_vault_id_fkey",
+        "fingerprint": "ac031d760662f3ab923168cf4f4f4082"
+    },
+    {
+        "category": "constraint",
+        "identity": "realtime_grants.realtime_grants_vault_role_check",
+        "fingerprint": "1a474a1347b8ca15f0b3be4334ba1554"
+    },
+    {
+        "category": "constraint",
+        "identity": "request_nonces.request_nonces_nonce_check",
+        "fingerprint": "38e09f445fb36a678bf62cb7336a6724"
+    },
+    {
+        "category": "constraint",
+        "identity": "request_nonces.request_nonces_pkey",
+        "fingerprint": "74cd4ee8978ba08187d428d4093ccbf1"
+    },
+    {
+        "category": "constraint",
+        "identity": "request_nonces.request_nonces_pubkey_hash_check",
+        "fingerprint": "68f7a5da186a8eaf16bd78cc29185ec3"
+    },
+    {
+        "category": "constraint",
+        "identity": "user_data.user_data_pkey",
+        "fingerprint": "a5403adc1ec97224fc384d3bfc068b11"
+    },
+    {
+        "category": "constraint",
+        "identity": "vault_invites.vault_invites_invite_pubkey_key",
+        "fingerprint": "008f814bb8befe12b09e06668c6226fa"
+    },
+    {
+        "category": "constraint",
+        "identity": "vault_invites.vault_invites_pkey",
+        "fingerprint": "4c6419b3704337bbfe50f018842a9ad3"
+    },
+    {
+        "category": "constraint",
+        "identity": "vault_invites.vault_invites_role_check",
+        "fingerprint": "b3ff12e2beed0cf63ce7c4d1264d9c22"
+    },
+    {
+        "category": "constraint",
+        "identity": "vault_invites.vault_invites_vault_id_fkey",
+        "fingerprint": "2e864a1348ac23f7ce5f8e49a7f64d28"
+    },
+    {
+        "category": "constraint",
+        "identity": "vault_memberships.vault_memberships_pkey",
+        "fingerprint": "4c6419b3704337bbfe50f018842a9ad3"
+    },
+    {
+        "category": "constraint",
+        "identity": "vault_memberships.vault_memberships_role_check",
+        "fingerprint": "b3ff12e2beed0cf63ce7c4d1264d9c22"
+    },
+    {
+        "category": "constraint",
+        "identity": "vault_memberships.vault_memberships_vault_id_fkey",
+        "fingerprint": "2e864a1348ac23f7ce5f8e49a7f64d28"
+    },
+    {
+        "category": "constraint",
+        "identity": "vault_memberships.vault_memberships_vault_id_pubkey_hash_key",
+        "fingerprint": "66d55eaf32649383e79442ba3d04fee6"
+    },
+    {
+        "category": "constraint",
+        "identity": "vault_ops.vault_ops_pkey",
+        "fingerprint": "4c6419b3704337bbfe50f018842a9ad3"
+    },
+    {
+        "category": "constraint",
+        "identity": "vault_ops.vault_ops_vault_id_fkey",
+        "fingerprint": "72b97c6d3884d2fac7e92c8cabae3b1d"
+    },
+    {
+        "category": "constraint",
+        "identity": "vault_snapshots.vault_snapshots_pkey",
+        "fingerprint": "4c6419b3704337bbfe50f018842a9ad3"
+    },
+    {
+        "category": "constraint",
+        "identity": "vault_snapshots.vault_snapshots_vault_id_fkey",
+        "fingerprint": "2e864a1348ac23f7ce5f8e49a7f64d28"
+    },
+    {
+        "category": "constraint",
+        "identity": "vault_snapshots.vault_snapshots_vault_id_unique",
+        "fingerprint": "a830ec2230799d0e485d39b9a03d73f8"
+    },
+    {
+        "category": "constraint",
+        "identity": "vault_updates_legacy.vault_updates_legacy_vault_id_fkey",
+        "fingerprint": "72b97c6d3884d2fac7e92c8cabae3b1d"
+    },
+    {
+        "category": "constraint",
+        "identity": "vault_updates_legacy.vault_updates_pkey",
+        "fingerprint": "4c6419b3704337bbfe50f018842a9ad3"
+    },
+    {
+        "category": "constraint",
+        "identity": "vaults.vaults_pkey",
+        "fingerprint": "4c6419b3704337bbfe50f018842a9ad3"
+    },
+    {
+        "category": "default-acl",
+        "identity": "postgres.public.S",
+        "fingerprint": "bd8caa25d7b9c668870334b138aa7196"
+    },
+    {
+        "category": "default-acl",
+        "identity": "postgres.public.f",
+        "fingerprint": "db23e67d6fad77fdfa003856d807d6af"
+    },
+    {
+        "category": "default-acl",
+        "identity": "postgres.public.r",
+        "fingerprint": "e4425b6978962d6aa486d041d6e0fa5c"
+    },
+    {
+        "category": "extension",
+        "identity": "pg_graphql",
+        "fingerprint": "f77614cde2e4a187c353075cfe56c9bf"
+    },
+    {
+        "category": "extension",
+        "identity": "pg_net",
+        "fingerprint": "a94ba1a34b38a6a36822e67e67c40f7d"
+    },
+    {
+        "category": "extension",
+        "identity": "pg_stat_statements",
+        "fingerprint": "49704ddd11570c18defe78fd21bb926a"
+    },
+    {
+        "category": "extension",
+        "identity": "pgcrypto",
+        "fingerprint": "c81ef9677878eac15237256930093e02"
+    },
+    {
+        "category": "extension",
+        "identity": "plpgsql",
+        "fingerprint": "6e875ac71f9d6a6401aa466ad4e51117"
+    },
+    {
+        "category": "extension",
+        "identity": "supabase_vault",
+        "fingerprint": "81a12f783c4998bed309e6e3d703c950"
+    },
+    {
+        "category": "extension",
+        "identity": "uuid-ossp",
+        "fingerprint": "4095be417fc20016decca841f158fc0c"
+    },
+    {
+        "category": "function",
+        "identity": "accept_vault_invite(p_invite_pubkey text, p_pubkey_hash text, p_encrypted_vault_key text, p_enc_public_key text)",
+        "fingerprint": "43fee0cebbd437e64982fd2c13bb535d"
+    },
+    {
+        "category": "function",
+        "identity": "append_vault_ops(p_vault_id uuid, p_author_pubkey_hash text, p_ops jsonb)",
+        "fingerprint": "16cd653590e4476a0806ab0f195b54ef"
+    },
+    {
+        "category": "function",
+        "identity": "claim_passkey_challenge(p_challenge_id uuid, p_ceremony text)",
+        "fingerprint": "32cb48ae5ffb6b5304762e15e2fe9322"
+    },
+    {
+        "category": "function",
+        "identity": "claim_request_nonce(p_pubkey_hash text, p_nonce text, p_request_timestamp_ms bigint)",
+        "fingerprint": "745299052cfa00c19474cdeefa700a1f"
+    },
+    {
+        "category": "function",
+        "identity": "cleanup_expired_invites()",
+        "fingerprint": "f4b1a3a96598c292912e0d8bbd964db0"
+    },
+    {
+        "category": "function",
+        "identity": "create_passkey_challenge(p_challenge text, p_ceremony text, p_ttl_seconds integer, p_pubkey_hash text)",
+        "fingerprint": "854fcceac7116f2704e93e150bbd65e8"
+    },
+    {
+        "category": "function",
+        "identity": "create_vault_for_owner(p_owner_pubkey_hash text, p_encrypted_vault_key text, p_enc_public_key text)",
+        "fingerprint": "37ee4d91556227794f8f477516e30788"
+    },
+    {
+        "category": "function",
+        "identity": "current_realtime_claims()",
+        "fingerprint": "8fe09e5b379a2b323f05a11f2535c434"
+    },
+    {
+        "category": "function",
+        "identity": "current_realtime_vault_id()",
+        "fingerprint": "e928dce313db6efff6aa32988ebc7b41"
+    },
+    {
+        "category": "function",
+        "identity": "realtime_grant_allows(p_vault_id uuid, p_purpose text)",
+        "fingerprint": "5701f0dd8d27b963cc291834b39e69b6"
+    },
+    {
+        "category": "function",
+        "identity": "realtime_topic_allowed(p_topic text, p_extension text)",
+        "fingerprint": "5647415b80c5537128ecbd353e4b0d73"
+    },
+    {
+        "category": "function",
+        "identity": "realtime_topic_send_allowed(p_topic text, p_extension text)",
+        "fingerprint": "6e5b2c755fe74062d62f8373aaec54ed"
+    },
+    {
+        "category": "function",
+        "identity": "record_passkey_authentication(p_credential_id text, p_counter bigint)",
+        "fingerprint": "82a158bfcf748eda317d177c924931bd"
+    },
+    {
+        "category": "function",
+        "identity": "register_passkey_credential(p_pubkey_hash text, p_credential_id text, p_public_key text, p_counter bigint, p_transports text[], p_aaguid text, p_backed_up boolean, p_device_type text, p_wrapped_secret text, p_wrap_version smallint, p_label text)",
+        "fingerprint": "fdf5c26a458c5f3a339419b8fa2b025f"
+    },
+    {
+        "category": "function",
+        "identity": "reject_vault_op_mutation()",
+        "fingerprint": "8fc26f1af1401ae49523d46af58cd57d"
+    },
+    {
+        "category": "function",
+        "identity": "rekey_vault_members(p_vault_id uuid, p_owner_pubkey_hash text, p_member_keys jsonb)",
+        "fingerprint": "6f72aecf0c9125bf2ce0ec4992f013f6"
+    },
+    {
+        "category": "function",
+        "identity": "revoke_passkey_credential(p_pubkey_hash text, p_credential_id text)",
+        "fingerprint": "90b86c3683d41ae4c53c992ec82a456c"
+    },
+    {
+        "category": "function",
+        "identity": "revoke_realtime_grant(p_pubkey_hash text, p_vault_id uuid, p_purpose text, p_grant_id uuid)",
+        "fingerprint": "9d74abbef1d102c9f25f355872e03c5b"
+    },
+    {
+        "category": "function",
+        "identity": "rotate_realtime_grant(p_pubkey_hash text, p_vault_id uuid, p_purpose text, p_previous_grant_id uuid, p_ttl_seconds integer)",
+        "fingerprint": "addd256b57bb10a51ac9434145b8dead"
+    },
+    {
+        "category": "function",
+        "identity": "route_legacy_vault_update()",
+        "fingerprint": "98ffd514623903464c486be97442a4e9"
+    },
+    {
+        "category": "function",
+        "identity": "soft_delete_vault(p_vault_id uuid, p_owner_pubkey_hash text)",
+        "fingerprint": "8bc2d3d66723fd84473911029e34ea01"
+    },
+    {
+        "category": "index",
+        "identity": "passkey_challenges.passkey_challenges_expires_at_idx",
+        "fingerprint": "fd61acdbd965678e0ffac13308fec84a"
+    },
+    {
+        "category": "index",
+        "identity": "passkey_challenges.passkey_challenges_pkey",
+        "fingerprint": "c6e14a9bf731d6c3e476f2ad6db52e5c"
+    },
+    {
+        "category": "index",
+        "identity": "passkey_credentials.passkey_credentials_pkey",
+        "fingerprint": "0eb6e4b25f06b789ee0eb1d32e67923c"
+    },
+    {
+        "category": "index",
+        "identity": "passkey_credentials.passkey_credentials_pubkey_hash_idx",
+        "fingerprint": "6f4bdac4280d658b246861b30d3e63ed"
+    },
+    {
+        "category": "index",
+        "identity": "realtime_grants.realtime_grants_active_membership_idx",
+        "fingerprint": "dc6c6e893fa3825a8cf167d66f5f4814"
+    },
+    {
+        "category": "index",
+        "identity": "realtime_grants.realtime_grants_pkey",
+        "fingerprint": "ceffef5c84a423bb8bcab99d4b54f4de"
+    },
+    {
+        "category": "index",
+        "identity": "request_nonces.request_nonces_expires_at_idx",
+        "fingerprint": "eeb552a60329a43f72ff9b4dd50dc0a1"
+    },
+    {
+        "category": "index",
+        "identity": "request_nonces.request_nonces_pkey",
+        "fingerprint": "adfb6962c513340e1b10a4151092809a"
+    },
+    {
+        "category": "index",
+        "identity": "user_data.user_data_pkey",
+        "fingerprint": "48b6632ddcd3b7f894e66bfbf8cae0fd"
+    },
+    {
+        "category": "index",
+        "identity": "vault_invites.idx_vault_invites_expires",
+        "fingerprint": "a5ba25c9a72acc566c15488bded79741"
+    },
+    {
+        "category": "index",
+        "identity": "vault_invites.idx_vault_invites_vault_created",
+        "fingerprint": "8de007a32e7117fdf29568c8a5314b13"
+    },
+    {
+        "category": "index",
+        "identity": "vault_invites.vault_invites_invite_pubkey_key",
+        "fingerprint": "353b952d9a25f8f36ae31ca117416244"
+    },
+    {
+        "category": "index",
+        "identity": "vault_invites.vault_invites_pkey",
+        "fingerprint": "86c8e4e45d91b5defede860df8e8fa4b"
+    },
+    {
+        "category": "index",
+        "identity": "vault_memberships.idx_vault_memberships_pubkey_vault",
+        "fingerprint": "e6f57037ec4e87bbfaad59cbb76a93b5"
+    },
+    {
+        "category": "index",
+        "identity": "vault_memberships.vault_memberships_pkey",
+        "fingerprint": "4c4bd286d742e11fdd519bae94ed5d93"
+    },
+    {
+        "category": "index",
+        "identity": "vault_memberships.vault_memberships_vault_id_pubkey_hash_key",
+        "fingerprint": "a4e4ea2ff02a5407c99a74295bee2aef"
+    },
+    {
+        "category": "index",
+        "identity": "vault_ops.idx_vault_ops_vault_created_id",
+        "fingerprint": "5289e15190b3f3449492e282fd1951b6"
+    },
+    {
+        "category": "index",
+        "identity": "vault_ops.vault_ops_legacy_update_id_key",
+        "fingerprint": "8dbe5379679d006f9adfe90a228d78b6"
+    },
+    {
+        "category": "index",
+        "identity": "vault_ops.vault_ops_pkey",
+        "fingerprint": "ad8897c4c7c881edf6296aae4f3ce860"
+    },
+    {
+        "category": "index",
+        "identity": "vault_snapshots.idx_vault_snapshots_vault_updated",
+        "fingerprint": "4cc8776efd596838db6da0b94bfd0a45"
+    },
+    {
+        "category": "index",
+        "identity": "vault_snapshots.vault_snapshots_pkey",
+        "fingerprint": "328a428282bf1b2a573af1450aa235b3"
+    },
+    {
+        "category": "index",
+        "identity": "vault_snapshots.vault_snapshots_vault_id_unique",
+        "fingerprint": "1c591c4d55662ff617b73197e7cedfa1"
+    },
+    {
+        "category": "index",
+        "identity": "vault_updates_legacy.idx_vault_updates_vault_created",
+        "fingerprint": "4fac711a0ac93b2da7af8a8615af9d0c"
+    },
+    {
+        "category": "index",
+        "identity": "vault_updates_legacy.vault_updates_pkey",
+        "fingerprint": "2a06939e40f3fd83fcc85065bb6016c9"
+    },
+    {
+        "category": "index",
+        "identity": "vaults.vaults_pkey",
+        "fingerprint": "d5129f8e0863847a2346ec6c4f85077b"
+    },
+    {
+        "category": "policy",
+        "identity": "public.passkey_challenges.Direct API access denied",
+        "fingerprint": "85d432abeff980249a22ddba66127adb"
+    },
+    {
+        "category": "policy",
+        "identity": "public.passkey_credentials.Direct API access denied",
+        "fingerprint": "85d432abeff980249a22ddba66127adb"
+    },
+    {
+        "category": "policy",
+        "identity": "public.request_nonces.Direct API access denied",
+        "fingerprint": "85d432abeff980249a22ddba66127adb"
+    },
+    {
+        "category": "policy",
+        "identity": "public.user_data.Direct API access denied",
+        "fingerprint": "85d432abeff980249a22ddba66127adb"
+    },
+    {
+        "category": "policy",
+        "identity": "public.vault_invites.Direct API access denied",
+        "fingerprint": "85d432abeff980249a22ddba66127adb"
+    },
+    {
+        "category": "policy",
+        "identity": "public.vault_memberships.Direct API access denied",
+        "fingerprint": "85d432abeff980249a22ddba66127adb"
+    },
+    {
+        "category": "policy",
+        "identity": "public.vault_ops.Exact live Realtime grant reads vault ops",
+        "fingerprint": "656b28955782b890ad53061954a167df"
+    },
+    {
+        "category": "policy",
+        "identity": "public.vault_snapshots.Direct API access denied",
+        "fingerprint": "85d432abeff980249a22ddba66127adb"
+    },
+    {
+        "category": "policy",
+        "identity": "public.vault_updates_legacy.Direct API access denied",
+        "fingerprint": "85d432abeff980249a22ddba66127adb"
+    },
+    {
+        "category": "policy",
+        "identity": "public.vaults.Direct API access denied",
+        "fingerprint": "85d432abeff980249a22ddba66127adb"
+    },
+    {
+        "category": "policy",
+        "identity": "realtime.messages.MoneyFlow private Realtime receives",
+        "fingerprint": "78a4339e077b7e90cd12cc7e4da4f296"
+    },
+    {
+        "category": "policy",
+        "identity": "realtime.messages.MoneyFlow private Realtime sends",
+        "fingerprint": "0c0fe9deaad316526b99b38a4da1d703"
+    },
+    {
+        "category": "publication",
+        "identity": "supabase_realtime.public.vault_ops",
+        "fingerprint": "305416dfd01db7404f42b9e7f00b31e3"
+    },
+    {
+        "category": "realtime-acl",
+        "identity": "realtime.messages",
+        "fingerprint": "632bfe6e3c8525b0bc5c58cf6e949dca"
+    },
+    {
+        "category": "table",
+        "identity": "passkey_challenges",
+        "fingerprint": "a092985668c85067fe728a9d055b947d"
+    },
+    {
+        "category": "table",
+        "identity": "passkey_credentials",
+        "fingerprint": "a1799793a64ddfe081566dfc8a607fd7"
+    },
+    {
+        "category": "table",
+        "identity": "realtime_grants",
+        "fingerprint": "a092985668c85067fe728a9d055b947d"
+    },
+    {
+        "category": "table",
+        "identity": "request_nonces",
+        "fingerprint": "67e9c3f26a2fbf91ce79624a05055eb9"
+    },
+    {
+        "category": "table",
+        "identity": "user_data",
+        "fingerprint": "1a2a3b7f718cc8b187f7b3bc5322bded"
+    },
+    {
+        "category": "table",
+        "identity": "vault_invites",
+        "fingerprint": "b0c69568162be285c4bcbdb9ec104574"
+    },
+    {
+        "category": "table",
+        "identity": "vault_memberships",
+        "fingerprint": "95ae6bb699a21464ffc7d7b7a056127d"
+    },
+    {
+        "category": "table",
+        "identity": "vault_ops",
+        "fingerprint": "a39f427268c902db550052d1f9da6887"
+    },
+    {
+        "category": "table",
+        "identity": "vault_snapshots",
+        "fingerprint": "7d3db17bb03c148d54f77c2d4723ce3f"
+    },
+    {
+        "category": "table",
+        "identity": "vault_updates",
+        "fingerprint": "04065307996876654135346c1f7d931c"
+    },
+    {
+        "category": "table",
+        "identity": "vault_updates_legacy",
+        "fingerprint": "67e9c3f26a2fbf91ce79624a05055eb9"
+    },
+    {
+        "category": "table",
+        "identity": "vaults",
+        "fingerprint": "7d3db17bb03c148d54f77c2d4723ce3f"
+    },
+    {
+        "category": "trigger",
+        "identity": "vault_ops.vault_ops_append_only",
+        "fingerprint": "5fd4b8361a3f1c5e2dec501d1247d24f"
+    },
+    {
+        "category": "trigger",
+        "identity": "vault_updates.vault_updates_compatibility_insert",
+        "fingerprint": "f57752ca749fa9e5fee83af800d1e098"
+    },
+    {
+        "category": "view",
+        "identity": "vault_updates",
+        "fingerprint": "4005bb80e55a474f5e81b3150a1f6eab"
+    }
+]

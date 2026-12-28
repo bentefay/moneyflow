@@ -52,7 +52,7 @@ export const infra = async ({
     if (args.length === 0 || args[0] === "--help" || args[0] === "-h") {
         console.log(
             [
-                "Usage: run infra [request options] <pulumi arguments | inspect-production | annotate-secrets>",
+                "Usage: run infra [request options] <pulumi arguments | inspect-production | inspect-migrations | reset-migrations | annotate-secrets>",
                 "",
                 "Request options must precede the command:",
                 "  --request-id ID    Match this ID with the token dialog and chat announcement",
@@ -73,6 +73,14 @@ export const infra = async ({
         return 1;
     }
     const request = prepared.request;
+    if (args[0] === "reset-migrations") {
+        if (args.length !== 1) return 1;
+        return (await import("../lib/infraMigrationReset")).resetProductionMigrations(request);
+    }
+    if (args[0] === "inspect-migrations") {
+        if (args.length !== 1) return 1;
+        return (await import("../lib/infraMigrations")).inspectMigrations(request);
+    }
     if (args[0] === "inspect-production") {
         if (args.length !== 1) return 1;
         return (await import("../lib/infraInspect")).inspectProduction(request);

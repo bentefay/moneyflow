@@ -24,6 +24,8 @@ run deps outdated [--all]  # updates old enough to pass the minimum release age
 run infra <pulumi args>    # Pulumi with credentials from a MoneyFlow service-account token dialog
 run infra annotate-secrets # append access/usage notes to six 1Password items; requires write access
 run infra inspect-production # read-only Vercel metadata and Supabase migration history; hides values
+run infra inspect-migrations # read-only Supabase schema fingerprints and aggregate counts
+run infra reset-migrations # explicitly authorized destructive reset to reviewed001; no seeds
 ```
 
 `run` is on `PATH` through the flake's `shellHook`, which direnv loads. Outside the dev shell, call
@@ -35,6 +37,10 @@ Pulumi operations need only read access. Neither operation uses 1Password deskto
 
 `run check` includes the infrastructure TypeScript project. `infra inspect-production` prints only
 allowlisted metadata, never environment-variable values or API response bodies on failure.
+
+`infra inspect-migrations` uses the Management API read-only SQL endpoint with fixed queries. It
+emits schema fingerprints and counts only, never row values, for the historical005 layout or
+current001 baseline. It does not apply migrations or repair history.
 
 Credential requests accept `--request-id`, `--requester`, and `--reason` **before** the forwarded
 command, for example:
@@ -108,3 +114,11 @@ The CLI is its own Bun project with its own `bun.lock`. `cli/bunfig.toml` is a s
 `bunfig.toml`, so both installs share one minimum release age. Packages the root already provides
 (`vitest`, `fast-check`, `typescript`, `@types/node`) resolve from the root `node_modules` and are
 not repeated here; bump them in the root `package.json`.
+
+`infra reset-migrations` is the explicitly authorized destructive replacement for historical
+reconciliation. It uses the absolute repository CLI at verified version3.8.0, pins the reviewed
+baseline SHA256, resets only the validated production pooler target without seeds, and verifies
+history001 plus application catalog/RLS/ACL/publication fingerprints before reporting success. The
+temporary001 prepends creation of extension namespaces removed by remote reset. Disable automatic
+production deployment before execution; every agent credential request still requires coordinator
+announcement and acknowledgement.
