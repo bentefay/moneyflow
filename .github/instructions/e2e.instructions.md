@@ -92,7 +92,7 @@ Test **what the app does**, not exact text (which changes with copy edits/i18n).
 
 ```typescript
 // ❌ Bad: Brittle text assertions
-await expect(page.getByText("Welcome to MoneyFlow!")).toBeVisible();
+await expect(page.getByText("Welcome to MoneyTag!")).toBeVisible();
 
 // ✅ Good: Semantic selectors
 await expect(page.getByRole("heading", { level: 1 })).toBeVisible();

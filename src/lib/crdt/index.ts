@@ -1,7 +1,7 @@
 /**
  * CRDT Module
  *
- * Loro CRDT integration for MoneyFlow vault state management.
+ * Loro CRDT integration for MoneyTag vault state management.
  */
 
 export {

@@ -1,4 +1,4 @@
-# MoneyFlow Constitution
+# MoneyTag Constitution
 
 ## Core Principles
 
@@ -13,7 +13,7 @@ decrypted transaction data. All cryptographic operations MUST occur client-side.
 - No plaintext financial data in server logs, analytics, or error reports
 - Authentication MUST use secure, modern protocols (no plaintext passwords transmitted)
 
-**Rationale**: Users are trusting MoneyFlow with their complete financial picture across multiple
+**Rationale**: Users are trusting MoneyTag with their complete financial picture across multiple
 accounts and households. This trust requires absolute privacy guarantees.
 
 ### II. Multi-Party Financial Integrity
@@ -71,12 +71,12 @@ Users MUST have complete ownership and control of their financial data.
 - Offline-capable: core functionality MUST work without network connectivity
 - Self-hosting option SHOULD be supported for privacy-conscious users
 
-**Rationale**: Financial data spans years or decades. Users must not be trapped if MoneyFlow changes
+**Rationale**: Financial data spans years or decades. Users must not be trapped if MoneyTag changes
 pricing, policies, or ceases operation.
 
 ### VI. Performance, Beauty & Craft
 
-MoneyFlow MUST be fast, beautiful, and delightful to use. Quality of experience is non-negotiable.
+MoneyTag MUST be fast, beautiful, and delightful to use. Quality of experience is non-negotiable.
 
 - **Performance**: Every interaction MUST feel instant (<100ms perceived latency); no loading
   spinners for common operations; offline-first architecture ensures responsiveness regardless of
@@ -101,7 +101,7 @@ that respect their time and aesthetic sensibility.
 
 ### VII. Robustness & Reliability
 
-MoneyFlow MUST be rock-solid. Financial software has zero tolerance for bugs or data corruption.
+MoneyTag MUST be rock-solid. Financial software has zero tolerance for bugs or data corruption.
 
 - **Test Philosophy**: Favour concise, high-level tests over thousands of unit tests with excessive
   mocking; aim for fewer high-value, readable tests that verify behavior, not implementation
@@ -120,14 +120,14 @@ MoneyFlow MUST be rock-solid. Financial software has zero tolerance for bugs or 
   gracefully with clear error messages, never crashes or data loss
 - **Continuous Integration**: All tests MUST pass before merge; no "fix it later" exceptions
 
-**Rationale**: Users are trusting MoneyFlow with their financial relationships. A calculation error
+**Rationale**: Users are trusting MoneyTag with their financial relationships. A calculation error
 could cause real disputes between family members. Quality tests are readable tests—if you can't
 quickly see what's being tested and whether edge cases are covered, the test suite has failed.
 Local-first development ensures fast iteration and prevents "works on my machine" issues.
 
 ### VIII. LLM-Agent Friendly Codebase
 
-MoneyFlow MUST be designed for effective collaboration with LLM coding agents. The codebase
+MoneyTag MUST be designed for effective collaboration with LLM coding agents. The codebase
 structure, documentation, and conventions should optimize for AI-assisted development.
 
 - **Global Instructions**: Primary agent guidance lives in `.github/copilot-instructions.md`; this
@@ -223,7 +223,7 @@ The following constraints reflect the multi-household expense sharing model:
 
 ## Governance
 
-This constitution establishes the non-negotiable principles for MoneyFlow development.
+This constitution establishes the non-negotiable principles for MoneyTag development.
 
 - **Supremacy**: Constitution principles override convenience, deadlines, or feature requests
 - **Compliance**: All pull requests MUST include a constitution compliance statement

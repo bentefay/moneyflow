@@ -1,7 +1,7 @@
 [project]
-name = "moneyflow"
+name = "moneytag"
 version = "0.1.0"
-description = "MoneyFlow project"
+description = "MoneyTag project"
 requires-python = ">=3.11"
 dependencies = []
 

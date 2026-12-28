@@ -4,7 +4,7 @@ applyTo: "src/components/**"
 
 # Components Guidelines
 
-UI components for MoneyFlow using React 19, shadcn/ui, and Tailwind CSS.
+UI components for MoneyTag using React 19, shadcn/ui, and Tailwind CSS.
 
 ## Architecture Overview
 
