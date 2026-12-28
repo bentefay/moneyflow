@@ -1,7 +1,7 @@
 /**
  * Features Section Component
  *
- * Displays the key features of MoneyThread in a grid layout.
+ * Displays the key features of MoneyTag in a grid layout.
  *
  * Every entry here must map to a capability a user can reach today. Nothing is listed ahead of
  * shipping it.
@@ -92,7 +92,7 @@ export function FeaturesSection() {
                 {/* Section Header */}
                 <div className="mx-auto max-w-2xl text-center">
                     <h2 className="text-3xl font-bold tracking-tight text-zinc-900 sm:text-4xl dark:text-white">
-                        What MoneyThread does
+                        What MoneyTag does
                     </h2>
                     <p className="mt-6 text-lg leading-8 text-zinc-600 dark:text-zinc-400">
                         It takes the transactions you already have and makes them legible: tagged,

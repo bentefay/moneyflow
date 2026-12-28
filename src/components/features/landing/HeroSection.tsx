@@ -73,9 +73,9 @@ export function HeroSection() {
 
                     {/* Subheadline */}
                     <p className="mt-6 text-lg leading-8 text-zinc-600 dark:text-zinc-400">
-                        MoneyThread imports your CSV and OFX statements, sorts transactions into
-                        tags, and splits them across the people who shared the cost. Several people
-                        can work in the same vault at once. It is not a budgeting app — there are no
+                        MoneyTag imports your CSV and OFX statements, sorts transactions into tags,
+                        and splits them across the people who shared the cost. Several people can
+                        work in the same vault at once. It is not a budgeting app — there are no
                         limits to set and no spending targets to miss.
                     </p>
 

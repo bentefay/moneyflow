@@ -28,11 +28,11 @@ function visibleText(): string {
 }
 
 describe("landing page semantics", () => {
-    it("uses MoneyThread in page metadata and visible navigation", () => {
+    it("uses MoneyTag in page metadata and visible navigation", () => {
         renderLanding();
-        expect(metadata.title).toBe("MoneyThread — categorise and allocate shared transactions");
-        expect(screen.getByRole("banner")).toHaveTextContent("MoneyThread");
-        expect(screen.getByRole("contentinfo")).toHaveTextContent("MoneyThread");
+        expect(metadata.title).toBe("MoneyTag — categorise and allocate shared transactions");
+        expect(screen.getByRole("banner")).toHaveTextContent("MoneyTag");
+        expect(screen.getByRole("contentinfo")).toHaveTextContent("MoneyTag");
         expect(visibleText()).not.toContain("MoneyFlow");
     });
     it("renders one h1 that states the product positioning", () => {

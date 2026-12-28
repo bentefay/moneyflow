@@ -7,8 +7,8 @@ paths:
 
 # Branding
 
-Use MoneyThread for visible product labels, page metadata, passkey relying-party display names, and
-recovery-phrase account labels. The canonical public domain is moneythread.me.
+Use MoneyTag for visible product labels, page metadata, passkey relying-party display names, and
+recovery-phrase account labels. The canonical public domain is moneytag.me.
 
 Retain existing moneyflow technical identifiers: localStorage and IndexedDB keys, cryptographic
 domain/context/salt strings, JWT issuer, database/project/repository identifiers and test seams. A

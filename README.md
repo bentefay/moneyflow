@@ -1,4 +1,4 @@
-# MoneyThread
+# MoneyTag
 
 A client-side encrypted, real-time collaborative household expense tracker. All financial data is
 encrypted on your device before storage—the server never sees your plaintext data.
@@ -192,7 +192,7 @@ run deps outdated          # Updates old enough to pass the minimum release age
 
 ## 🔐 Security Architecture
 
-MoneyThread implements a **zero-knowledge architecture**:
+MoneyTag implements a **zero-knowledge architecture**:
 
 1. **Identity**: Users generate a BIP39 12-word seed phrase that derives their Ed25519 keypair
 2. **Authentication**: API requests are signed with Ed25519—no passwords, no sessions on server
