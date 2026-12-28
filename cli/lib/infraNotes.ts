@@ -45,7 +45,7 @@ export const infrastructureNotes = legacyInfrastructureNotes.map((note) => ({
     legacyDescription: note.description,
     description: note.description
         .replaceAll("MoneyFlow production", "MoneyTag production")
-        .replaceAll("bentefay/moneyflow", "bentefay/moneythread")
+        .replaceAll("bentefay/moneyflow", "bentefay/moneytag")
         .replaceAll("project-scoped to moneyflow", "project-scoped to moneytag")
 }));
 
@@ -90,6 +90,7 @@ export const migrateInfrastructureItems = async (
     items: ItemAccess,
     vaultId: string
 ): Promise<ExitCode> => {
+    console.log("1Password: listing migration targets.");
     const active = (await items.list(vaultId)).filter((item) => item.state === "active");
     const targets = infrastructureNotes.map((note) => ({
         note,
@@ -105,6 +106,7 @@ export const migrateInfrastructureItems = async (
         return 1;
     }
     // Fetch and validate every complete item before the first write; recheck titles against listing.
+    console.log("1Password: reading six identified items before any writes.");
     const prepared = await Promise.all(
         targets.map(async ({ note, matches }) => {
             const target = matches[0];
@@ -134,6 +136,7 @@ export const migrateInfrastructureItems = async (
     for (const target of prepared) {
         if (target == null) return 1;
         const { note, before, notes } = target;
+        console.log(`1Password: updating and verifying ${note.title}.`);
         if (notes !== before.notes || note.title !== before.title)
             await items.put({ ...before, title: note.title, notes });
         const after = await items.get(vaultId, before.id);
@@ -164,6 +167,7 @@ export const annotateInfraSecrets = async (request: InfrastructureRequest): Prom
             integrationName: "moneyflow-infra",
             integrationVersion: "1.0.0"
         });
+        console.log("1Password: client initialized; locating MoneyTag vault.");
         const vaults = (await client.vaults.list()).filter((vault) => vault.title === "MoneyTag");
         const vault = vaults[0];
         if (vaults.length !== 1 || vault == null) {

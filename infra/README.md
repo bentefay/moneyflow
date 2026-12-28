@@ -112,8 +112,8 @@ resources. After readiness, update the canonical origin and repository homepage,
 merge for a fresh production build, and verify passkey registration and unlock on the new hostname.
 Existing passkeys and browser storage remain bound to their original hostname; recovery is required.
 
-The repository is `bentefay/moneythread`, stable GitHub ID `140139877`, with production branch
-`main`. The Vercel project was renamed to `moneytag`; its project ID and Pulumi logical name remain
+The repository is `bentefay/moneytag`, stable GitHub ID `140139877`, with production branch `main`.
+The Vercel project was renamed to `moneytag`; its project ID and Pulumi logical name remain
 unchanged. Supabase project identity and Pulumi provider/stack identities are unchanged. Refresh
 before applying; stop and review any proposed repository or ruleset replacement/deletion rather than
 recreating them.

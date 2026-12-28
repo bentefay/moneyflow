@@ -120,7 +120,7 @@ describe("infrastructure notes", () => {
         );
         expect(migrated).toContain("User MoneyFlow notes stay.");
         expect(migrated).toContain("More user notes.");
-        expect(migrated).toContain("bentefay/moneythread");
+        expect(migrated).toContain("bentefay/moneytag");
         expect(migrated).not.toContain(note.legacyDescription);
         expect(appendInfrastructureNotes(migrated, note.description, note.legacyDescription)).toBe(
             migrated

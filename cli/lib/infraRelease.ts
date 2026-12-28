@@ -85,12 +85,12 @@ const releasePullRequestSchema = (number: number, branch: string) =>
         merged: z.literal(false),
         base: z.object({
             ref: z.literal("main"),
-            repo: z.object({ full_name: z.literal("bentefay/moneythread") })
+            repo: z.object({ full_name: z.literal("bentefay/moneytag") })
         }),
         head: z.object({
             sha: commitSchema,
             ref: z.literal(branch),
-            repo: z.object({ full_name: z.literal("bentefay/moneythread") })
+            repo: z.object({ full_name: z.literal("bentefay/moneytag") })
         })
     });
 
@@ -160,7 +160,7 @@ export const mergeReviewedPullRequest = async (
         body: releasePullRequestBody
     }
 ): Promise<string> => {
-    const pullRequestPath = `/repos/bentefay/moneythread/pulls/${target.number}`;
+    const pullRequestPath = `/repos/bentefay/moneytag/pulls/${target.number}`;
     const schema = releasePullRequestSchema(target.number, target.branch);
     if (!commitSchema.safeParse(expectedHead).success) throw new Error("Invalid reviewed head");
     const initial = schema.safeParse(await githubReleaseJson(token, pullRequestPath, "GET"));
@@ -239,7 +239,7 @@ const releaseBranchPullRequest = async (
         .safeParse(
             await githubReleaseJson(
                 token,
-                `/repos/bentefay/moneythread/git/ref/heads/${target.branch}`,
+                `/repos/bentefay/moneytag/git/ref/heads/${target.branch}`,
                 "GET"
             )
         );
@@ -249,7 +249,7 @@ const releaseBranchPullRequest = async (
         .safeParse(
             await githubReleaseJson(
                 token,
-                `/repos/bentefay/moneythread/pulls?state=open&base=main&head=bentefay:${target.branch}`,
+                `/repos/bentefay/moneytag/pulls?state=open&base=main&head=bentefay:${target.branch}`,
                 "GET"
             )
         );
@@ -259,7 +259,7 @@ const releaseBranchPullRequest = async (
     const created =
         existing ??
         z.object({ number: z.number().int().positive() }).safeParse(
-            await githubReleaseJson(token, "/repos/bentefay/moneythread/pulls", "POST", {
+            await githubReleaseJson(token, "/repos/bentefay/moneytag/pulls", "POST", {
                 title: target.title,
                 body: target.body,
                 head: target.branch,
@@ -357,7 +357,7 @@ export const releasePullRequest = async (
         const sha = await merge(resolution.secrets.program.githubToken, expectedHead);
         console.log(
             JSON.stringify({
-                repository: "bentefay/moneythread",
+                repository: "bentefay/moneytag",
                 release: release === "production" ? "PR77" : releaseBranch,
                 merged: true,
                 sha

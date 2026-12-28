@@ -45,8 +45,8 @@ const pullRequest = (sha = reviewedHead, draft = true) => ({
     state: "open",
     draft,
     merged: false,
-    base: { ref: "main", repo: { full_name: "bentefay/moneythread" } },
-    head: { sha, ref: "feat-production-deployment", repo: { full_name: "bentefay/moneythread" } }
+    base: { ref: "main", repo: { full_name: "bentefay/moneytag" } },
+    head: { sha, ref: "feat-production-deployment", repo: { full_name: "bentefay/moneytag" } }
 });
 afterEach(() => {
     vi.unstubAllGlobals();
@@ -85,7 +85,7 @@ describe("reviewed PR release", () => {
         );
         expect(fetcher).toHaveBeenCalledTimes(5);
         expect(fetcher.mock.calls[4]).toEqual([
-            "https://api.github.com/repos/bentefay/moneythread/pulls/77/merge",
+            "https://api.github.com/repos/bentefay/moneytag/pulls/77/merge",
             expect.objectContaining({
                 method: "PUT",
                 body: JSON.stringify({ sha: reviewedHead, merge_method: "merge" })
@@ -270,13 +270,13 @@ it("reuses an existing MoneyThread draft and merges only the reviewed SHA", asyn
         "c".repeat(40)
     );
     expect(fetcher.mock.calls[0]?.[0]).toBe(
-        "https://api.github.com/repos/bentefay/moneythread/git/ref/heads/feat-moneythread-domain"
+        "https://api.github.com/repos/bentefay/moneytag/git/ref/heads/feat-moneythread-domain"
     );
     expect(fetcher.mock.calls[1]?.[0]).toBe(
-        "https://api.github.com/repos/bentefay/moneythread/pulls?state=open&base=main&head=bentefay:feat-moneythread-domain"
+        "https://api.github.com/repos/bentefay/moneytag/pulls?state=open&base=main&head=bentefay:feat-moneythread-domain"
     );
     expect(fetcher.mock.calls[6]).toEqual([
-        "https://api.github.com/repos/bentefay/moneythread/pulls/99/merge",
+        "https://api.github.com/repos/bentefay/moneytag/pulls/99/merge",
         expect.objectContaining({
             method: "PUT",
             body: JSON.stringify({ sha: reviewedHead, merge_method: "merge" })
@@ -317,7 +317,7 @@ it.each(["base", "head"])(
         );
         expect(fetcher).toHaveBeenCalledTimes(1);
         expect(fetcher.mock.calls[0]).toEqual([
-            "https://api.github.com/repos/bentefay/moneythread/pulls/77",
+            "https://api.github.com/repos/bentefay/moneytag/pulls/77",
             expect.objectContaining({ method: "GET", redirect: "error" })
         ]);
     }
