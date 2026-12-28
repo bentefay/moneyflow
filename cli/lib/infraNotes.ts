@@ -20,7 +20,7 @@ export const infrastructureNotes = [
     {
         title: "GitHub",
         description:
-            "Access: reported configuration is a fine-grained token for bentefay/moneyflow with Administration read/write and Metadata read. These permissions have not been independently re-audited.\nUsed by: the explicit Pulumi GitHub provider to manage repository settings and planned main-branch rules. Not used by the application at runtime or to deploy application builds."
+            "Access: user-provided settings confirm a fine-grained token limited to bentefay/moneyflow with Administration, Contents/code and Pull requests read/write, plus Metadata read; no user permissions.\nUsed by: the explicit Pulumi GitHub provider to manage repository settings and planned main-branch rules. Also used for explicitly authorized PR release operations; merging main may trigger deployment. Not used by the application at runtime."
     },
     {
         title: "Vercel",

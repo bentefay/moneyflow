@@ -1,7 +1,11 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { production } from "../../infra/production";
-import { releaseProjectSchema } from "../lib/infraRelease";
+import {
+    mergeReviewedPullRequest,
+    releaseProjectSchema,
+    releasePullRequest
+} from "../lib/infraRelease";
 
 describe("release metadata boundaries", () => {
     it("strips variable values and unrelated deployment metadata", () => {
@@ -23,5 +27,150 @@ describe("release metadata boundaries", () => {
     });
     it("rejects another project", () => {
         expect(releaseProjectSchema.safeParse({ id: "other" }).success).toBe(false);
+    });
+});
+
+import { execCapture } from "../lib/exec";
+import { resolveInfraSecrets } from "../lib/infra";
+import { createInfrastructureRequest, summarizeInfrastructureCommand } from "../lib/infraRequest";
+vi.mock("../lib/exec", () => ({ execCapture: vi.fn() }));
+vi.mock("../lib/infra", () => ({ resolveInfraSecrets: vi.fn() }));
+
+const reviewedHead = "a".repeat(40);
+const pullRequest = (sha = reviewedHead, draft = true) => ({
+    number: 77,
+    node_id: "PR_test",
+    state: "open",
+    draft,
+    merged: false,
+    base: { ref: "main", repo: { full_name: "bentefay/moneyflow" } },
+    head: { sha, ref: "feat-production-deployment", repo: { full_name: "bentefay/moneyflow" } }
+});
+afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.clearAllMocks();
+});
+const response = (value: unknown) => new Response(JSON.stringify(value), { status: 200 });
+describe("reviewed PR release", () => {
+    it("refuses a different remote head before any write", async () => {
+        const fetcher = vi.fn().mockResolvedValue(response(pullRequest("b".repeat(40))));
+        vi.stubGlobal("fetch", fetcher);
+        await expect(mergeReviewedPullRequest("synthetic-token", reviewedHead)).rejects.toThrow(
+            "preflight"
+        );
+        expect(fetcher).toHaveBeenCalledTimes(1);
+        expect(fetcher.mock.calls[0]?.[1]).toMatchObject({ method: "GET", redirect: "error" });
+    });
+    it("marks draft ready and merges only the supplied reviewed SHA", async () => {
+        const fetcher = vi
+            .fn()
+            .mockResolvedValueOnce(response(pullRequest()))
+            .mockResolvedValueOnce(response({}))
+            .mockResolvedValueOnce(
+                response({
+                    data: {
+                        markPullRequestReadyForReview: {
+                            pullRequest: { id: "PR_test", isDraft: false }
+                        }
+                    }
+                })
+            )
+            .mockResolvedValueOnce(response(pullRequest(reviewedHead, false)))
+            .mockResolvedValueOnce(response({ merged: true, sha: "c".repeat(40) }));
+        vi.stubGlobal("fetch", fetcher);
+        await expect(mergeReviewedPullRequest("synthetic-token", reviewedHead)).resolves.toBe(
+            "c".repeat(40)
+        );
+        expect(fetcher).toHaveBeenCalledTimes(5);
+        expect(fetcher.mock.calls[4]).toEqual([
+            "https://api.github.com/repos/bentefay/moneyflow/pulls/77/merge",
+            expect.objectContaining({
+                method: "PUT",
+                body: JSON.stringify({ sha: reviewedHead, merge_method: "merge" })
+            })
+        ]);
+    });
+    it("refuses a head changed after metadata update", async () => {
+        const fetcher = vi
+            .fn()
+            .mockResolvedValueOnce(response(pullRequest(reviewedHead, false)))
+            .mockResolvedValueOnce(response({}))
+            .mockResolvedValueOnce(response(pullRequest("b".repeat(40), false)));
+        vi.stubGlobal("fetch", fetcher);
+        await expect(mergeReviewedPullRequest("synthetic-token", reviewedHead)).rejects.toThrow(
+            "preflight"
+        );
+        expect(fetcher).toHaveBeenCalledTimes(3);
+    });
+    it("rejects malformed JSON without including response contents", async () => {
+        vi.stubGlobal(
+            "fetch",
+            vi.fn().mockResolvedValue(new Response("private-sentinel", { status: 200 }))
+        );
+        await expect(mergeReviewedPullRequest("synthetic-token", reviewedHead)).rejects.toThrow(
+            "GitHub release response invalid"
+        );
+    });
+    it("rejects invalid SHA without network access", async () => {
+        const fetcher = vi.fn();
+        vi.stubGlobal("fetch", fetcher);
+        await expect(mergeReviewedPullRequest("synthetic-token", "bad")).rejects.toThrow(
+            "Invalid reviewed head"
+        );
+        expect(fetcher).not.toHaveBeenCalled();
+    });
+});
+
+describe("release local and identity guards", () => {
+    it.each(["base", "head", "repository"])("refuses altered %s identity", async (field) => {
+        const candidate = pullRequest();
+        const value =
+            field === "base"
+                ? { ...candidate, base: { ...candidate.base, ref: "other" } }
+                : field === "head"
+                  ? { ...candidate, head: { ...candidate.head, ref: "other" } }
+                  : {
+                        ...candidate,
+                        head: { ...candidate.head, repo: { full_name: "other/repo" } }
+                    };
+        const fetcher = vi.fn().mockResolvedValue(response(value));
+        vi.stubGlobal("fetch", fetcher);
+        await expect(mergeReviewedPullRequest("synthetic", reviewedHead)).rejects.toThrow(
+            "preflight"
+        );
+        expect(fetcher).toHaveBeenCalledTimes(1);
+    });
+    it.each(["dirty", "head"])("refuses %s checkout before credentials", async (condition) => {
+        vi.mocked(execCapture)
+            .mockResolvedValueOnce({
+                code: 0,
+                stdout: condition === "head" ? "b".repeat(40) : reviewedHead,
+                stderr: ""
+            })
+            .mockResolvedValueOnce({
+                code: 0,
+                stdout: condition === "dirty" ? " M file" : "",
+                stderr: ""
+            });
+        const fetcher = vi.fn();
+        vi.stubGlobal("fetch", fetcher);
+        const request = createInfrastructureRequest(["release-pr", reviewedHead], {});
+        if (request.kind !== "ready") throw new Error("test request");
+        const error = vi.spyOn(console, "error").mockImplementation(() => {});
+        try {
+            expect(await releasePullRequest(request.request, reviewedHead)).toBe(1);
+        } finally {
+            error.mockRestore();
+        }
+        expect(resolveInfraSecrets).not.toHaveBeenCalled();
+        expect(fetcher).not.toHaveBeenCalled();
+    });
+    it("displays only validated reviewed commit arguments", () => {
+        expect(summarizeInfrastructureCommand(["release-pr", reviewedHead])).toBe(
+            `run infra release-pr ${reviewedHead}`
+        );
+        expect(summarizeInfrastructureCommand(["release-pr", "private-value"])).not.toContain(
+            "private-value"
+        );
     });
 });

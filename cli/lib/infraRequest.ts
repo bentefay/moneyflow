@@ -49,6 +49,7 @@ const displayedCommands = new Set([
     "stack",
     "inspect-production",
     "inspect-release",
+    "release-pr",
     "inspect-migrations",
     "reset-migrations",
     "annotate-secrets"
@@ -63,6 +64,8 @@ export const summarizeInfrastructureCommand = (args: readonly string[]): string 
     if (["config", "stack"].includes(command)) return `run infra ${command} [arguments omitted]`;
     const tokens = args.slice(1).map((argument, index) => {
         const previous = args[index];
+        if (command === "release-pr" && index === 0 && /^[a-f0-9]{40}$/.test(argument))
+            return argument;
         if (displayedFlags.has(argument)) return argument;
         if (argument === "--stack" || argument === "-s") return argument;
         if ((previous === "--stack" || previous === "-s") && safeStackPattern.test(argument))
@@ -76,6 +79,8 @@ export const summarizeInfrastructureCommand = (args: readonly string[]): string 
 
 const commandEffect = (args: readonly string[]): string => {
     switch (args[0]) {
+        case "release-pr":
+            return "Update PR77, mark it ready, and merge its reviewed commit into main; this may trigger production deployment.";
         case "inspect-release":
             return "Read Vercel production deployment metadata and Supabase migration history; no production changes.";
         case "inspect-production":
