@@ -54,9 +54,9 @@ const supabaseProvider = new supabase.Provider("supabase", {
 export const repository = new github.Repository(
     "moneyflow",
     {
-        name: "moneyflow",
+        name: "moneythread",
         description: "A web app to help you understand where your money is going.",
-        homepageUrl: "https://moneyflow.azurewebsites.net",
+        homepageUrl: "https://moneythread.me",
         visibility: "public",
         defaultBranch: "main",
         allowForking: true,
@@ -78,7 +78,7 @@ export const vercelProject = new vercel.Project(
         teamId: production.vercelTeamId,
         framework: "nextjs",
         nodeVersion: "24.x",
-        gitRepository: { type: "github", repo: "bentefay/moneyflow", productionBranch: "main" },
+        gitRepository: { type: "github", repo: "bentefay/moneythread", productionBranch: "main" },
         gitForkProtection: true,
         autoAssignCustomDomains: true,
         automaticallyExposeSystemEnvironmentVariables: true,

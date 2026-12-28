@@ -113,6 +113,22 @@ has been established. Do not guess records or modify DNS until the actual zone c
 `run infra inspect-domains` reports allowlisted ownership, recommended routing records and project
 attachments; a nonnull pagination cursor means inventory is incomplete.
 
-After DNS/TLS readiness, separately preview and apply the canonical origin and repository homepage
-change, then merge for a fresh production build. Existing passkeys and browser storage remain bound
-to their original hostname; recovery on the new hostname is required.
+After DNS/TLS readiness, separately preview and apply the canonical origin change, then merge for a
+fresh production build. Existing passkeys and browser storage remain bound to their original
+hostname; recovery on the new hostname is required.
+
+## Existing GitHub repository rename
+
+The repository was renamed outside Pulumi to `bentefay/moneythread`; its verified GitHub repository
+ID remains `140139877`, default branch `main`, and homepage `https://moneythread.me`. Desired GitHub
+name and Vercel Git repository reference follow that existing rename. The Pulumi logical repository
+name `moneyflow`, ruleset logical name `main`, provider names/owner and stack identity remain
+intact. Vercel and Supabase project names and IDs are unchanged.
+
+Before any apply, run a refreshed preview with this corrected configuration. The GitHub provider
+imports repository identity by name and ruleset identity by `repository:ruleset-id`; verify that
+refresh follows the renamed existing objects. Stop if a preview proposes repository/ruleset
+replacement or deletion, and review state-only identity reconciliation before proceeding. Resource
+protection does not prevent an in-place repository rename. Verify Supabase's separate GitHub
+connection and existing app/token repository scopes by repository identity; do not recreate projects
+or broaden permissions merely because the repository slug changed.
