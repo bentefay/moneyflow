@@ -96,3 +96,23 @@ resource diff as proof that the application or migrations are deployed.
 
 `run check` includes app, CLI and infrastructure type checking, lint, formatting, and the existing
 unit, CLI and browser suites. A live Pulumi preview remains necessary to validate provider behavior.
+
+## MoneyThread custom domain staging
+
+The purchased `moneythread.me` apex was already attached to the production Vercel project when
+inspected. Import that attachment with `import-moneythread-domain.json` before applying its
+resource; this adopts state without changing live routing. The protected `moneythread-www`
+attachment redirects to the apex with HTTP308. Domain resources do not wait for readiness while DNS
+delegation is pending.
+
+Keep the canonical origin at `https://moneyflowvault.vercel.app` until apex DNS and HTTPS are
+verified. The initial inspection found verified Vercel ownership, intended nameservers
+`ns1.vercel-dns.com` and `ns2.vercel-dns.com`, but no delegated nameservers and no accepted
+certificate challenges. DNS-record inventory returned403, so no DNS record ownership or write access
+has been established. Do not guess records or modify DNS until the actual zone can be inspected.
+`run infra inspect-domains` reports allowlisted ownership, recommended routing records and project
+attachments; a nonnull pagination cursor means inventory is incomplete.
+
+After DNS/TLS readiness, separately preview and apply the canonical origin and repository homepage
+change, then merge for a fresh production build. Existing passkeys and browser storage remain bound
+to their original hostname; recovery on the new hostname is required.

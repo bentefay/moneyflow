@@ -92,6 +92,30 @@ export const vercelProject = new vercel.Project(
     { provider: vercelProvider, protect: true }
 );
 
+// Attach before switching the canonical origin; DNS/TLS readiness is verified separately.
+const publicDomain = new vercel.ProjectDomain(
+    "moneythread-apex",
+    {
+        domain: production.publicDomain,
+        projectId: vercelProject.id,
+        teamId: production.vercelTeamId,
+        waitForReady: false
+    },
+    { provider: vercelProvider, protect: true }
+);
+new vercel.ProjectDomain(
+    "moneythread-www",
+    {
+        domain: `www.${production.publicDomain}`,
+        projectId: vercelProject.id,
+        teamId: production.vercelTeamId,
+        redirect: publicDomain.domain,
+        redirectStatusCode: 308,
+        waitForReady: false
+    },
+    { provider: vercelProvider, protect: true }
+);
+
 export const supabaseProject = new supabase.Project(
     "moneyflow",
     {
