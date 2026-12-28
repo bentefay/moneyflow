@@ -1,7 +1,7 @@
 # Production infrastructure
 
 Run infrastructure commands through `run infra`; do not log in to Pulumi or 1Password manually. The
-wrapper prompts for a MoneyThread-vault service-account token and resolves the provider credentials.
+wrapper prompts for a MoneyTag-vault service-account token and resolves the provider credentials.
 Ordinary infrastructure commands need read access to that vault. Announce the command and token
 dialog before invoking it. Review a preview before applying production changes.
 
@@ -97,63 +97,34 @@ resource diff as proof that the application or migrations are deployed.
 `run check` includes app, CLI and infrastructure type checking, lint, formatting, and the existing
 unit, CLI and browser suites. A live Pulumi preview remains necessary to validate provider behavior.
 
-## MoneyThread custom domain staging
-
-The purchased `moneythread.me` apex was already attached to the production Vercel project when
-inspected. Import that attachment with `import-moneythread-domain.json` before applying its
-resource; this adopts state without changing live routing. The protected `moneythread-www` desired
-attachment redirects to the apex with HTTP308. Domain resources do not wait for readiness while DNS
-delegation is pending.
-
-Public apex DNS and HTTPS now resolve successfully: an anonymous request to `https://moneythread.me`
-returned200 with valid TLS. The desired canonical origin is staged as `https://moneythread.me`, but
-credential resolution has blocked Pulumi work: the existing apex is **not yet imported**, the new
-origin is **not yet applied**, and a production rebuild using it is **not yet verified**. Current
-production retains the previous configured origin until apply and deployment complete. WWW readiness
-remains unverified.
-
-The initial inspection found verified Vercel ownership, intended nameservers `ns1.vercel-dns.com`
-and `ns2.vercel-dns.com`, but no delegated nameservers and no accepted certificate challenges.
-DNS-record inventory returned403, so no DNS record ownership or write access has been established.
-Do not guess records or modify DNS until the actual zone can be inspected.
-`run infra inspect-domains` reports allowlisted ownership, recommended routing records and project
-attachments; a nonnull pagination cursor means inventory is incomplete.
-
-After importing the existing apex, review a refreshed preview of the domain attachments and
-canonical origin change, then apply and merge for a fresh production build. Existing passkeys and
-browser storage remain bound to their original hostname; recovery on the new hostname is required.
-
-## Existing GitHub repository rename
-
-The repository was renamed outside Pulumi to `bentefay/moneythread`; its verified GitHub repository
-ID remains `140139877`, default branch `main`, and homepage `https://moneythread.me`. Desired GitHub
-name and Vercel Git repository reference follow that existing rename. The Pulumi logical repository
-name `moneyflow`, ruleset logical name `main`, provider names/owner and stack identity remain
-intact. The existing Vercel project was also renamed to `moneythread`; its project ID and logical
-Pulumi name remain unchanged. Supabase project identity is unchanged.
-
-The 1Password vault was renamed to `MoneyThread`. Secret references and the credential dialog use
-that vault name; item names and fields are unchanged. The old `op://MoneyFlow/` references failed
-during secret resolution. Read-only inspection succeeded after updating the references.
-
-Before any apply, run a refreshed preview with this corrected configuration. The GitHub provider
-imports repository identity by name and ruleset identity by `repository:ruleset-id`; verify that
-refresh follows the renamed existing objects. Stop if a preview proposes repository/ruleset
-replacement or deletion, and review state-only identity reconciliation before proceeding. Resource
-protection does not prevent an in-place repository rename. Verify Supabase's separate GitHub
-connection and existing app/token repository scopes by repository identity; do not recreate projects
-or broaden permissions merely because the repository slug changed.
-
 ## MoneyTag domain transition
 
-The requested public domain is now `moneytag.me`. Domain inspection targets that hostname. The
-existing protected `moneythread-apex` and `moneythread-www` resources retain their literal hostnames
-and routing; separate protected `moneytag-apex` and `moneytag-www` resources stage the new hostname,
-with `www.moneytag.me` redirecting to the apex. This avoids replacing or deleting the existing
-protected attachments.
+The public brand is MoneyTag and the target domain is `moneytag.me`. Its purchase and existing
+Vercel apex attachment were verified. The apex attachment has been imported into Pulumi and its
+readiness setting applied. Registration is still pending; do not switch the canonical origin until
+public DNS and HTTPS work. The `www` create operation reported an existing attachment; adopt it with
+`import-moneytag-www.json`, then preview its redirect settings before applying.
 
-The configured application origin remains `https://moneythread.me` until MoneyTag DNS/TLS readiness
-is verified. Inspect the new domain attachment before applying: if it already exists, import it
-under the corresponding new logical resource name first. Do not reuse the MoneyThread import
-manifest. Repository and Vercel project physical names remain `moneythread`, and the 1Password vault
-remains `MoneyThread`; a public branding change does not rename these resources.
+The application origin remains `https://moneythread.me`. That origin was applied to Vercel, but the
+branding branch has not been merged or deployed. Existing protected `moneythread-apex` and
+`moneythread-www` resources retain their hostnames. MoneyTag domains have separate protected logical
+resources. After readiness, update the canonical origin and repository homepage, preview/apply,
+merge for a fresh production build, and verify passkey registration and unlock on the new hostname.
+Existing passkeys and browser storage remain bound to their original hostname; recovery is required.
+
+The repository is `bentefay/moneythread`, stable GitHub ID `140139877`, with production branch
+`main`. The Vercel project was renamed to `moneytag`; its project ID and Pulumi logical name remain
+unchanged. Supabase project identity and Pulumi provider/stack identities are unchanged. Refresh
+before applying; stop and review any proposed repository or ruleset replacement/deletion rather than
+recreating them.
+
+The user is renaming the 1Password vault to `MoneyTag` and requested `MoneyTag ` prefixes on the six
+infrastructure item titles. Update references together with the item-title migration; preserve all
+credential values. Earlier name-based references failed when the vault was renamed from MoneyFlow to
+MoneyThread. The annotation command obtains its service-account token directly, so it can migrate
+item titles before ordinary operations resolve the updated references.
+
+Vercel DNS-record inventory and registrant-verification endpoints returned403. Domain ownership,
+project attachments and DNS configuration metadata were readable. Do not infer broader DNS write
+access or modify unknown records. `inspect-domains` emits only allowlisted metadata; a nonnull
+pagination cursor means the DNS inventory is incomplete.

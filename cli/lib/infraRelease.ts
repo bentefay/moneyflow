@@ -277,27 +277,27 @@ const releaseBranchPullRequest = async (
 };
 
 const moneythreadBranch = "feat-moneythread-domain";
-const moneythreadTitle = "Launch MoneyThread branding and moneythread.me production domain";
+const moneythreadTitle = "Launch MoneyTag branding and moneytag.me production domain";
 const moneythreadBody = `## Summary
 
 \`\`\`text
-moneythread.me -> MoneyThread on Vercel -> existing Supabase project
+moneytag.me -> MoneyTag on Vercel -> existing Supabase project
 Pulumi -> custom domain + canonical WebAuthn origin
 \`\`\`
 
-Serve the application as MoneyThread at https://moneythread.me. Pulumi manages the custom domain and canonical production origin, which also defines the WebAuthn relying-party ID. Existing resource and storage identifiers remain unchanged.
+Serve the application as MoneyTag at https://moneytag.me. Pulumi manages the custom domain and canonical production origin, which also defines the WebAuthn relying-party ID. Existing resource and storage identifiers remain unchanged.
 
 ## Evidence
 
-- **Before:** MoneyFlow branding and a Vercel subdomain; no guarded MoneyThread release command.
-  **After:** MoneyThread branding and Pulumi-managed moneythread.me configuration; 25 focused release tests pass, including wrong-SHA, wrong-branch and duplicate-PR rejection.
-- CLI type checking and lint passed. Deployment SHA verification and browser passkey registration/unlock on moneythread.me follow rollout.
+- **Before:** MoneyFlow branding and a Vercel subdomain; no guarded MoneyTag release command.
+  **After:** MoneyTag branding and Pulumi-managed moneytag.me configuration; 25 focused release tests pass, including wrong-SHA, wrong-branch and duplicate-PR rejection.
+- CLI type checking and lint passed. Deployment SHA verification and browser passkey registration/unlock on moneytag.me follow rollout.
 
 ## Merge Danger
 
 **Door:** two-way
 
-The application/configuration change can be reverted. Passkeys are scoped to their original relying-party domain; users recover with their phrase and register a new passkey on moneythread.me.
+The application/configuration change can be reverted. Passkeys are scoped to their original relying-party domain; users recover with their phrase and register a new passkey on moneytag.me.
 
 **Blast Radius:** production
 

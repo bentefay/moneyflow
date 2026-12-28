@@ -74,7 +74,7 @@ export const repository = new github.Repository(
 export const vercelProject = new vercel.Project(
     "moneyflow",
     {
-        name: "moneythread",
+        name: "moneytag",
         teamId: production.vercelTeamId,
         framework: "nextjs",
         nodeVersion: "24.x",

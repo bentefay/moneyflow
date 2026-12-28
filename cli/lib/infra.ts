@@ -21,7 +21,7 @@ const serviceAccountTokenVariable = "OP_SERVICE_ACCOUNT_TOKEN";
 
 /**
  * Credentials Pulumi must not inherit from the caller's shell: the service account token, which can
- * read the whole MoneyThread vault, and anything that would override the values resolved here.
+ * read the whole MoneyTag vault, and anything that would override the values resolved here.
  */
 const inheritedCredentialVariables = [
     serviceAccountTokenVariable,

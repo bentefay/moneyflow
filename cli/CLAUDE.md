@@ -21,13 +21,13 @@ run db schema-export       # local export to a fresh temporary directory
 run db migration NAME      # strict pg-delta sync from history, no apply
 run db schema-check        # same sync in a temporary copy, fails on drift
 run deps outdated [--all]  # updates old enough to pass the minimum release age
-run infra <pulumi args>    # Pulumi with credentials from a MoneyThread service-account token dialog
+run infra <pulumi args>    # Pulumi with credentials from a MoneyTag service-account token dialog
 run infra annotate-secrets # append access/usage notes to six 1Password items; requires write access
 run infra inspect-production # read-only Vercel metadata and Supabase migration history; hides values
 run infra release-moneythread-pr HEAD # authorized feat-moneythread-domain PR release; reviewed clean SHA
 run infra release-origin-pr HEAD # authorized canonical-origin fix branch PR create/update/ready/merge
 run infra release-pr HEAD # authorized PR77 update/ready/merge guarded by reviewed clean HEAD
-run infra inspect-domains # read-only moneythread.me ownership, routing records and project attachment
+run infra inspect-domains # read-only moneytag.me ownership, routing records and project attachment
 run infra inspect-release # read-only Vercel production deployment SHA/status and migration history
 run infra inspect-migrations # read-only Supabase schema fingerprints and aggregate counts
 run infra reset-migrations # explicitly authorized destructive reset to reviewed001; no seeds
@@ -36,10 +36,9 @@ run infra reset-migrations # explicitly authorized destructive reset to reviewed
 `run` is on `PATH` through the flake's `shellHook`, which direnv loads. Outside the dev shell, call
 `cli/bin/run` directly.
 
-`infra annotate-secrets` always prompts for a write-enabled MoneyThread service account. It
-preserves existing notes, verifies other item fields after updating, and never logs item values.
-Ordinary Pulumi operations need only read access. Neither operation uses 1Password desktop-app
-approval.
+`infra annotate-secrets` always prompts for a write-enabled MoneyTag service account. It preserves
+existing notes, verifies other item fields after updating, and never logs item values. Ordinary
+Pulumi operations need only read access. Neither operation uses 1Password desktop-app approval.
 
 `run check` includes the infrastructure TypeScript project. `infra inspect-production` prints only
 allowlisted metadata, never environment-variable values or API response bodies on failure.
