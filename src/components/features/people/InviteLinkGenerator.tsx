@@ -15,7 +15,7 @@
  */
 
 import sodium from "libsodium-wrappers";
-import { Check, Clock, Copy, Link2, Loader2 } from "lucide-react";
+import { Check, Clock, Copy, Link2, Loader2, TriangleAlert } from "lucide-react";
 import { useCallback, useState } from "react";
 
 import { Button } from "@/components/ui/button";
@@ -266,8 +266,9 @@ export function InviteLinkGenerator({
                             </p>
                         )}
 
-                        <p className="text-xs text-amber-600 dark:text-amber-400">
-                            ⚠️ This link can only be used once. Share it securely.
+                        <p className="flex items-start gap-1.5 text-xs text-amber-700 dark:text-amber-400">
+                            <TriangleAlert aria-hidden="true" className="size-4 shrink-0" />
+                            This link can only be used once. Share it securely.
                         </p>
                     </div>
                 )}

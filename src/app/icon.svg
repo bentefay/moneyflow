@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="MoneyTag">
+  <defs>
+    <clipPath id="roundedM">
+      <path clip-rule="evenodd" d="M2 56V17Q2 8 11 8H14Q18 8 21 12L32 26 43.2 10.8C49.2 2.6 62 6.8 62 17V56H54Q46 56 46 48V33L37 46H27L18 33V48Q18 56 10 56ZM48.4 15.4a3.6 3.6 0 1 0 7.2 0 3.6 3.6 0 1 0-7.2 0Z"/>
+    </clipPath>
+  </defs>
+  <g clip-path="url(#roundedM)">
+    <path fill="#794CFA" d="M0 0H64V64H0Z"/>
+    <path fill="#08BFD6" d="M32 26 44 0H79L46 33 37 46 32 54 21 42Z"/>
+  </g>
+</svg>

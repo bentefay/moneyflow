@@ -12,6 +12,8 @@ import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetClose, SheetContent, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 
+import { BrandLink } from "./BrandLink";
+
 const navigation = [
     { name: "What it does", href: "#features" },
     { name: "Security", href: "#security" }
@@ -24,19 +26,7 @@ export function Header() {
                 <nav className="flex h-16 items-center justify-between" aria-label="Global">
                     {/* Logo */}
                     <div className="flex lg:flex-1">
-                        <Link href="/" className="-m-1.5 p-1.5">
-                            <div className="flex items-center gap-2">
-                                <div
-                                    aria-hidden="true"
-                                    className="flex h-8 w-8 items-center justify-center rounded-lg bg-gradient-to-br from-violet-600 to-cyan-600"
-                                >
-                                    <span className="text-sm font-bold text-white">M</span>
-                                </div>
-                                <span className="text-lg font-semibold text-zinc-900 dark:text-white">
-                                    MoneyTag
-                                </span>
-                            </div>
-                        </Link>
+                        <BrandLink />
                     </div>
 
                     <div className="flex items-center lg:hidden">

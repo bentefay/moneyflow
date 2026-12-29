@@ -128,6 +128,18 @@ test.describe("Public landing page", () => {
         await page.setViewportSize(DESKTOP);
         await page.goto("/");
 
+        await test.step("both brand links have a single name and a working mark", async () => {
+            for (const region of [page.getByRole("banner"), page.getByRole("contentinfo")]) {
+                const home = region.getByRole("link", { name: "MoneyTag", exact: true });
+                await expect(home).toHaveAttribute("href", "/");
+                const mark = home.locator("img");
+                await mark.scrollIntoViewIfNeeded();
+                await expect
+                    .poll(() => mark.evaluate((image: HTMLImageElement) => image.naturalWidth))
+                    .toBeGreaterThan(0);
+            }
+        });
+
         // A `href="#"` link is focusable and clickable but goes nowhere.
         await expect(page.locator('a[href="#"]')).toHaveCount(0);
     });

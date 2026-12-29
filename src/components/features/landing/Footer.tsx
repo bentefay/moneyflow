@@ -9,6 +9,8 @@
 
 import Link from "next/link";
 
+import { BrandLink } from "./BrandLink";
+
 const footerLinks = {
     product: [
         { name: "What it does", href: "#features" },
@@ -30,17 +32,7 @@ export function Footer() {
                 <div className="xl:grid xl:grid-cols-3 xl:gap-8">
                     {/* Brand */}
                     <div className="space-y-4">
-                        <Link href="/" className="flex items-center gap-2">
-                            <div
-                                className="flex h-8 w-8 items-center justify-center rounded-lg bg-gradient-to-br from-violet-600 to-cyan-600"
-                                aria-hidden="true"
-                            >
-                                <span className="text-sm font-bold text-white">M</span>
-                            </div>
-                            <span className="text-lg font-semibold text-zinc-900 dark:text-white">
-                                MoneyTag
-                            </span>
-                        </Link>
+                        <BrandLink />
                         <p className="max-w-sm text-sm leading-6 text-zinc-600 dark:text-zinc-400">
                             Private categorising and allocating of shared transactions. Encrypted on
                             your device before it is stored.

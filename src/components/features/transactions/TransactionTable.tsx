@@ -32,6 +32,7 @@
 import { useTable } from "@tanstack/react-table";
 import { defaultRangeExtractor, type Range } from "@tanstack/react-virtual";
 import type { OnChangeFn } from "@tanstack/table-core";
+import { ReceiptText } from "lucide-react";
 import { useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
 
 import type { MemberDisplayName } from "@/lib/crdt/person";
@@ -326,7 +327,11 @@ function TransactionTableHeader({
 function EmptyState() {
     return (
         <div className="flex flex-col items-center justify-center py-16 text-center">
-            <div className="text-muted-foreground text-4xl">📊</div>
+            <ReceiptText
+                aria-hidden="true"
+                className="text-muted-foreground size-10"
+                strokeWidth={1.5}
+            />
             <h3 className="mt-4 text-lg font-semibold">No transactions yet</h3>
             <p className="text-muted-foreground mt-1 text-sm">
                 Import transactions or add them manually to get started.
