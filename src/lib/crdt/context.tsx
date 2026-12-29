@@ -68,6 +68,8 @@ import {
     persistUserAutomationPreference,
     type PersistUserAutomationPreferenceInput,
     readUserAutomationChoice,
+    reapplyFieldRule,
+    type ReapplyFieldRuleInput,
     type SetFieldRuleOutputInput,
     setFieldRuleOutput,
     type SetFieldRuleReachInput,
@@ -84,7 +86,8 @@ import {
     type BulkFieldRuleEntry,
     readActiveFieldRules,
     readRulePopulation,
-    readRulePopulationRow
+    readRulePopulationRow,
+    rulesForReapplication
 } from "./field-rules";
 import { commitImportBatch, type CommitImportBatchInput } from "./import-commit";
 import { startVaultMaintenanceScheduler } from "./maintenance";
@@ -1208,8 +1211,16 @@ export function useCommitImportBatch(): (
  * VaultState (the `fieldRules` collection is present on both, but reusing the P17A reader keeps a
  * single decode/precedence source of truth).
  */
-export function useActiveFieldRules(retained?: ReadonlySet<string>): readonly FieldRule[] {
-    return useInternalVaultSelector((state) => readActiveFieldRules(state, retained));
+export function useActiveFieldRules(
+    retained?: ReadonlySet<string>,
+    reapplyId?: string
+): readonly FieldRule[] {
+    return useInternalVaultSelector((state) => {
+        const rules = readActiveFieldRules(state, retained);
+        return reapplyId == null
+            ? rules
+            : rulesForReapplication(rules, reapplyId, state.descriptionAliases);
+    });
 }
 
 /**
@@ -1287,6 +1298,9 @@ export function useFieldRuleActions(): FieldRuleActions {
 
 /** Reach mutation callbacks (`specs/017-rule-reach`), each one grouped undo step. */
 export interface FieldRuleReachActions {
+    readonly reapply: (
+        input: ReapplyFieldRuleInput
+    ) => FieldRuleMutationOutcome<FieldRuleApplicationValue>;
     readonly applyPending: (
         input: ApplyPendingFieldRuleInput
     ) => FieldRuleMutationOutcome<FieldRuleApplicationValue>;
@@ -1330,6 +1344,10 @@ export function useFieldRuleReachActions(): FieldRuleReachActions {
         },
         [store]
     );
+    const reapply = useInternalVaultAction(
+        (state, input: ReapplyFieldRuleInput) => reapplyFieldRule(state, input),
+        []
+    );
     const applyPending = useInternalVaultAction(
         (state, input: ApplyPendingFieldRuleInput) => applyPendingFieldRule(state, input),
         []
@@ -1372,10 +1390,20 @@ export function useFieldRuleReachActions(): FieldRuleReachActions {
             extendToTransaction,
             fold,
             applyPending,
+            reapply,
             readRow,
             createAndApply
         }),
-        [createFromEdit, setReach, extendToTransaction, fold, applyPending, readRow, createAndApply]
+        [
+            createFromEdit,
+            setReach,
+            extendToTransaction,
+            fold,
+            applyPending,
+            reapply,
+            readRow,
+            createAndApply
+        ]
     );
 }
 

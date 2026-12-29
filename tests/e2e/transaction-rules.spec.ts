@@ -47,7 +47,7 @@ async function createDescriptionAliasRule(
     await page.getByTestId("new-rule-btn").click();
     await expect(page.getByRole("group", { name: "New rule" })).toBeVisible();
     await page.getByLabel(/exact description text/i).fill(input.description);
-    await page.getByRole("combobox", { name: "Add output" }).click();
+    await page.getByRole("combobox", { name: "Add action" }).click();
     await page.getByRole("option", { name: "Description", exact: true }).click();
     await page.getByTestId("rule-alias").click();
     await page.getByRole("option", { name: input.aliasName, exact: true }).click();
@@ -159,7 +159,7 @@ test.describe("Transaction rule inspector", () => {
         });
 
         await test.step("add a second output to the matching rule before splitting it", async () => {
-            await rule.getByRole("combobox", { name: "Add output" }).click();
+            await rule.getByRole("combobox", { name: "Add action" }).click();
             await page.getByRole("option", { name: "Tags", exact: true }).click();
             await rule
                 .getByRole("group", { name: "Tags to apply" })

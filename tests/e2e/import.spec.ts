@@ -444,6 +444,10 @@ async function measuredContrastRatio(element: Locator): Promise<number> {
 // ============================================================================
 
 test.describe("Import Panel", () => {
+    // New vaults infer their default currency from the browser time zone. The imported
+    // amount tooltip assertions below use USD on the account that inherits that default.
+    test.use({ timezoneId: "America/New_York" });
+
     test("transaction surface drop transfers one File without plaintext storage and cancel returns", async ({
         page
     }) => {

@@ -15,21 +15,20 @@ export function RuleFieldset({ legend, standalone, children, className }: RuleFi
     return (
         <fieldset
             className={cn(
-                standalone ? "min-w-0 rounded-xl border p-3 [&_input]:min-h-[44px]" : "space-y-2",
+                "min-w-0",
+                standalone && "rounded-xl border p-3 [&_input]:min-h-[44px]",
                 className
             )}
         >
             <legend
                 className={cn(
-                    "text-xs font-medium uppercase",
-                    standalone
-                        ? "px-1 text-violet-700 dark:text-violet-300"
-                        : "text-muted-foreground mb-1"
+                    "text-xs font-semibold tracking-wide text-violet-700 uppercase dark:text-violet-300",
+                    standalone ? "px-1" : "mb-2"
                 )}
             >
                 {legend}
             </legend>
-            {standalone ? <div className="space-y-3">{children}</div> : children}
+            <div className="space-y-3">{children}</div>
         </fieldset>
     );
 }

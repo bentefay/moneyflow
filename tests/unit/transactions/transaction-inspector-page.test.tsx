@@ -725,14 +725,14 @@ describe("transactions page inspector shell", () => {
         }
 
         act(() => description.focus());
-        expect(screen.getAllByText("Groceries 0")).toHaveLength(2);
+        expect(screen.getAllByText("Groceries 0")).toHaveLength(1);
         const notes = screen.getByTestId("notes-editable");
         expect(notes).toHaveAttribute("data-transaction-owner", "tx-0000");
 
         fireEvent.click(secondCheckbox);
         expect(screen.getByTestId("notes-editable")).toBe(notes);
         expect(notes).toHaveAttribute("data-transaction-owner", "tx-0000");
-        expect(screen.getAllByText("Groceries 0")).toHaveLength(2);
+        expect(screen.getAllByText("Groceries 0")).toHaveLength(1);
     });
 
     it.each(["Enter", " "])(

@@ -274,7 +274,7 @@ function InspectorRuleCard(props: {
     return (
         <div
             ref={registerControl}
-            className="border-border rounded-md border p-3"
+            className="border-border bg-muted/15 rounded-xl border p-3"
             data-automation-field={ruleOutputFields(rule).join(" ")}
             data-testid={`rule-inspector-${rule.id}`}
         >
@@ -291,6 +291,13 @@ function InspectorRuleCard(props: {
                 mode="edit"
                 onAddOutput={workflow.addOutput}
                 onApply={save}
+                onReapply={
+                    workflow.reapply
+                        ? () => {
+                              if (workflow.reapply?.()) focusHeading();
+                          }
+                        : undefined
+                }
                 onApplyThis={applyThis}
                 onCancel={cancel}
                 onDelete={remove}
@@ -433,24 +440,17 @@ export function TransactionInspectorAutomation({
                     Object.keys(preview.originalAllocations).every(
                         (id) => id === preview.draft.personId
                     );
-        const value = cleared
-            ? "clear " + RULE_FIELD_LABELS[preview.field].toLowerCase()
-            : preview.field === "tags"
-              ? preview.draftTagIds.length + " selected tags"
-              : preview.field === "descriptionAlias"
-                ? "rename to “" + preview.draftText + "”"
-                : "allocation " + (preview.draft.text || "0") + "%";
         if (cleared && !winner) return "Enter clears the field. No rule will be created.";
         const next =
             action.kind === "keep"
                 ? "Only this transaction changes."
                 : (remembered.applyOnLeaveRow && !cleared ? "Leaving this row" : "Apply now") +
                   (action.kind === "update"
-                      ? " edits the governing rule."
+                      ? " updates the existing rule."
                       : action.reach.kind === "from"
                         ? " applies the change from " + action.reach.date.toString() + " onward."
                         : " applies the change to all matching transactions.");
-        return "Enter saves a rule for this transaction (" + value + "). " + next;
+        return "Enter saves a rule for this transaction. " + next;
     };
     const message = livePreview();
     const [offerError, setOfferError] = useState<string | null>(null);
@@ -458,7 +458,7 @@ export function TransactionInspectorAutomation({
         <div className="space-y-3">
             <h3
                 ref={registerHeading}
-                className="text-sm font-medium outline-none"
+                className="text-sm font-semibold outline-none"
                 data-testid="transaction-inspector-automation-title"
                 id="transaction-inspector-automation-title"
                 tabIndex={-1}
@@ -466,7 +466,10 @@ export function TransactionInspectorAutomation({
                 Automation
             </h3>
             {message ? (
-                <p className="text-muted-foreground text-sm" data-testid="rule-live-preview">
+                <p
+                    className="text-muted-foreground border-l-2 border-violet-500/60 pl-3 text-xs leading-5 wrap-anywhere"
+                    data-testid="rule-live-preview"
+                >
                     {message}
                 </p>
             ) : null}

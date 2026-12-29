@@ -36,6 +36,7 @@ import {
     encodeFieldRule,
     type FieldRule,
     isOnOrAfterTransactionDate,
+    nonEmptyRuleOutputs,
     projectRuleMatchSubject,
     selectWinningRule,
     type RuleField,
@@ -145,6 +146,36 @@ export function readActiveFieldRules(
     const rules = readStoredFieldRules(state);
     const garbage = readHiddenFieldRuleIds(state, rules);
     return rules.filter((rule) => retainedRuleIds?.has(rule.id) || !garbage.has(rule.id));
+}
+
+/**
+ * Compare against what the write boundaries can actually store. Alias targets can be merged or
+ * deleted after a rule was saved, and explicit allocation replacements omit zero percentages.
+ * Normalize only the requested rule, leaving the stored definition and competitors untouched.
+ */
+export function rulesForReapplication(
+    rules: readonly FieldRule[],
+    id: string,
+    aliases: VaultState["descriptionAliases"]
+): readonly FieldRule[] {
+    return rules.flatMap((rule) => {
+        if (rule.id !== id) return [rule];
+        const { descriptionAlias, allocation, tags } = rule.outputs;
+        const aliasId = descriptionAlias?.aliasId;
+        const resolved = aliasId ? resolveAlias(aliasId, aliases)?.id : aliasId;
+        const outputs = nonEmptyRuleOutputs({
+            tags,
+            ...(resolved != null && { descriptionAlias: { aliasId: resolved } }),
+            ...(allocation && {
+                allocation: {
+                    allocations: Object.fromEntries(
+                        Object.entries(allocation.allocations).filter(([, value]) => value !== 0)
+                    )
+                }
+            })
+        });
+        return outputs ? [{ ...rule, outputs }] : [];
+    });
 }
 
 // ============================================================================
@@ -316,8 +347,15 @@ export function applyFieldRulesToTransaction(
             if (filter === "preserve-imported-split" && plan.field === "allocation") return false;
             if (only == null) return true;
             if (plan.field === "tags") return plan.changed;
-            if (plan.field === "descriptionAlias")
-                return (transaction.descriptionAliasId ?? "") !== plan.aliasId;
+            if (plan.field === "descriptionAlias") {
+                // A pending alias merge can leave a row pointing to the same target via a symlink.
+                const currentId = transaction.descriptionAliasId;
+                const currentAlias =
+                    currentId == null
+                        ? undefined
+                        : resolveAlias(currentId, state.descriptionAliases);
+                return (currentAlias?.id ?? "") !== plan.aliasId;
+            }
             const current = explicitAllocations(transaction.allocations);
             return (
                 Object.keys(current).length !== Object.keys(plan.allocations).length ||

@@ -179,9 +179,7 @@ export function rowById(page: Page, transactionId: string): Locator {
 /**
  * Sets one allocation through the display-first grid cell and waits for its committed resting value.
  *
- * Entering zero removes the explicit allocation at the CRDT boundary, so its resting display is the
- * unstored em dash rather than `0%`. Other values render verbatim and therefore distinguish the
- * stored write from the pre-edit derived allocation.
+ * An unstored allocation has only its screen-reader description. Explicit zero renders as `0%`.
  */
 export async function setAllocation(
     row: Locator,
@@ -197,8 +195,8 @@ export async function setAllocation(
     await input.press("Enter");
     await expect(cell).toHaveAttribute("data-cell-content", "display");
     await expect(input).toHaveCount(0);
-    // An explicit 0 is an answered 0%; only text that normalises to blank shows the dash.
-    await expect(cell).toContainText(value.trim() === "" ? "—" : `${value}%`);
+    if (value.trim() === "") await expect(cell).toHaveText(/^Explicit: not stored/);
+    else await expect(cell).toContainText(`${value}%`);
 }
 
 /** Sets a transaction's status by name through the real inline status control. */

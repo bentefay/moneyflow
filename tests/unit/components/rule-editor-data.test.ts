@@ -168,7 +168,7 @@ describe("display labels", () => {
         {
             field: "descriptionAlias",
             outputs: { descriptionAlias: { aliasId: "alias-coffee" } },
-            summary: "rename to “Coffee”"
+            summary: "Coffee"
         },
         {
             field: "tags",

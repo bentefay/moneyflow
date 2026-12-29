@@ -54,6 +54,7 @@ import {
     type RetainedHistoricalAllocationPeople,
     retainHistoricalAllocationPersonIds
 } from "@/components/features/transactions/allocation-columns";
+import { rangesByCurrency } from "@/components/features/transactions/amount-tint";
 import { editedTagIds, type BulkTagEdit } from "@/components/features/transactions/bulk-tag-edit";
 import {
     TRANSACTION_GRID_EDITOR_COMMIT_FAILURE,
@@ -773,6 +774,17 @@ function TransactionsPageContent() {
         );
     }, [gridController, pendingReveal, pendingRevealRowIndex]);
 
+    const amountRanges = useMemo(
+        () =>
+            rangesByCurrency(cursor.amountRangesByAccount, (id) => {
+                const account = accounts[id];
+                return (
+                    (typeof account === "object" ? account.currency : undefined) ?? defaultCurrency
+                );
+            }),
+        [cursor, accounts, defaultCurrency]
+    );
+
     // Convert to row data format. The absolute positions travel with the rows: they are what the
     // grid and the virtualizer address rows by, and the window is contiguous only up to the pin.
     const rowWindow = useMemo(
@@ -781,6 +793,8 @@ function TransactionsPageContent() {
             rows: windowTransactions.rows.map((tx) => {
                 const acc = accounts[tx.accountId];
                 const stat = statuses[tx.statusId];
+                const currencyCode =
+                    (typeof acc === "object" ? acc.currency : undefined) ?? defaultCurrency;
                 const copies = tx.suspectedDuplicates.filter((copy) => copy.deletedAt == null);
                 function comparisonRow(row: NestedDuplicate) {
                     const account = accounts[row.accountId];
@@ -841,7 +855,8 @@ function TransactionsPageContent() {
                     originalAmount: tx.originalAmount as number | undefined,
                     account: typeof acc === "object" ? acc.name : "Unknown",
                     accountId: tx.accountId,
-                    currency: typeof acc === "object" ? acc.currency : undefined,
+                    currency: currencyCode,
+                    amountRange: amountRanges.get(currencyCode),
                     status: typeof stat === "object" ? stat.name : "Unknown",
                     statusId: tx.statusId,
                     tags: (tx.tagIds ?? []).map((id) => {
@@ -866,7 +881,16 @@ function TransactionsPageContent() {
                 };
             })
         }),
-        [windowTransactions, accounts, statuses, tags, aliasLookup, people, defaultCurrency]
+        [
+            windowTransactions,
+            accounts,
+            statuses,
+            tags,
+            aliasLookup,
+            people,
+            defaultCurrency,
+            amountRanges
+        ]
     );
 
     const automationContextFor = useCallback(
@@ -922,14 +946,10 @@ function TransactionsPageContent() {
             ? null
             : {
                   automation: automationContextFor(transaction),
-                  description:
-                      (transaction.descriptionAliasId
-                          ? aliasLookup.resolve(transaction.descriptionAliasId)?.name
-                          : undefined) ?? transaction.description,
                   id: transaction.id,
                   notes: transaction.notes
               };
-    }, [aliasLookup, automationContextFor, findTransaction, gridSnapshot.activeTransactionId]);
+    }, [automationContextFor, findTransaction, gridSnapshot.activeTransactionId]);
     const retained = useMemo(
         () => new Set(gridSnapshot.automation.pending.keys()),
         [gridSnapshot.automation.pending]

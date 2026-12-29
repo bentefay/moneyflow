@@ -74,6 +74,7 @@ import {
     readActiveFieldRules,
     readStoredFieldRules,
     readRuleReachSubjects,
+    rulesForReapplication,
     readActiveTransactionsWithSubjects,
     ruleMatchSubjectForTransaction,
     findRuleTransaction,
@@ -181,6 +182,11 @@ export interface SetFieldRuleReachInput {
     readonly deletedAtEpochMs?: number;
 }
 
+export interface ReapplyFieldRuleInput {
+    readonly id: string;
+    readonly retainedRuleIds?: ReadonlySet<string>;
+}
+
 export interface ExtendFieldRuleReachInput {
     readonly retainedRuleIds?: ReadonlySet<string>;
     readonly id: string;
@@ -260,10 +266,10 @@ export type CreateFieldRuleFromEditValue =
       }
     | { readonly kind: "cleared"; readonly rule: null };
 
-/** A rule write that also applied the rule's outputs to the rows it newly governs. */
+/** Application of a new, edited or unchanged rule to the rows it governs. */
 export interface FieldRuleApplicationValue {
     readonly rule: FieldRule;
-    /** Rows the rule was applied to: newly governed rows on which it wins at least one field. */
+    /** Rows on which at least one winning output differs. */
     readonly appliedCount: number;
     readonly entries: readonly BulkFieldRuleEntry[];
 }
@@ -1154,6 +1160,19 @@ function narrowFieldRule(
     if (first == null) return err({ type: "invalid-rule", issues: ["no output to narrow"] });
     for (const group of groups) writeRule(state, group);
     return ok({ rule: first, appliedCount: 0, entries: [] });
+}
+
+/** Reapply the saved rule in place without rewriting its definition or absorbing exceptions. */
+export function reapplyFieldRule(
+    state: VaultState,
+    input: ReapplyFieldRuleInput
+): FieldRuleMutationOutcome<FieldRuleApplicationValue> {
+    const rules = readActiveFieldRules(state, input.retainedRuleIds);
+    const rule = rules.find((candidate) => candidate.id === input.id);
+    if (!rule) return err({ type: "not-found", ruleId: input.id });
+    const applicable = rulesForReapplication(rules, input.id, state.descriptionAliases);
+    const rows = readActiveTransactionsWithSubjects(state, (subject) => ruleGoverns(rule, subject));
+    return ok(applyRuleToRows(state, rule, applicable, rows));
 }
 
 function applyRuleToRows(

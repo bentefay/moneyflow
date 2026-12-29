@@ -17,12 +17,14 @@ import { useDateLocale } from "@/components/providers/date-locale-provider";
 import { Button } from "@/components/ui/button";
 import { useTransientFlag } from "@/components/ui/use-transient-flag";
 import { type MemberDisplayName, memberDisplayLabel } from "@/lib/crdt/person";
+import type { AmountRange } from "@/lib/crdt/transaction-cursor";
 import { deriveEffectiveAllocations } from "@/lib/domain";
 import { cn } from "@/lib/utils";
 import { hashToColor } from "@/lib/utils/color";
 import { formatTransactionDate } from "@/lib/utils/date-format";
 
 import { type AllocationColumn, materializeAllocationRecord } from "./allocation-columns";
+import { amountTint } from "./amount-tint";
 import {
     INNER_CELL_FOCUS_CHROME,
     PARKED_ACTION_FOCUS_CHROME,
@@ -49,7 +51,7 @@ import {
     type DescriptionAliasOption
 } from "./cells/InlineEditableDescriptionAlias";
 import { InlineEditableStatus, type StatusOption } from "./cells/InlineEditableStatus";
-import { InlineEditableTags, type TagOption } from "./cells/InlineEditableTags";
+import { InlineEditableTags, TagPill, type TagOption } from "./cells/InlineEditableTags";
 import { PersonAllocationCell, PersonAllocationDisplay } from "./cells/PersonAllocationCell";
 import { TransactionGridCell } from "./cells/TransactionGridCell";
 import { DuplicateBadge, type ComparisonRow, type ResolveCopies } from "./DuplicateBadge";
@@ -81,6 +83,7 @@ export interface TransactionRowData {
     /** Amount in minor units (e.g., cents for USD) - stored as integer */
     /** Minor units, or `undefined` when the amount is blank */
     amount: number | undefined;
+    amountRange?: AmountRange;
     /** Immutable amount before the first edit of an imported transaction */
     originalAmount?: number;
     account?: string;
@@ -609,6 +612,10 @@ export function TransactionRow({
         );
     };
 
+    const rowStyle = {
+        gridTemplateColumns,
+        "--amount-tint": amountTint(effectiveData.amount, effectiveData.amountRange)
+    };
     return (
         <div ref={registerRowElement} className="flex flex-col" role="presentation">
             {/* Main row */}
@@ -626,7 +633,7 @@ export function TransactionRow({
 
                     className
                 )}
-                style={{ gridTemplateColumns }}
+                style={rowStyle}
                 role="row"
                 aria-rowindex={ariaRowIndex}
                 aria-selected={isSelected}
@@ -782,10 +789,16 @@ export function TransactionRow({
                 {/* Tags */}
                 {renderGridCell(
                     "tags",
-                    <span className="w-full min-w-0 truncate text-sm">
-                        {effectiveData.tags?.map((tag) => tag.name).join(", ") || "Add tags..."}
+                    <span
+                        className="flex w-full min-w-0 items-center gap-1 overflow-hidden"
+                        title={effectiveData.tags?.map((tag) => tag.name).join(", ")}
+                    >
+                        {effectiveData.tags?.map((tag) => (
+                            <TagPill key={tag.id} tag={tag} />
+                        ))}
                     </span>,
                     {
+                        ariaDescription: effectiveData.tags?.length ? undefined : "No tags",
                         editor: (
                             <InlineEditableTags
                                 value={effectiveData.tags?.map((t) => t.id) ?? []}
@@ -886,11 +899,19 @@ export function TransactionRow({
                         value={effectiveData.amount}
                         originalValue={effectiveData.originalAmount}
                         currency={effectiveData.currency}
+                        className={
+                            effectiveData.amountRange && effectiveData.amount
+                                ? effectiveData.amount < 0
+                                    ? "text-red-800 dark:text-red-300"
+                                    : "text-emerald-800 dark:text-emerald-300"
+                                : undefined
+                        }
                         data-testid="amount-display"
                     />,
                     {
                         ariaDescription: amountProvenance,
-                        className: "justify-end text-right",
+                        className:
+                            "justify-end text-right bg-(color:--amount-tint) data-[cell-content=editor]:bg-transparent",
                         editor: (
                             <InlineEditableAmount
                                 value={effectiveData.amount}

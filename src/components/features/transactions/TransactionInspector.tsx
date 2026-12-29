@@ -73,7 +73,6 @@ function maximumScrollTop(element: HTMLElement): number {
 /** The stable transaction identity and values rendered by the inspector. */
 export interface TransactionInspectorTransaction {
     readonly id: string;
-    readonly description: string;
     readonly notes: string;
     readonly automation?: TransactionInspectorAutomationContext;
 }
@@ -373,22 +372,15 @@ export function TransactionInspector({
                     data-testid="transaction-inspector-header"
                     className="bg-muted/30 border-border max-md:bg-background flex items-center gap-3 border-b px-4 py-2 max-md:sticky max-md:top-0 max-md:z-10 max-md:h-[50px] max-md:gap-1 max-md:px-2 max-md:py-0"
                 >
-                    <div className="min-w-0 flex-1 max-md:sr-only xl:flex xl:items-center xl:gap-3">
-                        <h2
-                            ref={registerHeading}
-                            className="shrink-0 text-sm leading-4 font-semibold xl:leading-5"
-                            data-testid="transaction-inspector-title"
-                            id="transaction-inspector-title"
-                            tabIndex={-1}
-                        >
-                            Transaction inspector
-                        </h2>
-                        {transaction != null && (
-                            <p className="text-muted-foreground truncate text-xs xl:border-l xl:pl-3">
-                                {transaction.description || "No description"}
-                            </p>
-                        )}
-                    </div>
+                    <h2
+                        ref={registerHeading}
+                        className="min-w-0 flex-1 text-sm font-semibold max-md:sr-only"
+                        data-testid="transaction-inspector-title"
+                        id="transaction-inspector-title"
+                        tabIndex={-1}
+                    >
+                        Transaction inspector
+                    </h2>
                     {dock && (
                         <>
                             <Tabs.List
@@ -457,19 +449,11 @@ export function TransactionInspector({
                         </div>
                     </InspectorPanel>
                 ) : (
-                    <div className="space-y-2 px-3 py-2 md:space-y-6 md:p-4">
-                        {dock && (
-                            <p
-                                className="text-foreground truncate text-sm font-medium"
-                                title={transaction.description}
-                            >
-                                {transaction.description || "No description"}
-                            </p>
-                        )}
+                    <div className="space-y-2 px-3 py-2 md:space-y-4 md:p-4">
                         <InspectorPanel name="Notes" mobile={dock != null}>
                             <section aria-labelledby="transaction-inspector-notes-title">
                                 <label
-                                    className="text-sm font-medium max-md:sr-only"
+                                    className="text-sm font-semibold max-md:sr-only"
                                     htmlFor="transaction-inspector-notes"
                                     id="transaction-inspector-notes-title"
                                 >
@@ -477,7 +461,8 @@ export function TransactionInspector({
                                 </label>
                                 <Textarea
                                     ref={registerNotes}
-                                    className="min-h-28 resize-y md:mt-2"
+                                    rows={1}
+                                    className="min-h-0 resize-none leading-5 md:mt-2"
                                     data-inspector-action="notes"
                                     data-testid="notes-editable"
                                     data-transaction-owner={transactionOwner}
@@ -485,7 +470,7 @@ export function TransactionInspector({
                                     onChange={(event) =>
                                         onNotesChange(transactionOwner, event.currentTarget.value)
                                     }
-                                    placeholder="Add notes or a memo..."
+                                    placeholder="Add notes…"
                                     value={transaction.notes}
                                 />
                             </section>
@@ -509,7 +494,7 @@ export function TransactionInspector({
                                 ) : (
                                     <div className="space-y-3">
                                         <h3
-                                            className="text-sm font-medium"
+                                            className="text-sm font-semibold"
                                             id="transaction-inspector-automation-title"
                                         >
                                             Automation

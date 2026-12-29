@@ -101,7 +101,9 @@ describe("transaction allocation grid", () => {
                 accountOwnerships={{ "person-a": 60, "person-z": 40 }}
             />
         );
-        expect(screen.getByTestId("allocation-cell-person-z")).toHaveTextContent("—");
+        expect(screen.getByTestId("allocation-cell-person-z")).toHaveTextContent(
+            /^Explicit: not stored/
+        );
         expect(screen.getByTestId("allocation-cell-person-z")).toHaveAccessibleDescription(
             /Explicit: not stored.*Effective: 30%.*Owner remainder: 75%/i
         );
@@ -121,7 +123,7 @@ describe("transaction allocation grid", () => {
         );
     });
 
-    it("shows explicit zero as 0%, blank as a dash, and keeps invalid semantics", () => {
+    it("shows explicit zero as 0%, unstored percentages as blank, and keeps invalid semantics", () => {
         const model = buildModel();
         const transactionData = {
             id: "tx-resting-allocation",
@@ -149,7 +151,7 @@ describe("transaction allocation grid", () => {
             />
         );
         const blank = screen.getByTestId("allocation-cell-person-a");
-        expect(blank.firstChild?.textContent).toBe("—");
+        expect(blank).toHaveTextContent(/^Explicit: not stored/);
         expect(blank).toHaveAccessibleDescription(/Explicit: not stored.*Effective: 100%/i);
 
         for (const [value, display] of [

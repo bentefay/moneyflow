@@ -46,7 +46,9 @@ export function RuleReachControl({
                 value={kind}
                 aria-describedby={hint ? id + kind + "-hint" : undefined}
             />
-            <Label htmlFor={id + kind}>{label}</Label>
+            <Label className="cursor-pointer leading-5 font-normal" htmlFor={id + kind}>
+                {label}
+            </Label>
             {hint ? (
                 <p id={id + kind + "-hint"} className="text-muted-foreground col-start-2 text-xs">
                     {hint}

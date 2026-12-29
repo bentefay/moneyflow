@@ -236,8 +236,8 @@ captured when the run starts, never when the report is written.
 ### Two instrument defects found in THIS revision, both while it was being built
 
 1. **A fixture check that could not fail.** It counted a row as tagged whenever the tags cell held
-   any text, and as allocated whenever an allocation cell held a digit. Both are true of every row —
-   the empty tags cell renders `Add tags...`, and an unallocated cell carries an sr-only
+   any text, and as allocated whenever an allocation cell held a digit. Both were true of every row
+   when the tags cell showed an empty-state prompt and unallocated cells carried an sr-only
    `Explicit: not stored. Effective: 0%. Owner remainder: 100%.` It reported **915 of 915 rows
    tagged and allocated**. It now requires the fixture's own tag names and `Explicit: <n>%`, and
    checks the RATE in both directions, so 100% fails as loudly as 0%. Measured after the fix:

@@ -153,6 +153,18 @@ describe("RuleEditor: create", () => {
         });
     });
 
+    it("shows Reapply only for a saved rule that would change rows", () => {
+        const onReapply = vi.fn();
+        const { rerender } = render(<RuleEditor {...props({ onReapply, populationCount: 0 })} />);
+        expect(screen.queryByTestId("rule-save")).toBeNull();
+        expect(screen.queryByTestId("rule-cancel")).toBeNull();
+        expect(screen.queryByTestId("rule-reapply")).toBeNull();
+        expect(screen.queryByTestId("rule-population")).toBeNull();
+        rerender(<RuleEditor {...props({ onReapply, populationCount: 2 })} />);
+        fireEvent.click(screen.getByRole("button", { name: "Reapply rule" }));
+        expect(onReapply).toHaveBeenCalledOnce();
+    });
+
     it("defaults the Apply label to Apply", () => {
         render(<RuleEditor {...props()} />);
         expect(screen.getByRole("button", { name: "Save" })).toBeInTheDocument();
@@ -185,9 +197,7 @@ describe("RuleEditor: edit with three outputs", () => {
     it("summarises each output's value", () => {
         render(<RuleEditor {...props()} />);
 
-        expect(screen.getByTestId("rule-output-descriptionAlias")).toHaveTextContent(
-            "rename to “Coffee”"
-        );
+        expect(screen.getByTestId("rule-output-descriptionAlias")).toHaveTextContent("Coffee");
         expect(screen.getByTestId("rule-output-tags")).toHaveTextContent("add #coffee");
         expect(screen.getByTestId("rule-output-allocation")).toHaveTextContent(
             "Alex 50% / Sam 50%"
@@ -216,7 +226,7 @@ describe("RuleEditor: edit with three outputs", () => {
             expect(card).toHaveTextContent("COFFEE SHOP 123");
             expect(card).toHaveTextContent("any account · any amount");
         }
-        expect(source).toHaveTextContent("Description: rename to “Coffee”");
+        expect(source).toHaveTextContent("Description: Coffee");
         expect(source).toHaveTextContent("Allocation: Alex 50% / Sam 50%");
         expect(source).not.toHaveTextContent("Tags:");
         expect(split).toHaveTextContent("Tags: add #coffee");
@@ -283,11 +293,11 @@ describe("RuleEditor: output value editors", () => {
             editor().querySelectorAll("fieldset"),
             (section) => section.querySelector(":scope > legend")?.textContent
         );
-        expect(sections).toEqual(["Matches", "Outputs", "Reach"]);
+        expect(sections).toEqual(["Matches", "Applies", "Reach"]);
     });
 
     it.each([
-        ["Description", "rename to “Coffee”", "rule-alias"],
+        ["Description", "Coffee", "rule-alias"],
         ["Tags", "add #coffee", "rule-tag-mode"],
         ["Allocation", "Alex 50% / Sam 50%", "rule-alloc-p-alex"]
     ])(
@@ -383,7 +393,7 @@ describe("RuleEditor: output value editors", () => {
             <RuleEditor
                 {...props({
                     draft: { ...THREE_OUTPUTS, outputs: {} },
-                    errors: { outputs: "Add at least one output." }
+                    errors: { outputs: "Add at least one action." }
                 })}
             />
         );
@@ -391,7 +401,7 @@ describe("RuleEditor: output value editors", () => {
     });
 });
 
-describe("RuleEditor: Add output", () => {
+describe("RuleEditor: Add action", () => {
     it("lists only the fields the draft has no output for and expands the added one", () => {
         const onAddOutput = vi.fn();
         const { rerender } = render(
@@ -403,7 +413,7 @@ describe("RuleEditor: Add output", () => {
             />
         );
 
-        openSelect(screen.getByRole("combobox", { name: "Add output" }));
+        openSelect(screen.getByRole("combobox", { name: "Add action" }));
         const listbox = screen.getByRole("listbox");
         expect(
             within(listbox)
@@ -431,7 +441,7 @@ describe("RuleEditor: Add output", () => {
 
     it("is absent when every field already has an output", () => {
         render(<RuleEditor {...props()} />);
-        expect(screen.queryByRole("combobox", { name: "Add output" })).toBeNull();
+        expect(screen.queryByRole("combobox", { name: "Add action" })).toBeNull();
     });
 });
 
@@ -469,15 +479,15 @@ describe("RuleEditor: pending field", () => {
         expect(screen.getByTestId("rule-tag-mode")).toBeVisible();
         expect(screen.getByTestId("rule-tag-tag-coffee")).toHaveAttribute("aria-pressed", "true");
         expect(screen.queryByRole("button", { name: "Edit Description" })).toBeNull();
-        expect(screen.queryByRole("combobox", { name: "Add output" })).toBeNull();
+        expect(screen.queryByRole("combobox", { name: "Add action" })).toBeNull();
     });
 
-    it("keeps Edit and Add output when not locked, because Apply writes the whole draft", () => {
+    it("keeps Edit and Add action when not locked, because Apply writes the whole draft", () => {
         render(<RuleEditor {...props({ draft: TWO_OUTPUTS, pendingField: "tags" })} />);
 
         expect(within(screen.getByTestId("rule-output-tags")).getByText("pending")).toBeVisible();
         expect(screen.getByRole("button", { name: "Edit Description" })).toBeVisible();
-        expect(screen.getByRole("combobox", { name: "Add output" })).toBeVisible();
+        expect(screen.getByRole("combobox", { name: "Add action" })).toBeVisible();
         expect(screen.queryByRole("button", { name: /^split/i })).toBeNull();
     });
 
@@ -697,7 +707,7 @@ describe("RuleEditor: portals", () => {
             screen.getByRole("combobox", { name: "Only this account" }),
             screen.getByRole("combobox", { name: "Description alias to apply" }),
             screen.getByRole("combobox", { name: "Tag mode" }),
-            screen.getByRole("combobox", { name: "Add output" })
+            screen.getByRole("combobox", { name: "Add action" })
         ];
         for (const trigger of triggers) {
             registerPortal.mockClear();
@@ -750,7 +760,7 @@ describe("RuleEditor: keyboard", () => {
             screen.getByRole("combobox", { name: "Tag mode" }),
             screen.getByRole("button", { name: "coffee" }),
             screen.getByRole("button", { name: "work" }),
-            screen.getByRole("combobox", { name: "Add output" }),
+            screen.getByRole("combobox", { name: "Add action" }),
             // A radiogroup is one Tab stop, which forwards focus to its checked radio.
             screen.getByRole("radiogroup", { name: "Rule reach" }),
 

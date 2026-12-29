@@ -35,6 +35,14 @@ import type { DescriptionAliasNameResolver } from "@/lib/domain/description-alia
 import { compareTransactionOrder } from "./queries";
 import { isPublicTransaction } from "./schema";
 import type { DayBucket, MonthBucket, Transaction, TransactionStore } from "./schema";
+import {
+    addLiveAmount,
+    rollUpAmounts,
+    amountsInWindow,
+    type AccountAmounts,
+    type DailyAmounts,
+    type DayAmounts
+} from "./transaction-amount-index";
 import { preferCanonicalTransaction } from "./transaction-canonical-key";
 
 // ============================================
@@ -80,19 +88,29 @@ export interface DayBucketEntry {
 }
 
 /** Every day bucket for one calendar date, across all accounts. */
-export interface DateGroup {
-    /** `year * 10000 + month * 100 + day`: order-equivalent to `Temporal.PlainDate.compare`. */
-    readonly dateKey: number;
+export interface DateGroup extends DailyAmounts {
     readonly entries: readonly DayBucketEntry[];
 }
 
 export interface TransactionIndex {
+    readonly amountsByAccount: ReadonlyMap<string, AccountAmounts>;
     /** Calendar dates holding at least one day bucket, newest first. */
     readonly dateGroups: readonly DateGroup[];
     /** Winning physical copy per logical transaction id, excluding maintenance shadows. */
     readonly canonicalById: ReadonlyMap<string, Transaction>;
     /** Physical transactions in the hierarchy, including losing copies and shadows. */
     readonly physicalTransactionCount: number;
+}
+
+/** Largest absolute amount per sign in minor units. A missing sign has a zero maximum. */
+export interface AmountRange {
+    readonly debit: number;
+    readonly credit: number;
+}
+
+interface AccountAmountRanges {
+    /** Covers every matching row, independently of which windows have been read. */
+    readonly amountRangesByAccount: ReadonlyMap<string, AmountRange>;
 }
 
 export interface TransactionCursor {
@@ -177,7 +195,11 @@ export function buildTransactionIndex(
     instrumentation?: CursorInstrumentation
 ): TransactionIndex {
     const canonicalById = new Map<string, Transaction>();
-    const entriesByDateKey = new Map<number, DayBucketEntry[]>();
+    const byDate = new Map<
+        number,
+        { entries: DayBucketEntry[]; liveByAccount: Map<string, DayAmounts> }
+    >();
+    const supersededDates = new Set<number>();
 
     for (const accountId of Object.keys(store)) {
         const tree = store[accountId];
@@ -193,33 +215,52 @@ export function buildTransactionIndex(
                     (dayBucket) => dayBucket.day
                 )) {
                     const dateKey = toDateKey(yearBucket.year, month, day);
-                    const entries = entriesByDateKey.get(dateKey) ?? [];
+                    const group = byDate.get(dateKey) ?? {
+                        entries: [],
+                        liveByAccount: new Map<string, DayAmounts>()
+                    };
+                    byDate.set(dateKey, group);
 
                     for (const bucket of dayBuckets) {
-                        entries.push({ accountId, bucket });
+                        group.entries.push({ accountId, bucket });
 
                         for (const transaction of bucket.transactions) {
                             instrumentation?.onTransactionVisited();
                             if (!isPublicTransaction(transaction)) continue;
                             const existing = canonicalById.get(transaction.id);
-                            canonicalById.set(
-                                transaction.id,
-                                existing
-                                    ? preferCanonicalTransaction(existing, transaction)
-                                    : transaction
-                            );
+                            if (existing) {
+                                if (preferCanonicalTransaction(existing, transaction) === existing)
+                                    continue;
+                                supersededDates.add(toDateKeyOfDate(existing.date));
+                            }
+                            canonicalById.set(transaction.id, transaction);
+                            addLiveAmount(group.liveByAccount, dateKey, transaction);
                         }
                     }
-
-                    entriesByDateKey.set(dateKey, entries);
                 }
             }
         }
     }
 
-    const dateGroups = [...entriesByDateKey]
+    // A later winner may remove an earlier day's minimum or maximum. Only those dates
+    // need a second pass once every concurrent move has been resolved.
+    for (const dateKey of supersededDates) {
+        const group = byDate.get(dateKey);
+        if (!group) continue;
+        group.liveByAccount.clear();
+        for (const { bucket } of group.entries) {
+            for (const transaction of bucket.transactions) {
+                instrumentation?.onTransactionVisited();
+                if (canonicalById.get(transaction.id) === transaction) {
+                    addLiveAmount(group.liveByAccount, dateKey, transaction);
+                }
+            }
+        }
+    }
+
+    const dateGroups = [...byDate]
         .sort(([left], [right]) => right - left)
-        .map(([dateKey, entries]) => ({ dateKey, entries }));
+        .map(([dateKey, group]) => ({ dateKey, ...group }));
 
     const physicalTransactionCount = dateGroups.reduce(
         (total, group) =>
@@ -230,7 +271,12 @@ export function buildTransactionIndex(
         0
     );
 
-    return { dateGroups, canonicalById, physicalTransactionCount };
+    return {
+        dateGroups,
+        canonicalById,
+        physicalTransactionCount,
+        amountsByAccount: rollUpAmounts(dateGroups)
+    };
 }
 
 // ============================================
@@ -335,7 +381,7 @@ function createSearchCheck(
  * `startOffsets[i]` is the number of matches before `dateGroups[groupIndexes[i]]`, so locating an
  * arbitrary index is a binary search over dates rather than a walk over transactions.
  */
-interface Census {
+interface Census extends AccountAmountRanges {
     readonly groupIndexes: readonly number[];
     readonly startOffsets: readonly number[];
     readonly total: number;
@@ -382,37 +428,95 @@ function lowerBound(
     return search(0, dateGroups.length);
 }
 
+function canUseLiveAmounts(filter: TransactionFilter): boolean {
+    return (
+        filter.excludeDeleted !== false &&
+        !filter.search &&
+        !filter.showDuplicatesOnly &&
+        !filter.tagIds?.length &&
+        !filter.personIds?.length &&
+        !filter.statusIds?.length
+    );
+}
+
+function countLiveRows(group: DateGroup, accountIds: ReadonlySet<string> | undefined) {
+    let count = 0;
+    for (const [id, summary] of group.liveByAccount) {
+        if (!accountIds || accountIds.has(id)) count += summary.count;
+    }
+    return count;
+}
+
 function buildCensus(
     index: TransactionIndex,
     window: DateWindow,
     accountIds: ReadonlySet<string> | undefined,
-    matches: TransactionPredicate
+    matches: TransactionPredicate,
+    useLiveAmounts: boolean
 ): Census {
+    const amountRangesByAccount = new Map<string, AmountRange>();
     const groupIndexes: number[] = [];
     const startOffsets: number[] = [];
     let total = 0;
 
+    if (useLiveAmounts && window.firstIndex < window.endIndex) {
+        const start = index.dateGroups[window.endIndex - 1].dateKey;
+        const end = index.dateGroups[window.firstIndex].dateKey;
+        for (const [id, account] of index.amountsByAccount) {
+            if (accountIds && !accountIds.has(id)) continue;
+            const summary = amountsInWindow(account, start, end);
+            if (!summary.count) continue;
+            amountRangesByAccount.set(id, {
+                debit: Math.max(0, -(summary.min ?? 0)),
+                credit: Math.max(0, summary.max ?? 0)
+            });
+        }
+    }
+
     for (let groupIndex = window.firstIndex; groupIndex < window.endIndex; groupIndex++) {
-        const count = countGroupMatches(index.dateGroups[groupIndex], accountIds, matches);
+        const count = useLiveAmounts
+            ? countLiveRows(index.dateGroups[groupIndex], accountIds)
+            : countGroupMatches(
+                  index.dateGroups[groupIndex],
+                  accountIds,
+                  matches,
+                  amountRangesByAccount
+              );
         if (count === 0) continue;
         groupIndexes.push(groupIndex);
         startOffsets.push(total);
         total += count;
     }
 
-    return { groupIndexes, startOffsets, total };
+    return { groupIndexes, startOffsets, total, amountRangesByAccount };
 }
 
 function countGroupMatches(
     group: DateGroup,
     accountIds: ReadonlySet<string> | undefined,
-    matches: TransactionPredicate
+    matches: TransactionPredicate,
+    amountRangesByAccount: Map<string, AmountRange>
 ): number {
     let count = 0;
     for (const entry of group.entries) {
         if (accountIds && !accountIds.has(entry.accountId)) continue;
+        // Update the account at most once per day bucket, even if several rows set a new maximum.
+        const previous = amountRangesByAccount.get(entry.accountId);
+        let debit = previous?.debit ?? 0;
+        let credit = previous?.credit ?? 0;
+        const before = count;
         for (const transaction of entry.bucket.transactions) {
-            if (matches(transaction)) count += 1;
+            if (!matches(transaction)) continue;
+            count += 1;
+            const amount = transaction.amount ?? 0;
+            debit = Math.max(debit, -amount);
+            credit = Math.max(credit, amount);
+        }
+        if (
+            count !== before &&
+            (previous == null || previous.debit !== debit || previous.credit !== credit)
+        ) {
+            amountRangesByAccount.set(entry.accountId, { debit, credit });
         }
     }
     return count;
@@ -472,7 +576,7 @@ export function createTransactionCursor(
     index: TransactionIndex,
     filter: TransactionFilter = {},
     instrumentation?: CursorInstrumentation
-): TransactionCursor {
+): TransactionCursor & AccountAmountRanges {
     const passesFilter = createTransactionFilterPredicate(filter);
     const accountIds = toLookupSet(filter.accountIds);
 
@@ -487,7 +591,8 @@ export function createTransactionCursor(
         index,
         findDateWindow(index.dateGroups, filter),
         accountIds,
-        matches
+        matches,
+        canUseLiveAmounts(filter)
     );
 
     const orderEntry = (entryIndex: number): readonly Transaction[] =>
@@ -551,6 +656,7 @@ export function createTransactionCursor(
 
     return {
         count: census.total,
+        amountRangesByAccount: census.amountRangesByAccount,
         slice,
         includes,
         indexOf,

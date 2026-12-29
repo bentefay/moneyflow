@@ -48,9 +48,9 @@ async function openCreateEditor(page: Page): Promise<Locator> {
     return editor;
 }
 
-/** Add an output to the open editor through its Add output select. */
+/** Add an output to the open editor through its Add action select. */
 async function addOutput(page: Page, label: "Description" | "Tags" | "Allocation"): Promise<void> {
-    await page.getByRole("combobox", { name: "Add output" }).click();
+    await page.getByRole("combobox", { name: "Add action" }).click();
     await page.getByRole("option", { name: label, exact: true }).click();
 }
 
@@ -104,10 +104,13 @@ test.describe("Automations", () => {
             ).toBeVisible();
         });
 
-        await test.step("cancel leaves the list beside the empty inspector", async () => {
+        await test.step("closing an unchanged rule leaves the list beside the empty inspector", async () => {
             const list = page.getByTestId("rule-list");
             const width = await list.evaluate((element) => element.clientWidth);
-            await page.getByRole("button", { name: "Cancel", exact: true }).click();
+            await expect(page.getByTestId("rule-save")).toHaveCount(0);
+            await expect(page.getByTestId("rule-cancel")).toHaveCount(0);
+            await expect(page.getByTestId("rule-reapply")).toHaveCount(0);
+            await page.getByRole("button", { name: "Close", exact: true }).click();
             await expect(page.getByText("Select a rule to see its details.")).toBeVisible();
             expect(await list.evaluate((element) => element.clientWidth)).toBe(width);
         });

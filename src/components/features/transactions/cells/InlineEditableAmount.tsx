@@ -103,7 +103,7 @@ export function originalAmountDescription(
 }
 
 export function amountColorClass(value: number | undefined): string {
-    if (value == null) return "text-muted-foreground";
+    if (!value) return "text-muted-foreground";
     return value < 0 ? "text-red-600 dark:text-red-400" : "text-green-700 dark:text-green-400";
 }
 
