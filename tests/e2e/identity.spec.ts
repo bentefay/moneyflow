@@ -544,6 +544,16 @@ test.describe("Identity", () => {
             await expect(credential).toHaveAttribute("autocomplete", "current-password");
         });
 
+        await test.step("focus the visible whole phrase field and preserve spaces while typing", async () => {
+            await waitForUnlockHydration(page);
+            await expect(credential).toBeFocused();
+            await expect(credential).toBeInViewport({ ratio: 1 });
+            await credential.pressSequentially("abandon about");
+            await expect(credential).toHaveValue("abandon about");
+            await expect(page.getByTestId("seed-word-input-1")).toHaveValue("about");
+            await credential.clear();
+        });
+
         await test.step("word inputs never advertise themselves as passwords", async () => {
             const wordInputs = page.locator('[data-testid^="seed-word-input-"]');
             expect(await wordInputs.count()).toBe(12);

@@ -19,6 +19,7 @@ import type { PasskeyCapability, PasskeyError } from "@/hooks/use-passkey";
 export interface PasskeyUnlockButtonProps {
     capability: PasskeyCapability;
     isBusy: boolean;
+    disabled?: boolean;
     error: PasskeyError | null;
     onUnlock: () => void;
     className?: string;
@@ -27,6 +28,7 @@ export interface PasskeyUnlockButtonProps {
 export function PasskeyUnlockButton({
     capability,
     isBusy,
+    disabled,
     error,
     onUnlock,
     className
@@ -63,13 +65,14 @@ export function PasskeyUnlockButton({
                 size="lg"
                 variant="outline"
                 className="w-full gap-2"
-                disabled={isBusy}
+                disabled={disabled || isBusy}
+                aria-busy={isBusy}
                 onClick={onUnlock}
             >
                 {isBusy ? (
                     <>
                         <Loader2 className="h-4 w-4 animate-spin" />
-                        Waiting for passkey...
+                        Unlocking with passkey...
                     </>
                 ) : (
                     <>

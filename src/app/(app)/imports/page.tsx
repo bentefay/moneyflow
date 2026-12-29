@@ -133,7 +133,7 @@ export default function ImportsPage() {
             />
 
             {/* Page header */}
-            <div className="border-b px-6 py-4">
+            <div className="border-b px-3 py-4 md:px-6">
                 <div className="flex items-center justify-between">
                     <div>
                         <h1 className="text-2xl font-semibold">Imports</h1>
@@ -173,7 +173,7 @@ export default function ImportsPage() {
                 />
             )}
             {/* Imports table */}
-            <div className="flex-1 overflow-auto p-6">
+            <div className="flex-1 overflow-auto px-3 py-6 md:px-6">
                 <ImportsTable imports={imports} onDeleteImport={handleDeleteImport} />
             </div>
         </ImportDropTarget>

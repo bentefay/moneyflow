@@ -42,6 +42,7 @@ import {
 import { ImportFileTransferProvider } from "@/components/features/import/ImportFileTransferProvider";
 import { PresenceAvatarGroup } from "@/components/features/presence/PresenceAvatarGroup";
 import { UndoCommands, UndoControls } from "@/components/features/undo/UndoControls";
+import { VaultLoading } from "@/components/features/vault/VaultLoading";
 import { VaultSelector } from "@/components/features/vault/VaultSelector";
 import { ActiveVaultProvider } from "@/components/providers/active-vault-provider";
 import { DateLocaleProvider } from "@/components/providers/date-locale-provider";
@@ -97,13 +98,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
     }, []);
 
     return (
-        <AuthGuard
-            fallback={
-                <div className="flex h-screen items-center justify-center">
-                    <div className="border-primary h-8 w-8 animate-spin rounded-full border-4 border-t-transparent" />
-                </div>
-            }
-        >
+        <AuthGuard fallback={<VaultLoading />}>
             <ActiveVaultProvider>
                 <SyncStatusProvider>
                     <VaultProvider registerDisconnect={registerVaultDisconnect}>
@@ -242,7 +237,7 @@ function AppLayoutContent({
             <UndoCommands />
             <GlobalCommands />
             {/* Mobile Top Bar */}
-            <header className="bg-card flex h-14 items-center justify-between border-b px-4 md:hidden">
+            <header className="bg-card flex h-14 items-center justify-between border-b px-3 md:hidden">
                 {/* Logo */}
                 <Link href="/transactions" className="text-lg font-semibold">
                     MoneyTag

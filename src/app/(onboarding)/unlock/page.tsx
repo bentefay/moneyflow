@@ -30,14 +30,9 @@ import { usePasskey } from "@/hooks/use-passkey";
 export default function UnlockPage() {
     const router = useRouter();
     const { status, unlock, error, clearError } = useIdentity();
-    const {
-        capability,
-        isBusy: isPasskeyBusy,
-        error: passkeyError,
-        unlockWithPasskey
-    } = usePasskey();
+    const { capability, error: passkeyError, unlockWithPasskey } = usePasskey();
 
-    const [isUnlocking, setIsUnlocking] = useState(false);
+    const [unlocking, setUnlocking] = useState<"phrase" | "passkey" | null>(null);
     const [showAnimation, setShowAnimation] = useState(false);
 
     // -------------------------------------------------------------------------
@@ -45,10 +40,11 @@ export default function UnlockPage() {
     // -------------------------------------------------------------------------
 
     useEffect(() => {
-        if (status === "unlocked" && !showAnimation) {
+        // An in-flight unlock owns its navigation, including the full reload for passkeys.
+        if (status === "unlocked" && unlocking == null) {
             router.replace("/transactions");
         }
-    }, [status, showAnimation, router]);
+    }, [status, unlocking, router]);
 
     // -------------------------------------------------------------------------
     // Handle unlock
@@ -56,7 +52,7 @@ export default function UnlockPage() {
 
     const handleUnlock = useCallback(
         async (phrase: string) => {
-            setIsUnlocking(true);
+            setUnlocking("phrase");
             clearError();
 
             try {
@@ -65,7 +61,7 @@ export default function UnlockPage() {
                 setShowAnimation(true);
             } catch {
                 // Error is handled by useIdentity hook
-                setIsUnlocking(false);
+                setUnlocking(null);
             }
         },
         [unlock, clearError]
@@ -76,6 +72,7 @@ export default function UnlockPage() {
     // -------------------------------------------------------------------------
 
     const handlePasskeyUnlock = useCallback(async () => {
+        setUnlocking("passkey");
         try {
             await unlockWithPasskey();
             // A passkey unlock installs the same identity a recovery phrase would, so the
@@ -85,6 +82,7 @@ export default function UnlockPage() {
             window.location.assign("/transactions");
         } catch {
             // Surfaced through the passkey hook's error state.
+            setUnlocking(null);
         }
     }, [unlockWithPasskey]);
 
@@ -117,21 +115,18 @@ export default function UnlockPage() {
                             revealing: 500
                         }}
                     >
-                        <UnlockCircle
-                            onUnlock={handleUnlock}
-                            isUnlocking={isUnlocking && !showAnimation}
-                            error={error}
-                        />
+                        <UnlockCircle onUnlock={handleUnlock} isUnlocking error={error} />
                     </UnlockAnimation>
                 ) : (
                     <UnlockCircle
                         onUnlock={handleUnlock}
-                        isUnlocking={isUnlocking}
+                        isUnlocking={unlocking != null}
                         error={error}
                         passkeyOption={
                             <PasskeyUnlockButton
                                 capability={capability}
-                                isBusy={isPasskeyBusy}
+                                isBusy={unlocking === "passkey"}
+                                disabled={unlocking === "phrase"}
                                 error={passkeyError}
                                 onUnlock={handlePasskeyUnlock}
                             />

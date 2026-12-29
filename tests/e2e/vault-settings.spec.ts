@@ -254,6 +254,15 @@ test.describe("Vault Settings", () => {
                 await expect(selector).toContainText(/automatic/i);
             });
 
+            await test.step("keep the date selector inside the mobile settings gutters", async () => {
+                await page.setViewportSize({ width: 320, height: 720 });
+                await selector.scrollIntoViewIfNeeded();
+                await expect(selector).toBeInViewport({ ratio: 1 });
+                const bounds = await selector.boundingBox();
+                expect(bounds?.x).toBeGreaterThanOrEqual(12);
+                expect((bounds?.x ?? 0) + (bounds?.width ?? 0)).toBeLessThanOrEqual(308);
+            });
+
             await test.step("choose an explicit date format", async () => {
                 await chooseDateFormat(page, /day first/i);
                 await expect(selector).toContainText(/day first/i);

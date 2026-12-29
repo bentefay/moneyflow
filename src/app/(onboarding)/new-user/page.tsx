@@ -57,7 +57,7 @@ export default function NewUserPage() {
     const [step, setStep] = useState<Step>("intro");
     const [mnemonic, setMnemonic] = useState<string | null>(null);
     const [isConfirmed, setIsConfirmed] = useState(false);
-    const [isCreating, setIsCreating] = useState(false);
+    const [creating, setCreating] = useState<"phrase" | "passkey" | null>(null);
     const [isRegistering, setIsRegistering] = useState(false);
 
     // Store the generated identity so we can register it later
@@ -68,7 +68,7 @@ export default function NewUserPage() {
     // -------------------------------------------------------------------------
 
     const handleGenerate = useCallback(async () => {
-        setIsCreating(true);
+        setCreating("phrase");
         try {
             const identity = await generateNew();
             pendingIdentity.current = identity;
@@ -77,7 +77,7 @@ export default function NewUserPage() {
         } catch {
             // Error is handled by useIdentity hook
         } finally {
-            setIsCreating(false);
+            setCreating(null);
         }
     }, [generateNew]);
 
@@ -93,6 +93,8 @@ export default function NewUserPage() {
     // registered until the credential exists. The session install that the protected registration
     // procedures require is the one exception, and it is client-only and reversible.
     const handleCreateWithPasskey = useCallback(async () => {
+        // The ceremony covers only part of creation. Keep both options locked through cleanup.
+        setCreating("passkey");
         let masterSecret: Uint8Array | null = null;
         let credentialId: string | null = null;
         let attempted: NewIdentity | null = null;
@@ -125,12 +127,14 @@ export default function NewUserPage() {
             // Errors surface through the useIdentity and usePasskey hooks.
         } finally {
             if (masterSecret) zeroize(masterSecret);
+            setCreating(null);
         }
     }, [generateNew, registerIdentity, registerPasskey, revokeCredentialMutation]);
 
     // The phrase is held only for this step and never persisted; navigating away discards it.
     const handlePasskeyPhraseAcknowledged = useCallback(() => {
         setMnemonic(null);
+        setStep("complete");
         // Changing identity invalidates all in-memory authenticated state, so a full navigation
         // is used for the same reason as the recovery-phrase branch below.
         // eslint-disable-next-line @next/next/no-location-assign-relative-destination -- a full document navigation is the point: client-side routing would keep the previous identity's in-memory state and React Query cache alive across an identity change.
@@ -242,13 +246,16 @@ export default function NewUserPage() {
                                             data-testid="passkey-create-button"
                                             size="lg"
                                             onClick={handleCreateWithPasskey}
-                                            disabled={isPasskeyBusy || isCreating}
+                                            disabled={creating != null}
+                                            aria-busy={creating === "passkey"}
                                             className="w-full gap-2"
                                         >
-                                            {isPasskeyBusy ? (
+                                            {creating === "passkey" ? (
                                                 <>
                                                     <Loader2 className="h-4 w-4 animate-spin" />
-                                                    Waiting for passkey...
+                                                    {isPasskeyBusy
+                                                        ? "Waiting for passkey..."
+                                                        : "Creating account..."}
                                                 </>
                                             ) : (
                                                 <>
@@ -276,10 +283,10 @@ export default function NewUserPage() {
                                 size="lg"
                                 variant={capability === "supported" ? "outline" : "default"}
                                 onClick={handleGenerate}
-                                disabled={isCreating || isPasskeyBusy}
+                                disabled={creating != null}
                                 className="w-full gap-2"
                             >
-                                {isCreating ? (
+                                {creating === "phrase" ? (
                                     <>
                                         <Loader2 className="h-4 w-4 animate-spin" />
                                         Generating...
@@ -406,8 +413,8 @@ export default function NewUserPage() {
                         </div>
                         <div>
                             <h1 className="text-2xl font-bold">You&apos;re all set!</h1>
-                            <p className="text-muted-foreground mt-1">
-                                Redirecting to your dashboard...
+                            <p role="status" className="text-muted-foreground mt-1">
+                                Opening your vault…
                             </p>
                         </div>
                         <Loader2 className="text-muted-foreground h-6 w-6 animate-spin" />

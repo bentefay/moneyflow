@@ -36,7 +36,7 @@ export interface DateFormatSelectorProps {
 
 /** What each option is called. The example beside it is computed, not written here. */
 const PREFERENCE_LABELS: Record<DateFormatPreference, string> = {
-    automatic: "Automatic — match my browser",
+    automatic: "Automatic",
     dayFirst: "Day first",
     monthFirst: "Month first",
     yearFirst: "Year first"

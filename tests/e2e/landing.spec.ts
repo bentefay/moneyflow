@@ -80,30 +80,65 @@ test.describe("Public landing page", () => {
         });
     });
 
-    test("reaches vault creation through the mobile menu", async ({ page }) => {
-        await page.setViewportSize(MOBILE);
+    test("keeps both vault actions outside the mobile section menu", async ({ page }) => {
+        await page.setViewportSize({ width: 360, height: 800 });
         await page.goto("/");
 
-        const trigger = page.getByRole("button", { name: /open main menu/i });
+        const header = page.getByRole("banner");
+        const unlock = header.getByRole("link", { name: "Unlock" });
+        const create = header.getByRole("link", { name: "Create", exact: true });
+        const trigger = header.getByRole("button", { name: /open main menu/i });
         const menu = page.getByRole("dialog", { name: /main menu/i });
-        await trigger.click();
-        await expect(menu.getByRole("link", { name: /security/i })).toBeInViewport();
-        await page.keyboard.press("Escape");
-        await expect(trigger).toBeFocused();
-        await test.step("reach every menu link on a short screen", async () => {
+        for (const action of [unlock, create, trigger]) {
+            await expect(action).toBeInViewport({ ratio: 1 });
+            expect(
+                await action.evaluate((el) => Math.min(el.clientWidth, el.clientHeight))
+            ).toBeGreaterThanOrEqual(44);
+        }
+
+        await test.step("dismiss with Escape or an outside click", async () => {
+            await expect(trigger).toBeEnabled();
+            await trigger.press("Enter");
+            await expect(menu).toBeVisible();
+            await page.keyboard.press("Escape");
+            await expect(menu).toBeHidden();
+            await expect(trigger).toBeFocused();
+            await trigger.click();
+            await expect(menu).toBeVisible();
+            await page.getByRole("heading", { level: 1 }).click({ position: { x: 5, y: 5 } });
+            await expect(menu).toBeHidden();
+        });
+
+        await test.step("reach both sections on a short screen", async () => {
             await page.setViewportSize({ width: 568, height: 240 });
             await trigger.click();
             const links = menu.getByRole("link");
-            await expect(links).toHaveCount(4);
+            await expect(links).toHaveCount(2);
             for (const link of await links.all()) {
-                await link.scrollIntoViewIfNeeded();
                 await expect(link).toBeInViewport({ ratio: 1 });
             }
-            await menu.getByRole("link", { name: /create a vault/i }).click();
+            await menu.getByRole("link", { name: /what it does/i }).click();
+            await expect(menu).toBeHidden();
+            await expect(page).toHaveURL(/#features$/);
+            await expect(page.locator("#features h2")).toBeInViewport();
+
+            await trigger.click();
+            await menu.getByRole("link", { name: /security/i }).press("Enter");
+            await expect(menu).toBeHidden();
+            await expect(page).toHaveURL(/#security$/);
+            await expect(page.locator("#security h2")).toBeInViewport();
+            await page.goBack();
+            await expect(page).toHaveURL(/#features$/);
+            await expect(page.locator("#features h2")).toBeInViewport();
         });
 
+        await page.setViewportSize(MOBILE);
+        await unlock.click();
+        await page.waitForURL("**/unlock");
+        await page.goBack();
+        await create.click();
         await page.waitForURL("**/new-user");
-        await expect(page.locator('[data-testid="generate-button"]')).toBeVisible();
+        await expect(page.getByTestId("generate-button")).toBeVisible();
     });
 
     test("keeps the primary call to action reachable without horizontal overflow on mobile", async ({

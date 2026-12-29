@@ -210,7 +210,6 @@ export function PasskeyManager() {
                                     <SeedPhraseInput
                                         value={revokePhrase}
                                         onChange={setRevokePhrase}
-                                        autoFocus={false}
                                     />
                                     {revokePhraseError && (
                                         <p

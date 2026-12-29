@@ -10,7 +10,7 @@
  * - Real-time validation per word (BIP39 wordlist)
  * - Paste support (splits clipboard into fields)
  * - Tab navigation between fields
- * - Auto-focus first empty field
+ * - Auto-focus the whole-phrase credential
  * - Visual feedback for valid/invalid words
  * - Overall phrase validation indicator
  */
@@ -56,7 +56,7 @@ export interface SeedPhraseInputProps {
     /** Additional className for the container */
     className?: string;
 
-    /** Whether to auto-focus the first input */
+    /** Whether to focus the password manager field on mount */
     autoFocus?: boolean;
 
     /** Whether the component is disabled */
@@ -98,6 +98,7 @@ export function SeedPhraseInput({
 
     const [words, setWords] = useState<string[]>(initialWords);
     const inputRefs = useRef<(HTMLInputElement | null)[]>([]);
+    const [maskWords, setMaskWords] = useState(Boolean(value));
     const canonicalRef = useRef<HTMLInputElement | null>(null);
 
     // Sync external value changes - intentional controlled input pattern
@@ -106,11 +107,9 @@ export function SeedPhraseInput({
         setWords(splitPhraseIntoWordSlots(value));
     }, [value]);
 
-    // Auto-focus first input
+    // Managers offer a saved login on the password input, not the individual word slots.
     useEffect(() => {
-        if (autoFocus && inputRefs.current[0]) {
-            inputRefs.current[0].focus();
-        }
+        if (autoFocus) canonicalRef.current?.focus({ preventScroll: true });
     }, [autoFocus]);
 
     // -------------------------------------------------------------------------
@@ -186,6 +185,7 @@ export function SeedPhraseInput({
         const prefilled = canonicalRef.current?.value ?? "";
         if (!prefilled) return;
 
+        setMaskWords(true);
         const prefilledWords = splitPhraseIntoWordSlots(prefilled);
         setWords(prefilledWords);
         emitChangeRef.current(prefilledWords);
@@ -197,6 +197,7 @@ export function SeedPhraseInput({
 
     const handleCanonicalChange = useCallback(
         (phrase: string) => {
+            setMaskWords(Boolean(phrase));
             const newWords = splitPhraseIntoWordSlots(phrase);
             setWords(newWords);
             emitChange(newWords);
@@ -295,13 +296,14 @@ export function SeedPhraseInput({
                 label="Recovery phrase"
                 onValueChange={handleCanonicalChange}
                 fieldRef={canonicalRef}
+                disabled={disabled}
             />
 
             {/* Progress indicator */}
-            <div className="flex items-center justify-between text-sm">
+            <div className="flex flex-wrap items-center justify-between gap-1 text-xs sm:text-sm">
                 <span className="text-muted-foreground">{filledCount} of 12 words entered</span>
                 {isComplete && (
-                    <span className="flex items-center gap-1 text-green-600 dark:text-green-400">
+                    <span className="flex items-center gap-1 text-green-700 dark:text-green-400">
                         <CheckCircle2 className="h-4 w-4" />
                         Valid recovery phrase
                     </span>
@@ -338,7 +340,9 @@ export function SeedPhraseInput({
                                 aria-invalid={showError}
                                 data-testid={`seed-word-input-${index}`}
                                 className={cn(
-                                    "bg-background/80 font-mono",
+                                    "bg-background/80 px-1.5 font-mono sm:pr-6",
+                                    maskWords &&
+                                        "[-webkit-text-security:disc] focus:[-webkit-text-security:none]",
                                     showError &&
                                         "border-destructive focus-visible:ring-destructive",
                                     showValid && "border-green-500 focus-visible:ring-green-500"
@@ -353,17 +357,11 @@ export function SeedPhraseInput({
                                 data-bwignore
                                 data-lpignore="true"
                             />
-                            {/* Word number badge */}
-                            <span
-                                className={cn(
-                                    "text-muted-foreground absolute top-1/2 left-2 -translate-y-1/2 text-xs font-medium",
-                                    "pointer-events-none"
-                                )}
-                            >
-                                {/* Using sr-only for accessibility but keeping visual numbering */}
-                            </span>
                             {/* Validation indicator */}
-                            <span className="absolute top-1/2 right-2 -translate-y-1/2">
+                            <span
+                                aria-hidden="true"
+                                className="pointer-events-none absolute top-1/2 right-1.5 hidden -translate-y-1/2 sm:block"
+                            >
                                 {showValid && <CheckCircle2 className="h-4 w-4 text-green-500" />}
                                 {showError && <AlertCircle className="h-4 w-4 text-red-500" />}
                             </span>
@@ -374,7 +372,7 @@ export function SeedPhraseInput({
 
             {/* Helper text */}
             <p className="text-muted-foreground text-xs">
-                Enter your 12-word recovery phrase. You can paste all words at once.
+                You can also enter or edit one word at a time.
             </p>
         </div>
     );

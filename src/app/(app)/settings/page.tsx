@@ -13,7 +13,7 @@ export default function SettingsPage() {
     return (
         <div className="flex h-full flex-col">
             {/* Page header */}
-            <div className="border-b px-6 py-4">
+            <div className="border-b px-3 py-4 md:px-6">
                 <h1 className="text-2xl font-semibold">Vault Settings</h1>
                 <p className="text-muted-foreground mt-1 text-sm">
                     Configure preferences for this vault. Changes are saved automatically.
@@ -21,7 +21,7 @@ export default function SettingsPage() {
             </div>
 
             {/* Settings form */}
-            <div className="flex-1 space-y-8 overflow-auto p-6">
+            <div className="flex-1 space-y-8 overflow-auto px-3 py-6 md:px-6">
                 <VaultSettingsForm />
                 {/* Members and invites are authoritative here (D-013); the People page holds
                     only encrypted financial state. */}
