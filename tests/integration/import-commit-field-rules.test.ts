@@ -11,6 +11,8 @@
 import { Temporal } from "temporal-polyfill";
 import { describe, expect, it } from "vitest";
 
+import { computeImportPreview, createImportSession } from "@/hooks/use-import-state";
+import { DEFAULT_PERSON, initializeVaultDefaults } from "@/lib/crdt/defaults";
 import { createDescriptionAlias } from "@/lib/crdt/description-aliases";
 import { applyFieldRulesToImport, readActiveFieldRules } from "@/lib/crdt/field-rules";
 import { commitImportBatch, type ImportBatchTransactionInput } from "@/lib/crdt/import-commit";
@@ -20,8 +22,17 @@ import {
     insertTransaction,
     type TransactionLocation
 } from "@/lib/crdt/mutations";
-import { type FieldRuleInput, type TransactionInput, type VaultState } from "@/lib/crdt/schema";
+import { commitPaste, type PasteBatch, pasteDefaults } from "@/lib/crdt/paste";
+import { getAllTransactions } from "@/lib/crdt/queries";
+import {
+    type FieldRuleInput,
+    type PersonInput,
+    type TransactionInput,
+    type VaultState
+} from "@/lib/crdt/schema";
 import { asMinorUnits } from "@/lib/domain/currency";
+import { parseClipboard } from "@/lib/import/clipboard";
+import { personPercentField } from "@/lib/import/person-percent";
 import { asPercentage } from "@/types";
 
 const ACCOUNT = "account-1";
@@ -209,6 +220,104 @@ describe("production import commit applies field rules", () => {
             "person-a": 60,
             "person-b": 40
         });
+    });
+
+    it("preserves imported splits on rows and duplicates while applying other rule outputs", () => {
+        const { mirror } = createVaultMirror();
+        const split = { alex: 37.5, sam: 62.5 };
+        mirror.setState((state: VaultState) => {
+            const people: Record<string, PersonInput> = state.people;
+            people.alex = { ...DEFAULT_PERSON, id: "alex", name: "Alex" };
+            people.sam = { ...DEFAULT_PERSON, id: "sam", name: "Sam" };
+            insertTransaction(state.transactions, { transaction: manualTxInput("parent") });
+            putFieldRule(
+                state,
+                ruleInput({
+                    id: "r-split",
+                    field: "tags",
+                    outputFields: ["tags", "allocation"],
+                    descriptionText: DESCRIPTION,
+                    tagMode: "set",
+                    tagIds: ["coffee"],
+                    allocations: { alex: asPercentage(100) }
+                })
+            );
+            commitImportBatch(state, {
+                importId: IMPORT_ID,
+                fileName: "coffee.csv",
+                creationInstant: CREATION,
+                transactions: [
+                    importRow({ id: "mapped", allocations: split }),
+                    importRow({ id: "zero", allocations: { alex: 0 } }),
+                    importRow({ id: "blank" }),
+                    importRow({ id: "duplicate", allocations: split, duplicateOf: "parent" })
+                ]
+            });
+        });
+        const store = mirror.getState().transactions;
+        const mapped = findTransactionInStore(store, locationOf("mapped"));
+        expect(explicitAllocations(mapped?.allocations)).toEqual(split);
+        expect(mapped?.tagIds).toEqual(["coffee"]);
+        expect(
+            explicitAllocations(findTransactionInStore(store, locationOf("zero"))?.allocations)
+        ).toEqual({});
+        expect(
+            explicitAllocations(findTransactionInStore(store, locationOf("blank"))?.allocations)
+        ).toEqual({ alex: 100 });
+        const parent = getAllTransactions(store).find((tx) => tx.id === "parent");
+        expect(explicitAllocations(parent?.allocations)).toEqual({});
+        expect(explicitAllocations(parent?.suspectedDuplicates[0]?.allocations)).toEqual(split);
+    });
+
+    it("persists the percentages confirmed in the clipboard preview", () => {
+        const { mirror } = createVaultMirror();
+        mirror.setState((state: VaultState) => {
+            initializeVaultDefaults(state);
+        });
+        const parsed = parseClipboard("Date,Description,Amount,Me %\n2026-07-25,Coffee,12.00,75%");
+        if (!parsed) throw Error("fixture failed");
+        const { accounts } = pasteDefaults(mirror.getState(), parsed.rows);
+        const initial = createImportSession("", "Clipboard", accounts, [], parsed);
+        const session = {
+            ...initial,
+            config: {
+                ...initial.config,
+                columnMappings: {
+                    ...initial.config.columnMappings,
+                    "3": personPercentField(DEFAULT_PERSON.id)
+                }
+            }
+        };
+        const split = { [DEFAULT_PERSON.id]: 75 };
+        const preview = computeImportPreview(
+            session,
+            accounts,
+            "USD",
+            [],
+            new Set([DEFAULT_PERSON.id])
+        ).previewTransactions;
+        const batches: PasteBatch[] = [];
+        mirror.setState((state: VaultState) => {
+            const result = commitPaste(state, { session, preview });
+            if (result.batch) batches.push(result.batch);
+        });
+        expect(batches).toHaveLength(1);
+        const [saved] = getAllTransactions(mirror.getState().transactions);
+        expect(explicitAllocations(saved?.allocations)).toEqual(split);
+
+        // A stale person mapping on a later row must not erase or partially replace a paste.
+        mirror.setState((state: VaultState) => {
+            const stale = preview.map((tx) => ({ ...tx, allocations: { removed: 50 } }));
+            const result = commitPaste(state, {
+                session,
+                preview: [...preview, ...stale],
+                replacement: batches[0]
+            });
+            expect(result.error).toMatch(/person/);
+        });
+        expect(getAllTransactions(mirror.getState().transactions).map((tx) => tx.id)).toEqual([
+            saved.id
+        ]);
     });
 
     it("applies every output of a grouped rule through each field's boundary on import", () => {

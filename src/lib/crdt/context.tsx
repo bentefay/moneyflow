@@ -92,6 +92,7 @@ import type { VaultMirror } from "./mirror";
 import { commitPaste, pasteDefaults } from "./paste";
 import {
     findTransactionById,
+    getActiveItems,
     getActivePublicTransactionIdentities,
     getAllTransactions
 } from "./queries";
@@ -1190,7 +1191,7 @@ export function useDescriptionAliasActions() {
  */
 export function useCommitImportBatch(): (
     input: CommitImportBatchInput
-) => readonly BulkFieldRuleEntry[] {
+) => ReturnType<typeof commitImportBatch> {
     return useInternalVaultAction(
         (state, input: CommitImportBatchInput) => commitImportBatch(state, input),
         [],
@@ -1473,6 +1474,7 @@ export function useReadPasteContext() {
             const state = store.getState();
             return {
                 ...pasteDefaults(state, rows),
+                activePersonIds: new Set(getActiveItems(state.people).map((person) => person.id)),
                 existingTransactions: getAllTransactions(state.transactions),
                 defaultCurrency: state.preferences.defaultCurrency
             };

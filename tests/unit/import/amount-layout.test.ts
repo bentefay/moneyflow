@@ -34,11 +34,8 @@ it.each(["csv", "paste"])("reads split amounts under a blank date heading in %s"
     });
     expect(previewTransactions[1]).toMatchObject({ date: "2026-07-01", amount: 320 });
     expect(previewTransactions[2].amount).toBe(-560);
-    expect(previewTransactions.slice(3).map((tx) => tx.status)).toEqual([
-        "invalid",
-        "invalid",
-        "invalid"
-    ]);
+    expect(previewTransactions[3].amount).toBe(100);
+    expect(previewTransactions.slice(4).map((tx) => tx.status)).toEqual(["invalid", "invalid"]);
 });
 
 it.each([
@@ -55,4 +52,56 @@ it.each([
     expect(
         computeImportPreview(session, [], "USD", []).previewTransactions.map((tx) => tx.amount)
     ).toEqual([first, second]);
+});
+
+it.each(["csv", "paste"])("adds two explicitly signed columns in %s", (source) => {
+    const text = [
+        "Date\tIncoming\tOutgoing",
+        "2026-07-01\t5\t25",
+        "2026-07-02\t\t-4",
+        "2026-07-03\t-3\t",
+        "2026-07-04\tbad\t2",
+        "2026-07-05\t\t"
+    ].join("\n");
+    const parsed = source === "paste" ? parseClipboard(text) : undefined;
+    if (parsed === null) throw Error("Rejected table");
+    const session = createImportSession(text.replaceAll("\t", ","), "Signed", [], [], parsed);
+    session.config = {
+        ...session.config,
+        columnMappings: { 0: "date", 1: "amount", 2: "invertedAmount" }
+    };
+    const rows = computeImportPreview(session, [], "USD", []).previewTransactions;
+    expect(rows.map((row) => (row.status === "invalid" ? null : row.amount))).toEqual([
+        -2000,
+        400,
+        -300,
+        null,
+        null
+    ]);
+});
+
+it.each([
+    ["Debit", "25", -2500],
+    ["Credit", "-25", 2500]
+] as const)("detects a standalone %s as an absolute amount", (header, value, expected) => {
+    const session = createImportSession(`Date,${header}\n2026-07-02,${value}`, "Bank", [], []);
+    expect(computeImportPreview(session, [], "USD", []).previewTransactions[0].amount).toBe(
+        expected
+    );
+});
+
+it("adds repeated amounts in cents and rejects malformed or unsafe totals", () => {
+    const session = createImportSession(
+        "Date,A,B,C,D\n2026-07-02,0.10,0.20,-0.30,\n2026-07-03,1,2,bad,3\n2026-07-04,90000000000000,90000000000000,0,0",
+        "Combined",
+        [],
+        []
+    );
+    session.config = {
+        ...session.config,
+        columnMappings: { 0: "date", 1: "credit", 2: "credit", 3: "debit", 4: "amount" }
+    };
+    const rows = computeImportPreview(session, [], "USD", []).previewTransactions;
+    expect(rows[0]).toMatchObject({ status: "valid", amount: 0 });
+    expect(rows.slice(1).map((row) => row.status)).toEqual(["invalid", "invalid"]);
 });

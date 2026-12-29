@@ -73,9 +73,9 @@ function withCid<T extends object>(input: T): WithCid<T> {
 /**
  * Adapt a validated allocation set to the draft's `personId -> Percentage` record.
  *
- * The validated values are already range-checked, so `asPercentage` only re-brands them.
+ * The validated values are already finite, so `asPercentage` only re-brands them.
  */
-function toPercentageRecord(
+export function toPercentageRecord(
     allocations: Readonly<Record<string, number>>
 ): Record<string, Percentage> {
     const result: Record<string, Percentage> = {};

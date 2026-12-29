@@ -409,10 +409,12 @@ export function detectColumnMappingsFromValues(
         (value) => value.trim() !== ""
     );
 
+    const heading = amountIndex == null ? undefined : headers[amountIndex]?.trim().toLowerCase();
+    const amountField = heading === "debit" || heading === "credit" ? heading : "amount";
     const core = {
         ...(dateIndex !== null ? { [String(dateIndex)]: "date" } : {}),
         ...(split ? { [split.debit]: "debit", [split.credit]: "credit" } : {}),
-        ...(amountIndex !== null ? { [String(amountIndex)]: "amount" } : {}),
+        ...(amountIndex !== null ? { [String(amountIndex)]: amountField } : {}),
         ...(descriptionIndex !== null ? { [String(descriptionIndex)]: "description" } : {})
     };
 

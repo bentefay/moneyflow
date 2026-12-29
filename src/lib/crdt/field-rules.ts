@@ -286,14 +286,16 @@ export interface FieldRuleApplicationFilter {
  * Apply the winning rules to a single transaction, in place. Tag and allocation plans run through
  * the engine (`applyRulePlans`, allocation via P16C); the description-alias plan runs through the
  * P11 `assignDescriptionAlias` boundary. Idempotent: re-running with the same rules converges.
- * With `only`, applies just the plans that rule wins.
+ * A rule filter applies just the plans that rule wins. An imported split suppresses only
+ * allocation plans, leaving the rest of a grouped rule intact.
  */
 export function applyFieldRulesToTransaction(
     state: VaultState,
     rules: RuleSource,
     transaction: Transaction,
-    only?: FieldRuleApplicationFilter
+    filter?: FieldRuleApplicationFilter | "preserve-imported-split"
 ): readonly AppliedFieldRuleOutcome[] {
+    const only = filter === "preserve-imported-split" ? undefined : filter;
     const target = targetForTransaction(transaction, state.descriptionAliases);
     const plans = planRuleApplications(rules, target)
         .map((plan) => {
@@ -311,6 +313,7 @@ export function applyFieldRulesToTransaction(
             };
         })
         .filter((plan) => {
+            if (filter === "preserve-imported-split" && plan.field === "allocation") return false;
             if (only == null) return true;
             if (plan.field === "tags") return plan.changed;
             if (plan.field === "descriptionAlias")
@@ -386,7 +389,8 @@ export function applyFieldRulesToTransaction(
 
 function applyToTransactions(
     state: VaultState,
-    transactions: readonly Transaction[]
+    transactions: readonly Transaction[],
+    hasImportedSplit?: (id: string) => boolean
 ): readonly BulkFieldRuleEntry[] {
     const rules = readActiveFieldRules(state);
     if (rules.length === 0) return [];
@@ -398,7 +402,12 @@ function applyToTransactions(
             date: transaction.date,
             transactionId: transaction.id
         },
-        outcomes: applyFieldRulesToTransaction(state, index, transaction)
+        outcomes: applyFieldRulesToTransaction(
+            state,
+            index,
+            transaction,
+            hasImportedSplit?.(transaction.id) ? "preserve-imported-split" : undefined
+        )
     }));
 }
 
@@ -456,12 +465,12 @@ export function applyOneFieldRuleToTransactions(
  */
 export function applyFieldRulesToImport(
     state: VaultState,
-    input: { readonly importId: string }
+    input: { readonly importId: string; readonly hasImportedSplit?: (id: string) => boolean }
 ): readonly BulkFieldRuleEntry[] {
     const transactions = getAllTransactions(state.transactions).filter(
         (transaction) => transaction.deletedAt == null && transaction.importId === input.importId
     );
-    return applyToTransactions(state, transactions);
+    return applyToTransactions(state, transactions, input.hasImportedSplit);
 }
 
 /** Explicit "apply to all" — apply active rules to every active transaction. */

@@ -172,7 +172,7 @@ export default function NewImportPage() {
             transactionData: ImportTransactionData[],
             fileName: string,
             context: ImportContext
-        ): string => {
+        ): string | { error: string } => {
             const importId = generateId();
 
             // Handle account action first (create or update account)
@@ -206,17 +206,19 @@ export default function NewImportPage() {
                 accountId: accountIdToUse ?? tx.accountId,
                 statusId: defaultStatusId,
                 importRowIndex: index,
+                allocations: tx.allocations,
                 duplicateOf: tx.duplicateOf
             }));
 
             // Create import batch, insert all transactions, and apply field rules in one action
-            commitImportBatch({
+            const result = commitImportBatch({
                 importId,
                 fileName,
                 creationInstant,
                 transactions: transactionsToCreate
             });
 
+            if (result && "error" in result) return result;
             return importId;
         },
         [commitImportBatch, createAccount, updateAccountNumber, defaultStatusId, defaultCurrency]
