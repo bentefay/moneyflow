@@ -7,6 +7,7 @@ import { AccountsTable } from "@/components/features/accounts";
 import { VaultPageHeader } from "@/components/features/VaultPageHeader";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { useNewRowsFirst } from "@/hooks/use-new-rows-first";
 import { useActivePeople, useVaultAction } from "@/lib/crdt/context";
 import { DEFAULT_ACCOUNT } from "@/lib/crdt/defaults";
 import type { AccountInput } from "@/lib/crdt/schema";
@@ -15,6 +16,7 @@ import { asPercentage } from "@/types";
 
 export default function AccountsPage() {
     const people = useActivePeople();
+    const { pin, orderRows } = useNewRowsFirst();
     const [draftName, setDraftName] = useState<string | null>(null);
     const trigger = useRef<HTMLButtonElement>(null);
     const addAccount = useVaultAction((state, name: string, personIds: string[]) => {
@@ -30,6 +32,7 @@ export default function AccountsPage() {
         };
         // Loro creates container IDs when it inserts an account input into the draft.
         Object.assign(state.accounts, { [id]: account });
+        return id;
     });
 
     function closeForm() {
@@ -47,7 +50,9 @@ export default function AccountsPage() {
                     <Button
                         ref={trigger}
                         variant="brand"
-                        className={draftName == null ? undefined : "hidden"}
+                        aria-hidden={draftName != null}
+                        disabled={draftName != null}
+                        className={draftName == null ? undefined : "invisible transition-none"}
                         onClick={() => setDraftName("")}
                     >
                         <Plus aria-hidden="true" />
@@ -56,46 +61,47 @@ export default function AccountsPage() {
                 }
             />
             <div className="min-h-0 flex-1 overflow-auto md:p-6">
-                {draftName != null && (
-                    <form
-                        aria-label="New account"
-                        className="bg-card mb-4 flex max-w-5xl flex-wrap items-center gap-2 border-y p-3 md:rounded-lg md:border md:p-4"
-                        onSubmit={(event) => {
-                            event.preventDefault();
-                            const name = draftName.trim();
-                            if (!name) return;
-                            const ids = Object.keys(people).filter((key) => key !== "$cid");
-                            addAccount(name, ids);
-                            closeForm();
-                        }}
-                        onKeyDown={(event) => {
-                            if (event.key === "Escape") closeForm();
-                        }}
-                    >
-                        <Input
-                            autoFocus
-                            aria-label="Account name"
-                            placeholder="Account name"
-                            className="min-h-[44px] flex-[1_1_12rem] sm:max-w-sm"
-                            value={draftName}
-                            onChange={(event) => setDraftName(event.target.value)}
-                        />
-                        <div className="flex items-center gap-2">
-                            <Button type="submit" variant="brand" disabled={!draftName.trim()}>
-                                Add
-                            </Button>
-                            <Button
-                                type="button"
-                                variant="ghost"
-                                className="min-h-[44px]"
-                                onClick={closeForm}
-                            >
-                                Cancel
-                            </Button>
-                        </div>
-                    </form>
-                )}
-                <AccountsTable className="max-w-5xl md:rounded-lg md:border" />
+                <AccountsTable className="max-w-5xl md:rounded-lg md:border" orderRows={orderRows}>
+                    {draftName != null && (
+                        <form
+                            aria-label="New account"
+                            className="flex flex-wrap items-center gap-2 p-3 @4xl:px-4"
+                            onSubmit={(event) => {
+                                event.preventDefault();
+                                const name = draftName.trim();
+                                if (!name) return;
+                                const ids = Object.keys(people).filter((key) => key !== "$cid");
+                                pin(addAccount(name, ids));
+                                closeForm();
+                            }}
+                            onKeyDown={(event) => {
+                                if (event.key === "Escape") closeForm();
+                            }}
+                        >
+                            <Input
+                                autoFocus
+                                aria-label="Account name"
+                                placeholder="Account name"
+                                className="min-h-[44px] flex-[1_1_12rem] sm:max-w-sm"
+                                value={draftName}
+                                onChange={(event) => setDraftName(event.target.value)}
+                            />
+                            <div className="flex items-center gap-2">
+                                <Button type="submit" variant="brand" disabled={!draftName.trim()}>
+                                    Add
+                                </Button>
+                                <Button
+                                    type="button"
+                                    variant="ghost"
+                                    className="min-h-[44px]"
+                                    onClick={closeForm}
+                                >
+                                    Cancel
+                                </Button>
+                            </div>
+                        </form>
+                    )}
+                </AccountsTable>
             </div>
         </div>
     );

@@ -8,7 +8,7 @@
  */
 
 import { Check, Link2, Trash2, User } from "lucide-react";
-import { useCallback, useState } from "react";
+import { type ReactNode, useCallback, useState } from "react";
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -16,6 +16,32 @@ import { InlineTextField } from "@/components/ui/inline-text-field";
 import { resolvePersonDisplayName } from "@/lib/crdt/person";
 import type { Person } from "@/lib/crdt/schema";
 import { cn } from "@/lib/utils";
+
+export function PersonRowFrame({
+    label,
+    children,
+    className
+}: {
+    label: string;
+    children: ReactNode;
+    className?: string;
+}) {
+    return (
+        <div
+            role="group"
+            aria-label={label}
+            className={cn(
+                "bg-card hover:bg-muted/30 flex items-center gap-2 rounded-lg border p-2 transition-colors sm:gap-3 sm:p-4",
+                className
+            )}
+        >
+            <div className="bg-muted flex size-10 shrink-0 items-center justify-center rounded-full">
+                <User aria-hidden="true" className="text-muted-foreground size-5" />
+            </div>
+            {children}
+        </div>
+    );
+}
 
 export interface PersonRowProps {
     /** Person data */
@@ -46,7 +72,8 @@ export function PersonRow({
     const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
 
     // Check if this person is the current user
-    const isCurrentUser = person.linkedUserId === currentUserPubkeyHash;
+    const isCurrentUser =
+        Boolean(currentUserPubkeyHash) && person.linkedUserId === currentUserPubkeyHash;
 
     // Check if person is linked to an identity
     const isLinked = Boolean(person.linkedUserId);
@@ -67,49 +94,30 @@ export function PersonRow({
     }, []);
 
     return (
-        <div
-            role="group"
-            aria-label={resolvePersonDisplayName(person)}
-            className={cn(
-                "bg-card flex items-center gap-2 rounded-lg border p-2 transition-colors sm:gap-3 sm:p-4",
-                "hover:bg-muted/30",
-                className
-            )}
-        >
-            {/* Person icon */}
-            <div className="bg-muted flex h-10 w-10 shrink-0 items-center justify-center rounded-full">
-                <User className="text-muted-foreground h-5 w-5" />
+        <PersonRowFrame label={resolvePersonDisplayName(person)} className={className}>
+            <div className="min-w-0 flex-1">
+                <InlineTextField
+                    label="Person name"
+                    value={person.name ?? ""}
+                    display={resolvePersonDisplayName(person)}
+                    className="min-h-[44px] min-w-0 text-left font-medium wrap-anywhere whitespace-normal"
+                    inputClassName="min-h-[44px] min-w-0"
+                    onSave={(name) => {
+                        if (name) onUpdate(person.id, { name });
+                    }}
+                />
             </div>
-
-            {/* Name section */}
-            <div className="flex min-w-0 flex-1 flex-col gap-1">
-                <div className="flex items-center gap-2">
-                    <InlineTextField
-                        label="Person name"
-                        value={person.name ?? ""}
-                        display={resolvePersonDisplayName(person)}
-                        className="min-h-[44px] min-w-0 text-left font-medium wrap-anywhere whitespace-normal"
-                        inputClassName="min-h-[44px] min-w-0"
-                        onSave={(name) => {
-                            if (name) onUpdate(person.id, { name });
-                        }}
-                    />
-                    {isCurrentUser && <Badge variant="secondary">You</Badge>}
-                    {isLinked && !isCurrentUser && (
-                        <Badge variant="outline" className="gap-1">
-                            <Link2 className="size-3" aria-hidden="true" />
-                            Linked
-                        </Badge>
-                    )}
+            {isCurrentUser && (
+                <div className="flex w-[44px] shrink-0 justify-center">
+                    <Badge variant="secondary">You</Badge>
                 </div>
-                {/* Linked identity info */}
-                {isLinked && (
-                    <span className="text-muted-foreground px-1 text-xs">
-                        {isCurrentUser ? "Your identity" : "Linked identity"}
-                    </span>
-                )}
-            </div>
-
+            )}
+            {isLinked && !isCurrentUser && (
+                <Badge variant="outline" className="gap-1">
+                    <Link2 className="size-3" aria-hidden="true" />
+                    Linked
+                </Badge>
+            )}
             {canDelete && !isLinked && (
                 <Button
                     variant="ghost"
@@ -131,6 +139,6 @@ export function PersonRow({
                     </span>
                 </Button>
             )}
-        </div>
+        </PersonRowFrame>
     );
 }

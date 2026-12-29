@@ -13,6 +13,7 @@ import { Temporal } from "temporal-polyfill";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
+import { useNewRowsFirst } from "@/hooks/use-new-rows-first";
 import { useVaultAction, useVaultSelector } from "@/lib/crdt/context";
 import { getAllTransactions } from "@/lib/crdt/queries";
 import type { Tag, TagInput } from "@/lib/crdt/schema";
@@ -40,6 +41,7 @@ function hasChildren(tagId: string, tags: Tag[]): boolean {
  * Tags table with hierarchical display and inline editing.
  */
 export function TagsTable({ className }: TagsTableProps) {
+    const { pin, orderRows } = useNewRowsFirst();
     const [isAdding, setIsAdding] = useState(false);
     const [newTagName, setNewTagName] = useState("");
     const [newTagParentId, setNewTagParentId] = useState("");
@@ -84,7 +86,10 @@ export function TagsTable({ className }: TagsTableProps) {
     }, [tags]);
 
     // Build hierarchical list for display
-    const hierarchicalTags = useMemo(() => buildHierarchicalTagList(activeTags), [activeTags]);
+    const hierarchicalTags = useMemo(
+        () => buildHierarchicalTagList(activeTags, orderRows),
+        [activeTags, orderRows]
+    );
 
     // Check if a tag has transactions
     const tagHasTransactions = useCallback(
@@ -128,11 +133,12 @@ export function TagsTable({ className }: TagsTableProps) {
             }
         });
 
+        pin(id);
         setNewTagName("");
         setNewTagParentId("");
         setNewTagIsTransfer(false);
         setIsAdding(false);
-    }, [newTagName, newTagParentId, newTagIsTransfer, activeTags, updateVault]);
+    }, [newTagName, newTagParentId, newTagIsTransfer, activeTags, updateVault, pin]);
 
     // Handle updating a tag
     const handleUpdate = useCallback(
@@ -185,7 +191,7 @@ export function TagsTable({ className }: TagsTableProps) {
         >
             {/* Add new tag form */}
             {isAdding && (
-                <div className="bg-card flex flex-col gap-3 rounded-lg border p-4">
+                <div className="bg-card flex flex-col gap-3 rounded-lg border p-2 sm:p-4">
                     <div className="flex items-center gap-2">
                         <Input
                             value={newTagName}
