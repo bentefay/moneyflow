@@ -11,7 +11,7 @@ import styles from "./Fold.module.css";
 
 export function HeroSection() {
     return (
-        <section className={`${styles.hero} isolate overflow-clip bg-white dark:bg-[#0c1233]`}>
+        <section className={`${styles.hero} isolate bg-white dark:bg-[#0c1233]`}>
             <div className="mx-auto grid max-w-7xl items-center gap-7 px-5 py-8 sm:px-8 sm:py-16 lg:grid-cols-[0.95fr_1.05fr] lg:gap-10 lg:py-24">
                 <div className="mx-auto max-w-xl">
                     <h1 className="text-4xl leading-tight font-bold tracking-tight text-balance text-zinc-900 sm:text-5xl xl:text-6xl dark:text-white">

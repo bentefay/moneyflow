@@ -4,34 +4,57 @@
     inset: 0;
     z-index: -1;
     opacity: var(--lines, 0);
-    background-image:
-        linear-gradient(
-            60deg,
-            #875bfa20,
-            #875bfa17 min(10%, 6rem),
-            transparent min(10%, 6rem) 76%,
-            #875bfa1a 76%,
-            #875bfa05 93%,
-            #00bac51a 93%,
-            transparent
-        ),
-        repeating-linear-gradient(90deg, #a3aaff0b 0 1px, transparent 1px 44px);
+    background-image: linear-gradient(
+        60deg,
+        #875bfa20,
+        #875bfa17 min(10%, 6rem),
+        transparent min(10%, 6rem) 76%,
+        #875bfa1a 76%,
+        #875bfa05 93%,
+        #00bac51a 93%,
+        transparent
+    );
 }
 
 .hero {
+    --fold: 0.61;
+    position: relative;
+    z-index: 1;
     background-image:
         linear-gradient(
             120deg,
             transparent,
             #875bfa20 min(10%, 6rem),
-            transparent min(10%, 6rem) 61%,
-            #875bfa30 61%,
+            transparent min(10%, 6rem) calc(var(--fold) * 100%),
+            #875bfa30 calc(var(--fold) * 100%),
             #875bfa08 79%,
             #00bac534 79%,
             transparent 98%
         ),
         radial-gradient(ellipse at top left, #9566ff1f, transparent 56%),
         radial-gradient(ellipse at bottom right, #13bfc51c, transparent 54%);
+}
+
+/* Keep the same 120deg edge as the hero. The extra height adds half its
+   length to the gradient axis, so subtract it before locating the stop. */
+.hero::after {
+    --fade: 14rem;
+    --edge: calc((100% - var(--fade) * 0.5) * var(--fold));
+    content: "";
+    pointer-events: none;
+    position: absolute;
+    inset: 0 0 calc(-1 * var(--fade));
+    background: linear-gradient(
+        120deg,
+        transparent var(--edge),
+        #875bfa22 var(--edge),
+        transparent calc(var(--edge) + 24%)
+    );
+    mask-image: linear-gradient(
+        transparent calc(100% - var(--fade)),
+        black calc(100% - var(--fade)),
+        transparent
+    );
 }
 
 .tag {
