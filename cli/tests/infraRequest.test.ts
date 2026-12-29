@@ -90,7 +90,7 @@ describe("infrastructure credential requests", () => {
         ["import", "Adopt existing resources into Pulumi state"],
         ["up", "can change production"],
         ["destroy", "can delete production resources"],
-        ["annotate-secrets", "Prefix six 1Password item titles with MoneyTag"]
+        ["annotate-secrets", "four nonsecret token-name labels"]
     ])("describes the effect of %s", (command, effect) => {
         const result = createInfrastructureRequest([command, "--stack", "production"], metadata);
         expect(result.kind).toBe("ready");
