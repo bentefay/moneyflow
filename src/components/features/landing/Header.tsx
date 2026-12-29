@@ -8,7 +8,7 @@
 
 import { Layers, Menu, ShieldCheck } from "lucide-react";
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
@@ -25,9 +25,24 @@ const navigation = [
 export function Header() {
     const [menuOpen, setMenuOpen] = useState(false);
 
+    const headerRef = useRef<HTMLElement>(null);
+
+    useEffect(() => {
+        const header = headerRef.current;
+        const hero = document.querySelector(`.${styles.hero}`);
+        if (!header || !hero) return;
+
+        const observer = new ResizeObserver(([entry]) => {
+            if (entry) header.style.setProperty("--hero-height", `${entry.contentRect.height}px`);
+        });
+        observer.observe(hero);
+        return () => observer.disconnect();
+    }, []);
+
     return (
         <header
-            className={`${styles.header} fixed inset-x-0 top-0 z-50 bg-white/80 backdrop-blur-md dark:bg-[#090e29]/90 dark:[--lines:1]`}
+            ref={headerRef}
+            className={`${styles.header} fixed inset-x-0 top-0 z-50 bg-white/80 backdrop-blur-md dark:bg-[#090e29]/90 dark:[--lines:0.36]`}
         >
             <div className="mx-auto max-w-7xl pr-2 pl-4 sm:px-6 lg:px-8">
                 <nav className="flex h-16 items-center justify-between" aria-label="Global">
@@ -42,7 +57,7 @@ export function Header() {
                         </Button>
                         <Button
                             asChild
-                            className="min-h-[44px] rounded-full px-3 dark:bg-cyan-200 dark:hover:bg-cyan-100"
+                            className="min-h-[44px] rounded-full px-3 dark:bg-violet-600 dark:text-white dark:hover:bg-violet-700"
                         >
                             <Link href="/new-user">Create</Link>
                         </Button>
@@ -104,7 +119,7 @@ export function Header() {
                         <Button
                             asChild
                             size="sm"
-                            className="rounded-full dark:bg-cyan-200 dark:hover:bg-cyan-100"
+                            className="rounded-full dark:bg-violet-600 dark:text-white dark:hover:bg-violet-700"
                         >
                             <Link href="/new-user">Create a vault</Link>
                         </Button>

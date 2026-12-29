@@ -34,7 +34,7 @@ export function HeroSection() {
                         <Button
                             asChild
                             size="lg"
-                            className="h-12 rounded-full bg-violet-700 px-6 text-white hover:bg-violet-800 dark:bg-violet-300 dark:text-violet-950 dark:hover:bg-violet-200"
+                            className="h-12 rounded-full bg-violet-700 px-6 text-white hover:bg-violet-800 dark:bg-violet-600 dark:hover:bg-violet-700"
                         >
                             <Link href="/new-user">
                                 Create a vault <ArrowRight aria-hidden="true" />

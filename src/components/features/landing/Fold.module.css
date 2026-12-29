@@ -1,37 +1,40 @@
+.header::before,
+.hero {
+    --fold: 0.61;
+    --axis: calc(100% + var(--extra, 0px));
+    --left: calc(min(var(--axis) * 0.1, 6rem) + var(--offset, 0px));
+    --middle: calc(var(--axis) * var(--fold) + var(--offset, 0px));
+    --right: calc(var(--axis) * 0.79 + var(--offset, 0px));
+    --bands: linear-gradient(
+        120deg,
+        transparent,
+        #875bfa20 var(--left),
+        transparent var(--left) var(--middle),
+        #875bfa30 var(--middle),
+        #875bfa08 var(--right),
+        #00bac534 var(--right),
+        transparent calc(var(--axis) * 0.98 + var(--offset, 0px))
+    );
+}
+
+/* At 120deg each vertical pixel contributes half a pixel along the gradient.
+   Use the hero's axis length and move its origin to the bottom of the nav. */
 .header::before {
+    --offset: 2rem;
+    --extra: calc(var(--hero-height, 4rem) / 2 - var(--offset));
     content: "";
     position: absolute;
     inset: 0;
     z-index: -1;
     opacity: var(--lines, 0);
-    background-image: linear-gradient(
-        60deg,
-        #875bfa20,
-        #875bfa17 min(10%, 6rem),
-        transparent min(10%, 6rem) 76%,
-        #875bfa1a 76%,
-        #875bfa05 93%,
-        #00bac51a 93%,
-        transparent
-    );
+    background-image: var(--bands);
 }
 
 .hero {
-    --fold: 0.61;
     position: relative;
     z-index: 1;
     background-image:
-        linear-gradient(
-            120deg,
-            transparent,
-            #875bfa20 min(10%, 6rem),
-            transparent min(10%, 6rem) calc(var(--fold) * 100%),
-            #875bfa30 calc(var(--fold) * 100%),
-            #875bfa08 79%,
-            #00bac534 79%,
-            transparent 98%
-        ),
-        radial-gradient(ellipse at top left, #9566ff1f, transparent 56%),
+        var(--bands), radial-gradient(ellipse at top left, #9566ff1f, transparent 56%),
         radial-gradient(ellipse at bottom right, #13bfc51c, transparent 54%);
 }
 
