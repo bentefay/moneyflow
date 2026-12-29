@@ -1,11 +1,12 @@
 "use client";
-import { useId } from "react";
+import { type ReactNode, useId } from "react";
 
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import type { RuleReachKind } from "@/lib/domain/automation/rules";
-import { cn } from "@/lib/utils";
+
+import { RuleFieldset } from "./RuleFieldset";
 
 export interface RuleReachControlProps {
     /** The reach to apply when the user confirms. */
@@ -18,6 +19,9 @@ export interface RuleReachControlProps {
     readonly fromHint?: string;
     readonly allHint?: string;
     readonly error?: string;
+    /** Additional controls and population feedback for the same reach choice. */
+    readonly children?: ReactNode;
+    readonly standalone?: boolean;
     readonly className?: string;
 }
 export function RuleReachControl({
@@ -29,6 +33,8 @@ export function RuleReachControl({
     fromHint,
     allHint,
     error,
+    children,
+    standalone,
     className
 }: RuleReachControlProps) {
     const id = useId();
@@ -49,10 +55,7 @@ export function RuleReachControl({
         </div>
     );
     return (
-        <fieldset className={cn("space-y-2", className)}>
-            <legend className="text-muted-foreground mb-1 text-xs font-medium uppercase">
-                Reach
-            </legend>
+        <RuleFieldset legend="Reach" standalone={standalone} className={className}>
             <RadioGroup
                 aria-label="Rule reach"
                 value={value}
@@ -79,6 +82,7 @@ export function RuleReachControl({
                     {error}
                 </p>
             ) : null}
-        </fieldset>
+            {children}
+        </RuleFieldset>
     );
 }

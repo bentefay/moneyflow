@@ -277,6 +277,38 @@ describe("RuleEditor: edit with three outputs", () => {
 });
 
 describe("RuleEditor: output value editors", () => {
+    it("uses one directly labelled fieldset for each standalone section", () => {
+        render(<RuleEditor {...props({ context: "standalone", transaction: undefined })} />);
+        const sections = Array.from(
+            editor().querySelectorAll("fieldset"),
+            (section) => section.querySelector(":scope > legend")?.textContent
+        );
+        expect(sections).toEqual(["Matches", "Outputs", "Reach"]);
+    });
+
+    it.each([
+        ["Description", "rename to “Coffee”", "rule-alias"],
+        ["Tags", "add #coffee", "rule-tag-mode"],
+        ["Allocation", "Alex 50% / Sam 50%", "rule-alloc-p-alex"]
+    ])(
+        "edits %s from its displayed output and focuses the first field",
+        (label, summary, control) => {
+            const onApply = vi.fn();
+            render(
+                <RuleEditor
+                    {...props({ context: "standalone", transaction: undefined, onApply })}
+                />
+            );
+            const trigger = screen.getByRole("button", { name: "Edit " + label });
+            expect(trigger).toHaveAccessibleDescription(summary);
+            fireEvent.click(within(trigger).getByText(summary));
+            expect(screen.getByTestId(control)).toHaveFocus();
+            fireEvent.click(within(trigger).getByText(label));
+            expect(screen.queryByTestId(control)).toBeNull();
+            expect(onApply).not.toHaveBeenCalled();
+        }
+    );
+
     it("expands a badge into its editor and toggles tags with aria-pressed", () => {
         const onDraftChange = vi.fn();
         render(<RuleEditor {...props({ onDraftChange })} />);

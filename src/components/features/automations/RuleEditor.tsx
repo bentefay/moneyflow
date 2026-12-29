@@ -9,7 +9,8 @@
  * edit extends. The only local state is which output badges are expanded.
  */
 
-import { type RefCallback, useState } from "react";
+import { ChevronDown } from "lucide-react";
+import { type RefCallback, useRef, useState } from "react";
 import { type Temporal } from "temporal-polyfill";
 
 import { Badge } from "@/components/ui/badge";
@@ -40,6 +41,7 @@ import {
     type RuleEditorDraft,
     type RuleEditorFieldErrors
 } from "./rule-editor-model";
+import { RuleFieldset } from "./RuleFieldset";
 import { RuleReachControl } from "./RuleReachControl";
 
 /** What the editor's title names: a new rule, an existing rule, or a rule an output joins. */
@@ -234,12 +236,7 @@ export function RuleEditor(props: RuleEditorProps): React.JSX.Element {
     return (
         <div
             aria-label={groupLabel}
-            className={cn(
-                "space-y-4",
-                context === "standalone" &&
-                    "[&>fieldset]:min-w-0 [&>fieldset]:rounded-xl [&>fieldset]:border [&>fieldset]:px-3 [&>fieldset]:pb-3 [&>fieldset_legend]:px-1 [&>fieldset_legend]:text-violet-700 dark:[&>fieldset_legend]:text-violet-300",
-                className
-            )}
+            className={cn("space-y-4", className)}
             data-testid="field-rule-editor"
             role="group"
         >
@@ -250,10 +247,7 @@ export function RuleEditor(props: RuleEditorProps): React.JSX.Element {
                 )}
             </div>
 
-            <fieldset className="space-y-2">
-                <legend className="text-muted-foreground mb-1 text-xs font-medium uppercase">
-                    Matches
-                </legend>
+            <RuleFieldset legend="Matches" standalone={context === "standalone"}>
                 <DescriptionCondition
                     editable={context === "standalone" && mode === "create"}
                     error={errors.descriptionText}
@@ -289,12 +283,9 @@ export function RuleEditor(props: RuleEditorProps): React.JSX.Element {
                         {storedConditionsNote}
                     </p>
                 )}
-            </fieldset>
+            </RuleFieldset>
 
-            <fieldset className="space-y-2">
-                <legend className="text-muted-foreground mb-1 text-xs font-medium uppercase">
-                    Outputs
-                </legend>
+            <RuleFieldset legend="Outputs" standalone={context === "standalone"}>
                 {fields.length === 0 ? (
                     <p className="text-muted-foreground text-xs">No outputs yet.</p>
                 ) : (
@@ -304,6 +295,7 @@ export function RuleEditor(props: RuleEditorProps): React.JSX.Element {
                                 aliases={aliases}
                                 divergence={divergence?.[field]}
                                 draft={draft}
+                                directEdit={context === "standalone"}
                                 editable={!locked || pendingField === field}
                                 errors={errors}
                                 expanded={expanded.includes(field)}
@@ -358,33 +350,33 @@ export function RuleEditor(props: RuleEditorProps): React.JSX.Element {
                         tags={tags}
                     />
                 )}
-            </fieldset>
+            </RuleFieldset>
 
-            <fieldset className="space-y-2">
-                <RuleReachControl
-                    value={draft.reach}
-                    date={draft.reachDate}
-                    error={errors.reachDate}
-                    fromHint={
-                        context === "standalone"
-                            ? "Include future imports with matching transactions dated on or after this date."
-                            : undefined
-                    }
-                    allHint={
-                        context === "standalone"
-                            ? "Apply to matching transactions now and on future imports."
-                            : undefined
-                    }
-                    specificLabel={mode === "create" ? undefined : "Specific transactions"}
-                    onChange={(reach) =>
-                        set({
-                            reach,
-                            reachDate: draft.reachDate || referenceDate?.toString() || "",
-                            replaceExceptions: false
-                        })
-                    }
-                    onDateChange={(reachDate) => set({ reachDate, replaceExceptions: false })}
-                />
+            <RuleReachControl
+                standalone={context === "standalone"}
+                value={draft.reach}
+                date={draft.reachDate}
+                error={errors.reachDate}
+                fromHint={
+                    context === "standalone"
+                        ? "Include future imports with matching transactions dated on or after this date."
+                        : undefined
+                }
+                allHint={
+                    context === "standalone"
+                        ? "Apply to matching transactions now and on future imports."
+                        : undefined
+                }
+                specificLabel={mode === "create" ? undefined : "Specific transactions"}
+                onChange={(reach) =>
+                    set({
+                        reach,
+                        reachDate: draft.reachDate || referenceDate?.toString() || "",
+                        replaceExceptions: false
+                    })
+                }
+                onDateChange={(reachDate) => set({ reachDate, replaceExceptions: false })}
+            >
                 {props.exceptions ? (
                     <Label className="flex gap-2">
                         <Checkbox
@@ -408,7 +400,7 @@ export function RuleEditor(props: RuleEditorProps): React.JSX.Element {
                         now
                     </p>
                 )}
-            </fieldset>
+            </RuleReachControl>
 
             <div className="flex flex-wrap items-center gap-2 border-t pt-3">
                 <Button
@@ -511,7 +503,9 @@ function DescriptionCondition({
         <div className="space-y-1">
             {editable ? (
                 <>
-                    <Label htmlFor={id}>Exact description text</Label>
+                    <Label htmlFor={id} className="mb-2">
+                        Exact description text
+                    </Label>
                     <Input
                         aria-describedby={error == null ? undefined : errorId}
                         aria-invalid={error != null}
@@ -644,7 +638,7 @@ function StandaloneConditions({
     const accountId = `${idPrefix}-account`;
     const amountId = `${idPrefix}-amount`;
     return (
-        <div className="grid gap-2 sm:grid-cols-[9rem_1fr] sm:items-center">
+        <div className="grid gap-2 sm:grid-cols-[9rem_minmax(0,1fr)] sm:items-center">
             <Label className="font-normal" htmlFor={accountId}>
                 Only this account
             </Label>
@@ -661,7 +655,7 @@ function StandaloneConditions({
                 >
                     <SelectTrigger
                         aria-invalid={errors.accountId != null}
-                        className="w-56"
+                        className="w-full min-w-0"
                         data-testid="rule-account"
                         id={accountId}
                     >
@@ -684,7 +678,7 @@ function StandaloneConditions({
             <div className="space-y-1">
                 <Input
                     aria-invalid={errors.amount != null}
-                    className="w-40"
+                    className="w-full min-w-0"
                     data-testid="rule-amount"
                     id={amountId}
                     inputMode="decimal"
@@ -708,6 +702,7 @@ function StandaloneConditions({
 // ============================================================================
 
 interface OutputBadgeProps {
+    readonly directEdit: boolean;
     readonly field: RuleField;
     readonly draft: RuleEditorDraft;
     readonly errors: RuleEditorFieldErrors;
@@ -757,6 +752,7 @@ function OutputBadge(props: OutputBadgeProps): React.JSX.Element {
         tags,
         people,
         expanded,
+        directEdit,
         editable,
         pending,
         storedSummary,
@@ -773,6 +769,32 @@ function OutputBadge(props: OutputBadgeProps): React.JSX.Element {
     const error = outputError(field, errors);
     const summary = outputValueSummary(field, draft.outputs, { aliases, tags, people });
 
+    const focusEditor = useRef(false);
+    const summaryId = editorId + "-summary";
+    const trigger = {
+        "aria-controls": expanded ? editorId : undefined,
+        "aria-expanded": expanded,
+        "aria-label": expanded ? `Done editing ${label}` : `Edit ${label}`,
+        "data-testid": `rule-output-edit-${field}`,
+        onClick: () => {
+            focusEditor.current = directEdit && !expanded;
+            onToggleExpanded(field);
+        }
+    };
+    const contents = (
+        <>
+            <span className="text-muted-foreground min-w-[5.5rem] text-xs font-semibold tracking-wide uppercase">
+                {label}
+            </span>
+            <span
+                id={summaryId}
+                className="min-w-0 flex-[1_1_9rem] text-sm font-medium wrap-anywhere"
+            >
+                {summary}
+            </span>
+        </>
+    );
+
     return (
         <div
             className={cn(
@@ -783,15 +805,26 @@ function OutputBadge(props: OutputBadgeProps): React.JSX.Element {
             )}
             data-testid={`rule-output-${field}`}
         >
-            {/* One line that wraps as a whole: the value takes the slack and wraps rather than
-                truncating, and the buttons stay together at the end. */}
             <div className="flex flex-wrap items-center gap-2">
-                <span className="text-muted-foreground min-w-[5.5rem] text-xs font-semibold tracking-wide uppercase">
-                    {label}
-                </span>
-                <span className="min-w-0 flex-[1_1_9rem] text-sm font-medium break-words">
-                    {summary}
-                </span>
+                {directEdit && editable ? (
+                    <Button
+                        {...trigger}
+                        aria-describedby={summaryId}
+                        type="button"
+                        variant="ghost"
+                        className="group h-auto min-w-0 flex-1 justify-start gap-2 px-2 py-1 text-left whitespace-normal hover:bg-violet-500/10 focus-visible:ring-violet-500/60 aria-expanded:bg-violet-500/10"
+                    >
+                        <span className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-1">
+                            {contents}
+                        </span>
+                        <ChevronDown
+                            aria-hidden="true"
+                            className="text-muted-foreground group-aria-expanded:rotate-180"
+                        />
+                    </Button>
+                ) : (
+                    contents
+                )}
                 {pending ? (
                     <Badge className={PENDING_CHIP} data-testid="rule-pending-chip">
                         pending
@@ -806,18 +839,9 @@ function OutputBadge(props: OutputBadgeProps): React.JSX.Element {
                         differs on this transaction
                     </Badge>
                 )}
-                <span className="ml-auto flex shrink-0 gap-1 whitespace-nowrap">
-                    {editable ? (
-                        <Button
-                            aria-controls={expanded ? editorId : undefined}
-                            aria-expanded={expanded}
-                            aria-label={expanded ? `Done editing ${label}` : `Edit ${label}`}
-                            data-testid={`rule-output-edit-${field}`}
-                            onClick={() => onToggleExpanded(field)}
-                            size="sm"
-                            type="button"
-                            variant="outline"
-                        >
+                <span className="ml-auto flex shrink-0 gap-1 whitespace-nowrap empty:hidden">
+                    {editable && !directEdit ? (
+                        <Button {...trigger} size="sm" type="button" variant="outline">
                             {expanded ? "Done" : "Edit"}
                         </Button>
                     ) : null}
@@ -864,7 +888,16 @@ function OutputBadge(props: OutputBadgeProps): React.JSX.Element {
                 </div>
             )}
             {expanded && editable ? (
-                <div className="border-t pt-2" id={editorId}>
+                <div
+                    className="border-t pt-2"
+                    id={editorId}
+                    ref={(element) => {
+                        if (element && focusEditor.current) {
+                            focusEditor.current = false;
+                            element.querySelector<HTMLElement>("input, button")?.focus();
+                        }
+                    }}
+                >
                     <OutputValueEditor
                         aliases={aliases}
                         draft={draft}
@@ -919,7 +952,7 @@ function OutputValueEditor({
                     >
                         <SelectTrigger
                             aria-invalid={error != null}
-                            className="w-56"
+                            className="w-56 max-w-full"
                             data-testid="rule-alias"
                             id={id}
                         >
@@ -954,7 +987,7 @@ function OutputValueEditor({
                         >
                             <SelectTrigger
                                 aria-describedby={`${modeId}-hint`}
-                                className="w-52"
+                                className="w-52 max-w-full"
                                 data-testid="rule-tag-mode"
                                 id={modeId}
                             >

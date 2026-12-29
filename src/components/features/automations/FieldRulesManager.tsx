@@ -6,7 +6,7 @@
  * Save applies the chosen reach in a single vault action after previewing changes.
  */
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Temporal } from "temporal-polyfill";
 
 import { usePubkeyHash } from "@/hooks/use-identity";
@@ -98,6 +98,13 @@ export function FieldRulesManager({ className }: FieldRulesManagerProps): React.
 
     const currencyCode = preferences?.defaultCurrency ?? "USD";
 
+    const editorRef = useRef<HTMLDivElement>(null);
+    // On phones the editor follows the entire list, potentially several screens away.
+    const focusEditor = () => {
+        requestAnimationFrame(() =>
+            editorRef.current?.querySelector<HTMLElement>("input, button")?.focus()
+        );
+    };
     const [target, setTarget] = useState<EditorTarget | null>(null);
     const [draft, setDraft] = useState<RuleEditorDraft | null>(null);
     const [errors, setErrors] = useState<RuleEditorFieldErrors>({});
@@ -117,6 +124,7 @@ export function FieldRulesManager({ className }: FieldRulesManagerProps): React.
 
     const openCreate = (): void => {
         setTarget({ mode: "create" });
+        focusEditor();
         setDraft(emptyRuleDraft(remembered));
         setErrors({});
         setStatus(null);
@@ -324,17 +332,19 @@ export function FieldRulesManager({ className }: FieldRulesManagerProps): React.
                                                 <button
                                                     aria-current={selected ? "true" : undefined}
                                                     className={cn(
-                                                        "hover:bg-accent focus-visible:ring-ring/50 grid w-full gap-0.5 rounded-md border px-3 py-2 text-left outline-none focus-visible:ring-[3px]",
-                                                        selected && "border-primary bg-accent"
+                                                        "hover:bg-accent focus-visible:ring-ring/50 grid w-full cursor-pointer gap-1 rounded-lg border px-3 py-2 text-left outline-none focus-visible:ring-[3px]",
+                                                        selected &&
+                                                            "border-violet-500 bg-violet-500/10"
                                                     )}
                                                     data-testid={`rule-item-${rule.id}`}
                                                     onClick={() => {
                                                         setStatus(null);
-                                                        openRule(rule, remembered);
+                                                        if (!selected) openRule(rule, remembered);
+                                                        focusEditor();
                                                     }}
                                                     type="button"
                                                 >
-                                                    <span className="text-sm break-all">
+                                                    <span className="text-sm wrap-anywhere">
                                                         {ruleConditionsLabel(
                                                             rule,
                                                             options.accounts,
@@ -373,7 +383,10 @@ export function FieldRulesManager({ className }: FieldRulesManagerProps): React.
                 )}
 
                 {draft != null && target != null ? (
-                    <div className="bg-card min-w-0 rounded-xl border p-3 sm:p-5 [&_button:not([role=radio],[role=checkbox])]:min-h-[44px]">
+                    <div
+                        ref={editorRef}
+                        className="bg-card min-w-0 rounded-xl border p-3 sm:p-5 [&_button:not([role=radio],[role=checkbox])]:min-h-[44px]"
+                    >
                         <RuleEditor
                             accounts={options.accounts}
                             aliases={options.aliases}
