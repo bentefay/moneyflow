@@ -103,8 +103,8 @@ export function FeaturesSection() {
                     </h2>
                     <p className="mx-auto mt-6 max-w-2xl text-lg leading-8 text-pretty text-zinc-600 dark:text-[#d0dcfa]">
                         Tag transactions, split them between the right people and save rules for
-                        future statements. MoneyTag doesn’t set budgets, track you against limits or
-                        tell you how to spend.
+                        future statements. MoneyTag does not set budgets, track you against limits
+                        or tell you how to spend.
                     </p>
                 </div>
 

@@ -30,7 +30,7 @@ export function Header() {
     useEffect(() => {
         const header = headerRef.current;
         const hero = document.querySelector(`.${styles.hero}`);
-        if (!header || !hero) return;
+        if (!header || !hero || typeof ResizeObserver === "undefined") return;
 
         const observer = new ResizeObserver(([entry]) => {
             if (entry) header.style.setProperty("--hero-height", `${entry.contentRect.height}px`);
