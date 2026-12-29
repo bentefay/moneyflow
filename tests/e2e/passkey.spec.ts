@@ -172,6 +172,43 @@ test.describe("Passkey", () => {
         });
     });
 
+    test("dismissing the passkey picker leaves the vault closed", async ({ page }) => {
+        await page.goto("/unlock");
+        // Isolate the browser prompt from account creation and server verification.
+        await page.route(/passkey\.startAuthentication/, (route) => {
+            const json = {
+                challengeId: crypto.randomUUID(),
+                options: { challenge: "YWJjZA", userVerification: "required" }
+            };
+            return route.fulfill({ json: [{ result: { data: { json } } }] });
+        });
+        const picker = Promise.withResolvers<void>();
+        const dismiss = Promise.withResolvers<void>();
+        await page.exposeFunction("waitForDismissal", () => {
+            picker.resolve();
+            return dismiss.promise;
+        });
+        await page.evaluate(() => {
+            const original = navigator.credentials.get;
+            navigator.credentials.get = async () => {
+                navigator.credentials.get = original;
+                if ("waitForDismissal" in window && typeof window.waitForDismissal === "function") {
+                    await window.waitForDismissal();
+                }
+                throw new DOMException("Cancelled", "NotAllowedError");
+            };
+        });
+        const button = page.getByTestId("passkey-unlock-button");
+        await button.click();
+        await picker.promise;
+        await expect(button).toBeDisabled();
+        expect(await page.getByTestId("unlock-transition").count()).toBe(0);
+        dismiss.resolve();
+        await expect(page.getByTestId("passkey-error")).toBeVisible();
+        await expect(button).toBeEnabled();
+        expect(await page.getByTestId("unlock-transition").count()).toBe(0);
+    });
+
     test("switching from another vault by passkey waits for its own data without reloading", async ({
         page
     }) => {

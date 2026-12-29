@@ -72,15 +72,16 @@ export default function UnlockPage() {
 
     const handlePasskeyUnlock = useCallback(async () => {
         setUnlocking("passkey");
-        setPhase("pending");
+        let transitionStarted = false;
         try {
-            // Start WebAuthn in the click task. Preserve the preferred vault ID for
-            // reconciliation against the newly authenticated identity's memberships.
-            await unlockWithPasskey();
+            await unlockWithPasskey(() => {
+                transitionStarted = true;
+                setPhase("pending");
+            });
             queryClient.clear();
             router.replace(unlockDestination());
         } catch {
-            setPhase("closing");
+            if (transitionStarted) setPhase("closing");
             setUnlocking(null);
         }
     }, [queryClient, router, setPhase, unlockWithPasskey]);

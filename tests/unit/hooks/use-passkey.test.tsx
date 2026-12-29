@@ -92,8 +92,29 @@ afterEach(() => {
     vi.restoreAllMocks();
 });
 
-describe("passkey unlock when offline", () => {
-    it("asks the user to reconnect before requesting a server challenge or prompting", async () => {
+describe("passkey unlock", () => {
+    it("signals selection after the browser responds and before server verification", async () => {
+        const selected = vi.fn();
+        mocks.startAuthenticationMutation.mockResolvedValueOnce({
+            challengeId: "challenge-id",
+            options: {}
+        });
+        mocks.startAuthentication.mockImplementationOnce(async () => {
+            expect(selected).not.toHaveBeenCalled();
+            return ceremonyResponse("credential-id");
+        });
+        mocks.finishAuthenticationMutation.mockRejectedValueOnce(new Error("Verification failed"));
+        const { result } = renderHook(() => usePasskey());
+        await act(async () => {
+            await expect(result.current.unlockWithPasskey(selected)).rejects.toThrow(
+                "Verification failed"
+            );
+        });
+        expect(selected).toHaveBeenCalledOnce();
+        expect(selected).toHaveBeenCalledBefore(mocks.finishAuthenticationMutation);
+    });
+
+    it("when offline, asks the user to reconnect before requesting a server challenge or prompting", async () => {
         vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
         const { result } = renderHook(() => usePasskey());
         await act(async () => {

@@ -121,7 +121,7 @@ export interface UsePasskeyReturn {
      */
     registerPasskey: (masterSecret: Uint8Array, label?: string) => Promise<string>;
     /** Unlocks by passkey, installing a session for the identity the credential wraps. */
-    unlockWithPasskey: () => Promise<{ pubkeyHash: string }>;
+    unlockWithPasskey: (onPasskeySelected?: () => void) => Promise<{ pubkeyHash: string }>;
 }
 
 export function usePasskey(): UsePasskeyReturn {
@@ -220,58 +220,62 @@ export function usePasskey(): UsePasskeyReturn {
         [startRegistrationMutation, finishRegistrationMutation, evaluatePrfLocally]
     );
 
-    const unlockWithPasskey = useCallback(async (): Promise<{ pubkeyHash: string }> => {
-        // Releasing the identity wrapper requires a fresh server check. A local copy would
-        // let a revoked passkey restore the signing identity without that check.
-        if (navigator.onLine === false) {
-            const message =
-                "Reconnect to the internet to unlock with your passkey. Your encrypted data stays on this device.";
-            setError({ message });
-            throw new Error(message);
-        }
-        setIsBusy(true);
-        setError(null);
-        let prfOutput: Uint8Array | null = null;
-        let masterSecret: Uint8Array | null = null;
-
-        try {
-            await initCrypto();
-            const { challengeId, options } = await startAuthenticationMutation.mutateAsync({});
-            const assertion = await withCeremonyDeadline(
-                startAuthentication({ optionsJSON: options })
-            );
-
-            prfOutput = extractPrfOutput(assertion);
-            if (!prfOutput) {
-                throw new Error("Authenticator returned no PRF output");
+    const unlockWithPasskey = useCallback(
+        async (onPasskeySelected?: () => void): Promise<{ pubkeyHash: string }> => {
+            // Releasing the identity wrapper requires a fresh server check. A local copy would
+            // let a revoked passkey restore the signing identity without that check.
+            if (navigator.onLine === false) {
+                const message =
+                    "Reconnect to the internet to unlock with your passkey. Your encrypted data stays on this device.";
+                setError({ message });
+                throw new Error(message);
             }
+            setIsBusy(true);
+            setError(null);
+            let prfOutput: Uint8Array | null = null;
+            let masterSecret: Uint8Array | null = null;
 
-            const released = await finishAuthenticationMutation.mutateAsync({
-                challengeId,
-                response: stripPrfResults(assertion)
-            });
+            try {
+                await initCrypto();
+                const { challengeId, options } = await startAuthenticationMutation.mutateAsync({});
+                const assertion = await withCeremonyDeadline(
+                    startAuthentication({ optionsJSON: options })
+                );
 
-            masterSecret = await unwrapMasterSecret(released.wrappedSecret, prfOutput);
-            const keys = deriveKeysFromSeed(masterSecret);
-            const pubkeyHash = computePubkeyHash(keys.signing.publicKey);
+                prfOutput = extractPrfOutput(assertion);
+                if (!prfOutput) {
+                    throw new Error("Authenticator returned no PRF output");
+                }
 
-            // The server told us which identity this credential belongs to; verify that claim
-            // against the key material we just recovered rather than trusting it.
-            if (pubkeyHash !== released.pubkeyHash) {
-                throw new Error("Recovered identity did not match the credential");
+                onPasskeySelected?.();
+                const released = await finishAuthenticationMutation.mutateAsync({
+                    challengeId,
+                    response: stripPrfResults(assertion)
+                });
+
+                masterSecret = await unwrapMasterSecret(released.wrappedSecret, prfOutput);
+                const keys = deriveKeysFromSeed(masterSecret);
+                const pubkeyHash = computePubkeyHash(keys.signing.publicKey);
+
+                // The server told us which identity this credential belongs to; verify that claim
+                // against the key material we just recovered rather than trusting it.
+                if (pubkeyHash !== released.pubkeyHash) {
+                    throw new Error("Recovered identity did not match the credential");
+                }
+
+                storeIdentitySession({ keys, pubkeyHash });
+                return { pubkeyHash };
+            } catch (caught) {
+                setError(describeCeremonyFailure(caught));
+                throw caught;
+            } finally {
+                if (prfOutput) zeroize(prfOutput);
+                if (masterSecret) zeroize(masterSecret);
+                setIsBusy(false);
             }
-
-            storeIdentitySession({ keys, pubkeyHash });
-            return { pubkeyHash };
-        } catch (caught) {
-            setError(describeCeremonyFailure(caught));
-            throw caught;
-        } finally {
-            if (prfOutput) zeroize(prfOutput);
-            if (masterSecret) zeroize(masterSecret);
-            setIsBusy(false);
-        }
-    }, [startAuthenticationMutation, finishAuthenticationMutation]);
+        },
+        [startAuthenticationMutation, finishAuthenticationMutation]
+    );
 
     return { capability, isBusy, error, clearError, registerPasskey, unlockWithPasskey };
 }
