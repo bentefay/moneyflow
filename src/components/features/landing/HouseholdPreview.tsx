@@ -1,126 +1,111 @@
 "use client";
 
-import { ChevronDown, House, MousePointer2, Pause, Play, Scale, WandSparkles } from "lucide-react";
-import { useEffect, useState } from "react";
+import {
+    Check,
+    ChevronDown,
+    FileSpreadsheet,
+    FileUp,
+    House,
+    MousePointer2,
+    Pause,
+    Play,
+    Scale,
+    WandSparkles
+} from "lucide-react";
+import type { Ref } from "react";
 
 import { useIsHydrated } from "@/hooks/use-is-hydrated";
 import { cn } from "@/lib/utils";
 
+import { useHouseholdAnimation } from "./household-animation";
+
+const groceries = {
+    merchant: "Fresh Market",
+    tag: "Groceries",
+    alex: 60,
+    colour: "bg-emerald-100 text-emerald-900 dark:bg-emerald-950 dark:text-emerald-200"
+};
+const power = {
+    merchant: "City Power",
+    tag: "Electricity",
+    alex: 50,
+    colour: "bg-amber-100 text-amber-900 dark:bg-amber-950 dark:text-amber-200"
+};
+
 const purchases = [
-    {
-        description: "Fresh Market",
-        tag: "Groceries",
-        line: "text-emerald-600 dark:text-emerald-400",
-        colour: "bg-emerald-100 text-emerald-900 dark:bg-emerald-950 dark:text-emerald-200",
-        payer: "Alex",
-        alex: "60%",
-        sam: "40%",
-        amount: "$120.00"
-    },
-    {
-        description: "City Power",
-        tag: "Electricity",
-        line: "text-amber-600 dark:text-amber-400",
-        colour: "bg-amber-100 text-amber-900 dark:bg-amber-950 dark:text-amber-200",
-        payer: "Alex",
-        alex: "50%",
-        sam: "50%",
-        amount: "$90.00"
-    },
-    {
-        description: "Home Fibre",
-        tag: "Internet",
-        line: "text-sky-600 dark:text-sky-400",
-        colour: "bg-sky-100 text-sky-900 dark:bg-sky-950 dark:text-sky-200",
-        payer: "Sam",
-        alex: "50%",
-        sam: "50%",
-        amount: "$60.00"
-    },
-    {
-        description: "Olive Kitchen",
-        tag: "Dining out",
-        line: "text-violet-600 dark:text-violet-400",
-        colour: "bg-violet-100 text-violet-900 dark:bg-violet-950 dark:text-violet-200",
-        payer: "Sam",
-        alex: "50%",
-        sam: "50%",
-        amount: "$48.00"
-    }
+    { ...groceries, amount: 120, payer: "Alex", tagged: 7000, split: 9500 },
+    { ...power, amount: 90, payer: "Alex", tagged: 10500, split: 12900 },
+    { ...groceries, amount: 40, payer: "Sam", tagged: 22200, split: 22900 },
+    { ...power, amount: 36, payer: "Sam", tagged: 22500, split: 23200 },
+    { ...groceries, amount: 20, payer: "Sam", tagged: 22800, split: 23500 }
 ] as const;
 
-const scenes = [
-    { id: "overview", text: "Alex and Sam edit together in real time" },
-    { id: "start", text: "Alex and Sam pick their first transactions" },
-    { id: "first", text: "Alex tags groceries. Sam tags internet." },
-    { id: "second", text: "They tag electricity and dining out" },
-    { id: "split", text: "Alex takes 60% of groceries, Sam takes 40%" },
-    { id: "save", text: "Alex saves a rule for Fresh Market" },
-    { id: "apply", text: "Next import: Fresh Market gets the Groceries tag automatically" }
-] as const;
-
-type Scene = (typeof scenes)[number]["id"];
-
-function Editor({ alex, scene }: { alex: boolean; scene: Scene }) {
-    const onSplit = scene === "split";
-    const onSecondRow = scene === "second";
-    const hidden = scene === "overview" || scene === "apply" || (!alex && scene === "save");
-    const tagRow = alex ? "top-[14%]" : "top-[64%]";
-    const secondRow = alex ? "top-[39%]" : "top-[89%]";
-    const splitColumn = alex ? "left-[46%] sm:left-[59%]" : "left-[61%] sm:left-[72%]";
+function Cursor({
+    name,
+    cursorRef,
+    dragging,
+    visible,
+    click
+}: {
+    name: "Alex" | "Sam";
+    cursorRef: Ref<HTMLSpanElement>;
+    dragging: boolean;
+    visible: boolean;
+    click: boolean;
+}) {
     return (
         <span
+            ref={cursorRef}
             aria-hidden="true"
             className={cn(
-                "pointer-events-none absolute flex items-start transition-all duration-700 ease-in-out",
-                alex ? "text-violet-600 dark:text-violet-400" : "text-cyan-700 dark:text-cyan-400",
-                hidden ? "opacity-0" : "opacity-100",
-                onSplit ? splitColumn : "left-[28%] sm:left-[44%]",
-                onSplit ? "top-[16%]" : onSecondRow ? secondRow : tagRow
+                "absolute top-[16%] left-[81%] z-20 flex origin-top-left items-start transition-opacity",
+                !visible && "opacity-0",
+                click && "scale-90"
             )}
         >
-            <MousePointer2 className="size-4 fill-current stroke-white drop-shadow" />
+            <MousePointer2
+                className={cn(
+                    "size-5 stroke-white drop-shadow",
+                    name === "Alex" ? "fill-violet-600" : "fill-cyan-700"
+                )}
+            />
             <span
                 className={cn(
-                    "mt-2 -ml-1 grid size-5 place-items-center rounded-full text-xs font-bold text-white shadow ring-1 ring-white",
-                    alex ? "bg-violet-600" : "bg-cyan-700"
+                    "mt-3 -ml-1.5 rounded-full px-1.5 py-0.5 text-[10px] font-bold text-white shadow ring-1 ring-white sm:text-xs",
+                    name === "Alex" ? "bg-violet-600" : "bg-cyan-700"
                 )}
             >
-                {alex ? "A" : "S"}
+                {name}
             </span>
+            {dragging && (
+                <span className="absolute right-full bottom-2 flex -rotate-6 items-center gap-1 rounded-lg border border-violet-200 bg-white px-2 py-2 text-xs font-semibold whitespace-nowrap text-slate-900 shadow-lg sm:px-3 sm:text-sm">
+                    <FileSpreadsheet className="size-5 text-emerald-700" />
+                    {name}.csv
+                </span>
+            )}
         </span>
     );
 }
 
 export function HouseholdPreview() {
     const hydrated = useIsHydrated();
-    const [frame, setFrame] = useState(0);
-    const { id: scene, text } = scenes[frame] ?? scenes[0];
-    const [playing, setPlaying] = useState(false);
-
-    useEffect(() => {
-        const preference = window.matchMedia?.("(prefers-reduced-motion: reduce)");
-        if (!preference) return;
-        function updateMotion() {
-            setPlaying(!preference.matches);
-            setFrame(0);
-        }
-        updateMotion();
-        preference.addEventListener("change", updateMotion);
-        return () => preference.removeEventListener("change", updateMotion);
-    }, []);
-    useEffect(() => {
-        if (!playing) return;
-        const timer = window.setInterval(
-            () => setFrame((current) => (current + 1) % scenes.length),
-            2800
-        );
-        return () => window.clearInterval(timer);
-    }, [playing]);
-
-    function tagged(index: number) {
-        return scene !== "start" && (scene !== "first" || index % 2 === 0);
-    }
+    const { time, playing, toggle, alexCursor, samCursor } = useHouseholdAnimation();
+    const firstDrop = time < 2800;
+    const secondDrop = time >= 18000 && time < 21100;
+    const ruleSaved = time >= 16000;
+    const editingTag = time >= 4500 && time < 7000 ? 0 : time >= 8400 && time < 10500 ? 1 : null;
+    const editingSplit = time >= 8100 && time < 9500 ? 0 : time >= 11400 && time < 12900 ? 1 : null;
+    const settled = time >= 23500;
+    const contributions = purchases
+        .filter((purchase) => time >= purchase.split)
+        .map((purchase) => ({
+            ...purchase,
+            share:
+                (purchase.amount *
+                    (purchase.payer === "Alex" ? 100 - purchase.alex : -purchase.alex)) /
+                100
+        }));
+    const balance = contributions.reduce((sum, purchase) => sum + purchase.share, 0);
 
     return (
         <figure className="bg-card text-card-foreground mx-auto w-full max-w-xl min-w-0 overflow-hidden rounded-2xl border shadow-xl shadow-violet-900/10">
@@ -144,7 +129,7 @@ export function HouseholdPreview() {
                     type="button"
                     disabled={!hydrated}
                     aria-label={playing ? "Pause household preview" : "Play household preview"}
-                    onClick={() => setPlaying(!playing)}
+                    onClick={toggle}
                     className="hover:bg-muted -my-2 -mr-2 grid size-10 shrink-0 cursor-pointer place-items-center rounded-full focus-visible:outline-2"
                 >
                     {playing ? (
@@ -155,100 +140,193 @@ export function HouseholdPreview() {
                 </button>
             </figcaption>
             <div className="relative">
-                <table className="w-full text-right text-xs tabular-nums sm:text-sm [&_td]:px-1 sm:[&_td]:px-3 [&_th]:px-1 sm:[&_th]:px-3 [&_tr>:first-child]:pl-3 sm:[&_tr>:first-child]:pl-5 [&_tr>:last-child]:pr-3 sm:[&_tr>:last-child]:pr-5">
+                <table className="w-full table-fixed text-center text-[11px] tabular-nums sm:text-sm">
                     <caption className="sr-only">Paid transactions and each person’s share</caption>
-                    <thead className="bg-muted/60 text-muted-foreground border-y text-xs [&_th]:py-2 [&_th]:font-medium">
+                    <thead className="bg-muted/60 text-muted-foreground border-y sm:text-xs [&_th]:h-8 [&_th]:font-medium">
                         <tr>
-                            <th scope="col" className="text-left">
+                            <th scope="col" className="w-[30%] pl-2 text-left sm:pl-5">
                                 Transaction
                             </th>
-                            <th scope="col" className="hidden text-left sm:table-cell">
+                            <th scope="col" className="w-[26%]">
                                 Tag
                             </th>
-                            <th scope="col">Alex</th>
-                            <th scope="col">Sam</th>
-                            <th scope="col">Amount</th>
+                            <th scope="col" className="w-[12%]">
+                                Alex
+                            </th>
+                            <th scope="col" className="w-[12%]">
+                                Sam
+                            </th>
+                            <th scope="col" className="pr-2 text-right sm:pr-5">
+                                Amount
+                            </th>
                         </tr>
                     </thead>
                     <tbody className="divide-y">
-                        {purchases.map((purchase, index) => (
-                            <tr
-                                key={purchase.description}
-                                className={cn(
-                                    "transition-colors duration-500",
-                                    scene === "apply" && index === 0 && "bg-emerald-500/10"
-                                )}
-                            >
-                                <th scope="row" className="py-2 text-left font-medium sm:py-3">
-                                    <span className="hidden sm:block">{purchase.description}</span>
-                                    <span
-                                        className={`mb-1 inline-block rounded-md px-1 py-0.5 transition-colors duration-500 sm:hidden ${tagged(index) ? purchase.colour : "bg-muted text-muted-foreground"}`}
-                                    >
-                                        {purchase.tag}
-                                        {index === 0 && (scene === "save" || scene === "apply") && (
-                                            <WandSparkles
-                                                aria-hidden="true"
-                                                className="ml-1 inline size-3"
-                                            />
-                                        )}
-                                    </span>
-                                    <span className="text-muted-foreground block text-xs font-normal">
-                                        Paid by {purchase.payer}
-                                    </span>
-                                </th>
-                                <td className="hidden text-left sm:table-cell">
-                                    <span
-                                        className={`rounded-md px-2 py-1 text-xs font-medium whitespace-nowrap transition-colors duration-500 ${tagged(index) ? purchase.colour : "bg-muted text-muted-foreground"}`}
-                                    >
-                                        {purchase.tag}
-                                        {index === 0 && (scene === "save" || scene === "apply") && (
-                                            <WandSparkles
-                                                aria-hidden="true"
-                                                className="ml-1 inline size-3"
-                                            />
-                                        )}
-                                    </span>
-                                </td>
-                                {[purchase.alex, purchase.sam].map((share, person) => (
-                                    <td
-                                        key={person === 0 ? "Alex" : "Sam"}
-                                        className={cn(
-                                            "transition-colors duration-500",
-                                            index === 0 &&
-                                                scene === "split" &&
-                                                (person === 0
-                                                    ? "bg-violet-500/15"
-                                                    : "bg-cyan-500/15")
-                                        )}
-                                    >
-                                        {share}
-                                    </td>
-                                ))}
-                                <td className="font-medium">{purchase.amount}</td>
-                            </tr>
-                        ))}
+                        {purchases.map((purchase, index) => {
+                            const imported = !firstDrop && (index < 2 || time >= 21100);
+                            const tagged = time >= purchase.tagged;
+                            const split = time >= purchase.split;
+                            const query =
+                                index === 0
+                                    ? "Gro".slice(0, Math.floor((time - 4500) / 350))
+                                    : "Ele".slice(0, Math.floor((time - 8400) / 300));
+                            const typing = editingSplit === index;
+                            return (
+                                <tr
+                                    key={purchase.amount}
+                                    className={cn(
+                                        "h-16",
+                                        index >= 2 && imported && !settled && "bg-emerald-500/5"
+                                    )}
+                                >
+                                    {imported ? (
+                                        <>
+                                            <th
+                                                scope="row"
+                                                className="pl-2 text-left font-medium sm:pl-5"
+                                            >
+                                                {purchase.merchant}
+                                                <span className="text-muted-foreground block text-[10px] font-normal sm:text-xs">
+                                                    Paid by {purchase.payer}
+                                                </span>
+                                            </th>
+                                            <td className="relative">
+                                                {editingTag === index ? (
+                                                    <>
+                                                        <span className="bg-card block rounded border border-violet-500 py-1 pl-1 text-left">
+                                                            {query}
+                                                            <span className="border-l-2 border-violet-500" />
+                                                        </span>
+                                                        <span className="bg-card absolute top-[75%] left-0 z-10 flex w-max items-center gap-1 rounded-lg border p-1 shadow-lg">
+                                                            <span
+                                                                className={cn(
+                                                                    "rounded px-1 py-1",
+                                                                    purchase.colour
+                                                                )}
+                                                            >
+                                                                {purchase.tag}
+                                                            </span>
+                                                            <Check className="size-3 text-violet-600" />
+                                                        </span>
+                                                    </>
+                                                ) : tagged ? (
+                                                    <span
+                                                        className={cn(
+                                                            "inline-block rounded-md px-1 py-1 text-[10px] font-semibold sm:px-2 sm:text-xs",
+                                                            purchase.colour
+                                                        )}
+                                                    >
+                                                        {purchase.tag}
+                                                    </span>
+                                                ) : (
+                                                    <span className="text-muted-foreground rounded border border-dashed px-1 py-1">
+                                                        + Tag
+                                                    </span>
+                                                )}
+                                            </td>
+                                            <td className={cn(typing && "bg-cyan-500/10")}>
+                                                {typing ? (
+                                                    <span className="bg-card block rounded border border-cyan-600 py-1">
+                                                        {String(purchase.alex).slice(
+                                                            0,
+                                                            Math.floor(
+                                                                (time -
+                                                                    (index === 0 ? 8100 : 11400)) /
+                                                                    400
+                                                            )
+                                                        )}
+                                                        <span className="border-l border-cyan-600" />
+                                                        %
+                                                    </span>
+                                                ) : split ? (
+                                                    purchase.alex + "%"
+                                                ) : (
+                                                    "—"
+                                                )}
+                                            </td>
+                                            <td>{split ? 100 - purchase.alex + "%" : "—"}</td>
+                                            <td className="pr-2 text-right font-medium sm:pr-5">
+                                                ${purchase.amount}.00
+                                            </td>
+                                        </>
+                                    ) : (
+                                        <td colSpan={5} />
+                                    )}
+                                </tr>
+                            );
+                        })}
                     </tbody>
                 </table>
                 <div className="pointer-events-none absolute inset-x-0 top-8 bottom-0">
-                    <Editor alex scene={scene} />
-                    <Editor alex={false} scene={scene} />
+                    {(firstDrop || secondDrop) && (
+                        <div
+                            className={cn(
+                                "absolute inset-x-3 bottom-3 flex items-end justify-center gap-2 rounded-xl border-2 border-dashed pb-4 text-sm font-medium",
+                                firstDrop
+                                    ? "top-3 border-violet-400 bg-violet-500/5 text-violet-700 dark:text-violet-200"
+                                    : "top-[44%] border-cyan-500 bg-cyan-500/5 text-cyan-800 dark:text-cyan-200"
+                            )}
+                        >
+                            <FileUp className="size-5" />
+                            Drop statement here
+                        </div>
+                    )}
+                    {time >= 13500 && time < 18000 && (
+                        <div className="bg-card absolute top-[42%] left-1/2 flex w-max -translate-x-1/2 items-center gap-2 rounded-lg border px-3 py-3 text-xs font-semibold shadow-md sm:text-sm">
+                            {ruleSaved ? (
+                                <Check className="size-4 text-emerald-600" />
+                            ) : (
+                                <WandSparkles className="size-4 text-violet-600" />
+                            )}
+                            {ruleSaved
+                                ? "Rules saved for matching purchases"
+                                : "Save tags and splits as rules"}
+                        </div>
+                    )}
+                    <Cursor
+                        name="Alex"
+                        cursorRef={alexCursor}
+                        dragging={firstDrop}
+                        visible={time < 17500}
+                        click={editingTag !== null || (time >= 15700 && time < 16100)}
+                    />
+                    <Cursor
+                        name="Sam"
+                        cursorRef={samCursor}
+                        dragging={secondDrop}
+                        visible={time >= 6200 && time < 22200}
+                        click={editingSplit !== null}
+                    />
                 </div>
             </div>
-            <div
-                aria-hidden="true"
-                className="grid grid-cols-4 gap-2 border-t px-2 pt-3 text-center text-[11px] font-medium sm:px-5 sm:text-xs"
-            >
-                {purchases.map((purchase, index) => (
-                    <div key={purchase.tag}>
+            <div className="grid grid-cols-2 gap-3 border-t px-3 py-3 sm:px-5">
+                {[groceries, power].map((category, index) => (
+                    <div
+                        key={category.tag}
+                        className="flex items-center justify-between gap-1 text-xs"
+                    >
+                        <span className="flex items-center gap-1">
+                            {ruleSaved && (
+                                <WandSparkles
+                                    aria-label="Saved rule"
+                                    className="size-3 text-violet-600"
+                                />
+                            )}
+                            {category.tag}
+                        </span>
                         <svg
+                            aria-hidden="true"
                             viewBox="0 0 80 22"
-                            className={cn("mx-auto mb-1 h-5 w-full", purchase.line)}
+                            className={cn(
+                                "w-10 sm:w-20",
+                                index === 0 ? "text-emerald-600" : "text-amber-600"
+                            )}
                             fill="none"
                         >
                             <path d="M2 18 H78" stroke="currentColor" opacity=".2" />
                             <path
                                 d={
-                                    index % 2 === 0
+                                    index === 0
                                         ? "M2 18 L14 15 L22 17 L32 7 L42 13 L50 12 L60 16 L70 5 L78 3"
                                         : "M2 16 L13 17 L21 8 L30 15 L40 12 L51 4 L60 11 L68 9 L78 6"
                                 }
@@ -258,35 +336,45 @@ export function HouseholdPreview() {
                                 strokeLinejoin="round"
                                 pathLength="1"
                                 strokeDasharray="1"
-                                strokeDashoffset={tagged(index) ? 0 : 1}
-                                className="transition-[stroke-dashoffset] delay-300 duration-1000"
+                                strokeDashoffset={
+                                    time < (index === 0 ? 7000 : 10500)
+                                        ? 1
+                                        : time < 22200
+                                          ? 0.45
+                                          : 0
+                                }
+                                className="motion-safe:transition-[stroke-dashoffset] motion-safe:duration-1000"
                             />
                         </svg>
-                        {purchase.tag}
                     </div>
                 ))}
             </div>
-            <div className="text-muted-foreground flex min-h-16 items-center gap-2 px-3 py-2 text-xs sm:px-5 sm:text-sm">
-                <WandSparkles
-                    className="size-4 shrink-0 text-violet-600 dark:text-violet-400"
-                    aria-hidden="true"
-                />
-                {text}
-            </div>
-            <details className="group border-t bg-violet-50 text-sm text-violet-950 dark:bg-violet-950 dark:text-violet-100">
+            <details
+                onToggle={(event) => {
+                    if (event.currentTarget.open && playing) toggle();
+                }}
+                className="group border-t bg-violet-50 text-sm text-violet-950 dark:bg-violet-950 dark:text-violet-100"
+            >
                 <summary className="flex cursor-pointer list-none items-center gap-2 px-3 py-4 font-semibold focus-visible:outline-2 focus-visible:-outline-offset-4 sm:px-5 sm:text-base [&::-webkit-details-marker]:hidden">
                     <Scale aria-hidden="true" className="size-5" />
-                    Sam owes Alex
-                    <span className="ml-auto tabular-nums">$39.00</span>
+                    {balance === 0 ? "Household balance" : "Sam owes Alex"}
+                    <span className="ml-auto tabular-nums">${balance}.00</span>
                     <ChevronDown aria-hidden="true" className="size-4 group-open:rotate-180" />
                 </summary>
-                <p className="px-4 pb-4 leading-6 sm:px-5">
-                    Alex paid for groceries and electricity. Sam owes $48 + $45 = $93.
-                    <br />
-                    Sam paid for internet and dinner. Alex owes $30 + $24 = $54.
-                    <br />
-                    After offsetting the two, Sam owes Alex $39.
-                </p>
+                <div className="px-4 pb-4 leading-6 sm:px-5">
+                    {balance === 0 && <p>Split a purchase to see each person’s share.</p>}
+                    {contributions.map((purchase) => (
+                        <p key={purchase.amount} className="flex justify-between gap-1">
+                            <span>
+                                {purchase.payer === "Alex" ? "Sam’s" : "Alex’s"} share of $
+                                {purchase.amount} at {purchase.merchant}
+                            </span>
+                            <span className="tabular-nums">
+                                {purchase.payer === "Alex" ? "+" : "−"}${Math.abs(purchase.share)}
+                            </span>
+                        </p>
+                    ))}
+                </div>
             </details>
         </figure>
     );

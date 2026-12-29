@@ -124,6 +124,42 @@ test.describe("Public landing page", () => {
         expect(overflows).toBe(false);
     });
 
+    test("the second statement reuses the tags and splits from the first", async ({ page }) => {
+        const start = new Date("2026-01-01T12:00:00Z");
+        await page.clock.install({ time: start });
+        await page.clock.pauseAt(new Date(start.getTime() + 5000));
+        await page.goto("/");
+        await expect(page.getByRole("button", { name: "Pause household preview" })).toBeEnabled();
+        const grid = page.getByRole("table", { name: /paid transactions/i });
+        const purchases = grid.getByRole("rowheader");
+        await test.step("start empty, then import two untagged payments", async () => {
+            await expect(purchases).toHaveCount(0);
+            await page.clock.runFor(3400);
+            await expect(purchases).toHaveCount(2);
+            await expect(grid.getByText("+ Tag")).toHaveCount(2);
+        });
+        await test.step("tag and split the first statement", async () => {
+            await page.clock.runFor(13000);
+            await expect(
+                grid.getByRole("row", { name: /Fresh Market.*Alex.*Groceries.*60%.*40%.*120/ })
+            ).toBeVisible();
+            await expect(page.getByText("Rules saved for matching purchases")).toBeVisible();
+        });
+        await test.step("see three new rows fill in automatically", async () => {
+            await page.clock.runFor(5100);
+            await expect(purchases).toHaveCount(5);
+            await expect(grid.getByText("+ Tag")).toHaveCount(3);
+            await page.clock.runFor(3000);
+            await expect(
+                grid.getByRole("row", { name: /Fresh Market.*Sam.*Groceries.*60%.*40%/ })
+            ).toHaveCount(2);
+            await expect(
+                grid.getByRole("row", { name: /City Power.*Sam.*Electricity.*50%.*50%/ })
+            ).toHaveCount(1);
+            await expect(page.locator("summary")).toContainText("$39.00");
+        });
+    });
+
     test("explores the household balance and encryption on a narrow phone", async ({ page }) => {
         await page.setViewportSize({ width: 320, height: 750 });
         await page.goto("/");
@@ -141,7 +177,8 @@ test.describe("Public landing page", () => {
             const balance = page.locator("summary").filter({ hasText: "Sam owes Alex" });
             await expect(balance).toContainText("$39.00");
             await balance.press("Enter");
-            await expect(page.locator("details[open]")).toContainText("$93");
+            await expect(page.locator("details[open]")).toContainText("+$48");
+            await expect(page.locator("details[open]")).toContainText("−$12");
         });
         await test.step("follow each path without horizontal scrolling", async () => {
             const diagram = page.locator("#security figure");

@@ -9,7 +9,6 @@ import {
     LockKeyhole,
     MailOpen,
     Server,
-    ShieldCheck,
     Smartphone,
     Vault
 } from "lucide-react";
@@ -25,27 +24,45 @@ const journeys = [
         steps: [
             {
                 icon: Laptop,
-                location: "Alex’s browser",
+                person: "Alex",
+                location: "Encrypt the edit",
                 data: "Fresh Market · $120",
-                description:
-                    "Alex tags the payment as groceries. The browser encrypts the change with a key unique to this vault."
+                description: (
+                    <>
+                        Alex adds the Groceries tag. The browser encrypts the change with the shared
+                        vault key using <strong>XSalsa20-Poly1305</strong>, then signs the sync
+                        request with Alex’s private signing key.
+                    </>
+                )
             },
             {
                 icon: Server,
-                location: "MoneyTag server",
+                person: null,
+                location: "Verify and store",
                 data: "Encrypted change",
-                description:
-                    "The server checks Alex’s signed request and stores the encrypted change. It can’t read the tag or amount."
+                description: (
+                    <>
+                        MoneyTag checks the <strong>Ed25519</strong> signature against Alex’s public
+                        key. The server stores encrypted changes and snapshots. It can’t read the
+                        payment amount or the tag.
+                    </>
+                )
             },
             {
                 icon: Smartphone,
-                location: "Sam’s browser",
+                person: "Sam",
+                location: "Download and decrypt",
                 data: "Fresh Market · $120",
-                description:
-                    "Sam’s browser decrypts the change with the shared vault key. Sam sees the payment and its new tag."
+                description: (
+                    <>
+                        When Sam unlocks the vault, the browser derives Sam’s private key from an
+                        identity seed. That key decrypts Sam’s copy of the{" "}
+                        <strong>vault key</strong>. The browser downloads Alex’s edit and uses the
+                        vault key to decrypt it.
+                    </>
+                )
             }
-        ],
-        detail: "XSalsa20-Poly1305 encrypts changes and snapshots. The server checks Ed25519 signatures to verify who sent a request."
+        ]
     },
     {
         label: "Live",
@@ -53,55 +70,84 @@ const journeys = [
         steps: [
             {
                 icon: Laptop,
-                location: "Alex’s browser",
+                person: "Alex",
+                location: "Start editing",
                 data: "Editing Fresh Market",
-                description:
-                    "Alex starts editing the grocery split. The browser encrypts a signal identifying the active row."
+                description: (
+                    <>
+                        Alex selects the grocery row. The browser uses <strong>HKDF-SHA256</strong>{" "}
+                        to derive a separate key for live activity from the vault key.
+                    </>
+                )
             },
             {
                 icon: Server,
-                location: "Real-time channel",
+                person: null,
+                location: "Relay the signal",
                 data: "Encrypted signal",
-                description:
-                    "The channel carries the signal to other members. This is separate from saving a change to the transaction."
+                description: (
+                    <>
+                        Alex’s browser encrypts the row indicator with{" "}
+                        <strong>XChaCha20-Poly1305</strong>. MoneyTag relays the encrypted signal to
+                        other members without saving a transaction change.
+                    </>
+                )
             },
             {
                 icon: Smartphone,
-                location: "Sam’s browser",
+                person: "Sam",
+                location: "Show the indicator",
                 data: "Alex is editing",
                 description:
-                    "Sam’s browser decrypts the signal and shows Alex’s indicator on the grocery row."
+                    "Sam’s browser derives the same activity key from the shared vault key. It verifies and decrypts the signal, then shows Alex’s name beside the row."
             }
-        ],
-        detail: "HKDF-SHA256 derives a separate key for live activity from the vault key. XChaCha20-Poly1305 encrypts and authenticates each signal."
+        ]
     },
     {
         label: "Unlock",
-        title: "How a passkey opens your vault",
+        title: "How Sam opens the vault",
         steps: [
             {
                 icon: Fingerprint,
-                location: "Your passkey",
-                data: "Local approval",
-                description:
-                    "You approve the unlock. A supported passkey gives your browser a secret that stays on your device."
+                person: "Sam",
+                location: "Approve the passkey",
+                data: "Passkey secret",
+                description: (
+                    <>
+                        Sam approves the passkey prompt. The browser uses{" "}
+                        <strong>HKDF-SHA256</strong> to turn the <strong>WebAuthn PRF</strong>{" "}
+                        secret into a key that can decrypt Sam’s identity seed.
+                    </>
+                )
             },
             {
                 icon: KeyRound,
-                location: "Your browser",
-                data: "Identity keys",
-                description:
-                    "Your browser decrypts a copy of your identity seed from the server. It derives separate keys for signing and encryption."
+                person: "Sam",
+                location: "Restore the identity",
+                data: "Identity seed",
+                description: (
+                    <>
+                        Sam’s browser decrypts the seed backup from the server using{" "}
+                        <strong>XSalsa20-Poly1305</strong>. If Sam loses the passkey,{" "}
+                        <strong>PBKDF2</strong> recreates the same seed from 12{" "}
+                        <strong>BIP-39</strong> recovery words.
+                    </>
+                )
             },
             {
                 icon: Vault,
-                location: "Your vault",
-                data: "Vault key",
-                description:
-                    "Your browser uses your private key to unlock your copy of the vault key. It can now read the transactions."
+                person: "Sam",
+                location: "Open the vault",
+                data: "Shared vault key",
+                description: (
+                    <>
+                        From the seed, Sam’s browser derives separate signing and encryption keys.
+                        The private encryption key opens Sam’s copy of the{" "}
+                        <strong>vault key</strong>, which decrypts transactions and new edits.
+                    </>
+                )
             }
-        ],
-        detail: "HKDF-SHA256 turns the WebAuthn PRF output into a key. XSalsa20-Poly1305 encrypts the seed. Your 12 BIP-39 words can restore it using PBKDF2."
+        ]
     },
     {
         label: "Share",
@@ -109,27 +155,34 @@ const journeys = [
         steps: [
             {
                 icon: LockKeyhole,
-                location: "Alex’s browser",
+                person: "Alex",
+                location: "Create an invite",
                 data: "Protected vault key",
-                description:
-                    "Alex creates an invite. The browser encrypts a copy of the vault key for this invitation."
+                description: (
+                    <>
+                        Alex’s browser creates a temporary key pair for the invite. It uses{" "}
+                        <strong>X25519</strong> and <strong>XSalsa20-Poly1305</strong> to encrypt a
+                        copy of the vault key for that invitation.
+                    </>
+                )
             },
             {
                 icon: Link2,
-                location: "One-time link",
-                data: "Private invitation",
+                person: null,
+                location: "Send the link privately",
+                data: "One-time link",
                 description:
-                    "The link carries a secret needed to open the invitation. Alex sends it directly to Sam and keeps it private."
+                    "Alex sends the link directly to Sam. It carries the secret needed to open the invitation. Anyone with the link could use it before Sam does."
             },
             {
                 icon: MailOpen,
-                location: "Sam’s browser",
-                data: "Sam’s own access",
+                person: "Sam",
+                location: "Accept the invite",
+                data: "Sam’s own copy",
                 description:
-                    "Sam accepts the invite. The browser opens the vault key and encrypts a copy for Sam’s own identity."
+                    "Sam’s browser uses the invitation secret to open the vault key, then encrypts a copy for Sam’s own identity. Alex and Sam share the vault without sharing recovery phrases."
             }
-        ],
-        detail: "X25519 key exchange and XSalsa20-Poly1305 protect the vault key. Members keep separate identities and recovery phrases."
+        ]
     }
 ] as const;
 
@@ -181,7 +234,7 @@ export function EncryptionDiagram() {
                 {journey.steps.map((step, index) => (
                     <li
                         key={step.location}
-                        className="relative flex gap-3 md:flex-col md:items-center md:text-center"
+                        className="relative flex min-w-0 gap-3 md:flex-col md:items-center md:text-center"
                     >
                         {index < journey.steps.length - 1 && (
                             <div
@@ -193,10 +246,10 @@ export function EncryptionDiagram() {
                         )}
                         <div
                             className={cn(
-                                "grid size-12 shrink-0 place-items-center rounded-2xl border shadow-lg md:size-16",
-                                index === 0
+                                "relative grid size-12 shrink-0 place-items-center rounded-2xl border shadow-lg md:size-16",
+                                step.person === "Alex"
                                     ? "border-violet-400/60 bg-violet-950 text-violet-200 shadow-violet-500/20"
-                                    : index === 1
+                                    : step.person === null
                                       ? "border-slate-500 bg-slate-900 text-slate-100"
                                       : "border-cyan-400/60 bg-cyan-950 text-cyan-200 shadow-cyan-500/20"
                             )}
@@ -206,23 +259,35 @@ export function EncryptionDiagram() {
                                 className="size-6 md:size-8"
                                 strokeWidth={1.5}
                             />
+                            {step.person && (
+                                <span
+                                    aria-hidden="true"
+                                    className={cn(
+                                        "absolute -right-1 -bottom-2 rounded-full px-2 py-0.5 text-xs font-bold ring-2 ring-slate-950 md:-right-3",
+                                        step.person === "Alex"
+                                            ? "bg-violet-300 text-violet-950"
+                                            : "bg-cyan-300 text-cyan-950"
+                                    )}
+                                >
+                                    {step.person}
+                                </span>
+                            )}
                         </div>
-                        <div>
-                            <h3 className="font-semibold">{step.location}</h3>
-                            <p className="mt-2 inline-block rounded-md border border-white/10 bg-white/5 px-2 py-1 font-mono text-xs text-cyan-200">
+                        <div className="min-w-0 wrap-anywhere">
+                            <h3 className="font-semibold md:mt-1">
+                                {step.person && <span className="sr-only">{step.person}. </span>}
+                                {step.location}
+                            </h3>
+                            <p className="mt-2 inline-block max-w-full rounded-md border border-white/10 bg-white/5 px-2 py-1 font-mono text-xs text-cyan-200">
                                 {step.data}
                             </p>
-                            <p className="mx-auto mt-2 max-w-sm text-sm leading-6 text-slate-300 md:max-w-64">
+                            <p className="mx-auto mt-2 max-w-sm text-sm leading-6 text-pretty text-slate-300 md:max-w-64 [&_strong]:font-semibold [&_strong]:whitespace-nowrap [&_strong]:text-violet-200">
                                 {step.description}
                             </p>
                         </div>
                     </li>
                 ))}
             </ol>
-            <div className="mt-6 flex items-start gap-3 border-t border-white/15 pt-5 text-sm leading-6 text-slate-300">
-                <ShieldCheck aria-hidden="true" className="mt-0.5 size-5 shrink-0 text-cyan-300" />
-                <p>{journey.detail}</p>
-            </div>
         </figure>
     );
 }

@@ -235,9 +235,8 @@ describe("landing page truthfulness guards", () => {
     it("shows the grocery amount on both devices and only an encrypted change in between", () => {
         renderLanding();
         const table = screen.getByRole("table", { name: /paid transactions/i });
-        expect(within(table).getAllByRole("row")).toHaveLength(5);
-        const payment = within(table).getByRole("row", { name: /fresh market/i });
-        expect(payment).toHaveTextContent("$120.00");
+        expect(within(table).getAllByRole("row")).toHaveLength(6);
+        expect(within(table).queryByRole("rowheader")).toBeNull();
         const diagram = screen.getByRole("figure", { name: /follow a grocery payment/i });
         const [sender, service, recipient] = within(diagram).getAllByRole("listitem");
         expect(sender).toHaveTextContent("Fresh Market · $120");
