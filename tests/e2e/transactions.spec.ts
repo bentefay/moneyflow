@@ -294,6 +294,75 @@ test.describe("Transactions", () => {
             const addButton = page.locator('[data-testid="add-transaction-button"]');
             await expect(addButton).toBeVisible();
         });
+
+        for (const viewport of [
+            { width: 393, height: 852 },
+            { width: 320, height: 568 }
+        ]) {
+            await test.step(`phone controls and dock at ${viewport.width}px`, async () => {
+                await page.setViewportSize(viewport);
+                await expect(page.locator("html")).toHaveCSS("font-size", "15px");
+                const filters = page.getByRole("button", { name: "Filters", exact: true });
+                await expect(filters).toBeVisible();
+                const add = page.getByTestId("add-transaction-button");
+                const toggle = page.getByTestId("transaction-inspector-toggle");
+                for (const control of [toggle, add]) {
+                    await expect(control).toBeInViewport();
+                    expect((await control.boundingBox())?.y).toEqual(
+                        (await filters.boundingBox())?.y
+                    );
+                }
+                await filters.click();
+                const show = page.getByRole("button", { name: "Show 0 transactions" });
+                await show.click();
+                await expect(show).toBeHidden();
+
+                const inspector = page.getByTestId("transaction-inspector");
+                const expand = inspector.getByRole("button", { name: "Expand inspector" });
+                if (!(await inspector.isVisible())) await toggle.click();
+                if (await expand.isVisible()) await expand.click();
+                const collapse = inspector.getByRole("button", { name: "Collapse inspector" });
+                await expect(collapse).toBeVisible();
+                const shell = await page.getByTestId("transaction-grid-shell").boundingBox();
+                const dock = await inspector.boundingBox();
+                if (shell == null || dock == null)
+                    throw new Error("Missing transaction grid or inspector");
+                expect(dock.x).toBe(0);
+                expect(dock.width).toBe(viewport.width);
+                expect(dock.y + dock.height).toBeCloseTo(shell.y + shell.height, 0);
+                expect(dock.height).toBeLessThanOrEqual(Math.min(240, shell.height * 0.33) + 1);
+                await collapse.click();
+                await expect(expand).toBeVisible();
+                expect(
+                    await inspector.evaluate((el) => el.getBoundingClientRect().height)
+                ).toBeLessThan(dock.height);
+            });
+        }
+    });
+
+    test("mobile inspector opens the selected section and preserves the note", async ({ page }) => {
+        await page.setViewportSize({ width: 393, height: 852 });
+        await createNewIdentity(page);
+        await goToTransactions(page);
+        await page.getByTestId("add-transaction-button").click();
+        const description = page.getByTestId("description-editable");
+        await description.fill("Market");
+        await description.press("Enter");
+        const inspector = await openTransactionInspector(page);
+        const notesTab = inspector.getByRole("tab", { name: "Notes", exact: true });
+        await notesTab.press("Enter");
+        await expect(inspector).toContainText("Market");
+        const notes = inspector.getByTestId("notes-editable");
+        await notes.fill("Weekly shop");
+        await inspector.getByRole("button", { name: "Collapse inspector" }).click();
+        await inspector.getByRole("tab", { name: "Automation", exact: true }).click();
+        await expect(notes).toBeHidden();
+        await expect(
+            inspector.getByTestId("transaction-inspector-automation-section")
+        ).toBeVisible();
+        await inspector.getByRole("tab", { name: "Automation", exact: true }).press("ArrowLeft");
+        await expect(notesTab).toHaveAttribute("aria-selected", "true");
+        await expect(notes).toHaveValue("Weekly shop");
     });
 
     test("inspector header aligns with the toolbar before and after adding a row", async ({

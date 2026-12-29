@@ -1,7 +1,8 @@
 "use client";
 
-import { X } from "lucide-react";
-import { useCallback, useEffect, useMemo, useRef } from "react";
+import { ChevronUp, X } from "lucide-react";
+import { Tabs } from "radix-ui";
+import { type ReactElement, useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
@@ -17,6 +18,30 @@ import {
     TransactionInspectorAutomation,
     type TransactionInspectorAutomationContext
 } from "./TransactionInspectorAutomation";
+
+const sections = ["Notes", "Automation"] as const;
+type InspectorSection = (typeof sections)[number];
+
+// Keep both sections mounted so switching tabs preserves the controller's editor registrations.
+function InspectorPanel({
+    name,
+    mobile,
+    children
+}: {
+    name: InspectorSection;
+    mobile: boolean;
+    children: ReactElement;
+}) {
+    // The desktop inspector is a continuous document. Preserve its DOM across breakpoint changes.
+    const panelProps = mobile
+        ? { className: "data-[state=inactive]:hidden" }
+        : { role: undefined, "aria-labelledby": undefined, tabIndex: undefined };
+    return (
+        <Tabs.Content forceMount value={name} {...panelProps}>
+            {children}
+        </Tabs.Content>
+    );
+}
 
 const NOTES_BINDING = { action: "notes", kind: "action" } as const;
 const CLOSE_BINDING = { action: "close", kind: "action" } as const;
@@ -66,17 +91,20 @@ export interface TransactionInspectorProps {
     readonly onRequestClose: () => void;
     /** Optional classes applied to the stable complementary landmark. */
     readonly className?: string;
+    readonly dock?: { collapsed: boolean; onToggle: () => void };
 }
 
 /** Persistent, nonmodal details surface for the canonical active transaction. */
 export function TransactionInspector({
     className,
+    dock,
     controller,
     onNotesChange,
     onRequestClose,
     open,
     transaction
 }: TransactionInspectorProps) {
+    const [section, setSection] = useState<InspectorSection>("Notes");
     const transactionOwner = transaction == null ? null : asTransactionId(transaction.id);
     const inspectorRootRef = useRef<HTMLElement | null>(null);
     const inspectorOpenRef = useRef(open);
@@ -311,120 +339,178 @@ export function TransactionInspector({
     );
 
     return (
-        <aside
-            ref={registerRoot}
-            aria-labelledby="transaction-inspector-title"
-            className={cn(
-                "bg-background border-border h-full min-h-0 min-w-0 overflow-y-auto rounded-lg border",
-                "xl:h-auto xl:w-[clamp(22rem,30vw,30rem)]",
-                className
-            )}
-            data-testid="transaction-inspector"
-            data-transaction-owner={transactionOwner ?? undefined}
-            hidden={!open}
-            id="transaction-inspector"
-            onBlurCapture={handleBlurCapture}
-            onFocusCapture={handleFocusCapture}
-            onKeyDown={handleKeyDown}
-            onScroll={handleScroll}
-            role="complementary"
+        <Tabs.Root
+            asChild
+            value={section}
+            onValueChange={(value) => {
+                if (value !== "Notes" && value !== "Automation") return;
+                setSection(value);
+                if (dock?.collapsed) dock.onToggle();
+                if (inspectorRootRef.current) inspectorRootRef.current.scrollTop = 0;
+            }}
         >
-            <div
-                data-testid="transaction-inspector-header"
-                className="bg-muted/30 border-border flex items-center gap-3 border-b px-4 py-2"
+            <aside
+                ref={registerRoot}
+                aria-labelledby="transaction-inspector-title"
+                className={cn(
+                    "bg-background border-border h-full min-h-0 min-w-0 overflow-y-auto border-t md:rounded-lg md:border",
+                    "xl:h-auto xl:w-[clamp(22rem,30vw,30rem)]",
+                    dock && "scroll-pt-[52px] overscroll-contain",
+                    dock?.collapsed && "overflow-hidden [&>:not(:first-child)]:hidden",
+                    className
+                )}
+                data-testid="transaction-inspector"
+                data-transaction-owner={transactionOwner ?? undefined}
+                hidden={!open}
+                id="transaction-inspector"
+                onBlurCapture={handleBlurCapture}
+                onFocusCapture={handleFocusCapture}
+                onKeyDown={handleKeyDown}
+                onScroll={handleScroll}
+                role="complementary"
             >
-                <div className="min-w-0 flex-1 xl:flex xl:items-center xl:gap-3">
-                    <h2
-                        ref={registerHeading}
-                        className="shrink-0 text-sm leading-4 font-semibold xl:leading-5"
-                        data-testid="transaction-inspector-title"
-                        id="transaction-inspector-title"
-                        tabIndex={-1}
-                    >
-                        Transaction inspector
-                    </h2>
-                    {transaction != null && (
-                        <p className="text-muted-foreground truncate text-xs xl:border-l xl:pl-3">
-                            {transaction.description || "No description"}
-                        </p>
-                    )}
-                </div>
-                <Button
-                    ref={registerClose}
-                    aria-label="Close transaction inspector"
-                    className="text-muted-foreground shrink-0"
-                    data-inspector-action="close"
-                    data-transaction-owner={transactionOwner ?? undefined}
-                    onClick={closeFromInspector}
-                    size="icon-sm"
-                    type="button"
-                    variant="ghost"
+                <div
+                    data-testid="transaction-inspector-header"
+                    className="bg-muted/30 border-border max-md:bg-background flex items-center gap-3 border-b px-4 py-2 max-md:sticky max-md:top-0 max-md:z-10 max-md:h-[50px] max-md:gap-1 max-md:px-2 max-md:py-0"
                 >
-                    <X className="size-4" />
-                </Button>
-            </div>
-
-            {transaction == null || transactionOwner == null ? (
-                <div className="flex min-h-48 items-center justify-center px-6 py-8 text-center">
-                    <p className="text-muted-foreground max-w-56 text-sm">
-                        Focus a transaction cell to inspect its details.
-                    </p>
-                </div>
-            ) : (
-                <div className="space-y-6 p-4">
-                    <section aria-labelledby="transaction-inspector-notes-title">
-                        <label
-                            className="text-sm font-medium"
-                            htmlFor="transaction-inspector-notes"
-                            id="transaction-inspector-notes-title"
+                    <div className="min-w-0 flex-1 max-md:sr-only xl:flex xl:items-center xl:gap-3">
+                        <h2
+                            ref={registerHeading}
+                            className="shrink-0 text-sm leading-4 font-semibold xl:leading-5"
+                            data-testid="transaction-inspector-title"
+                            id="transaction-inspector-title"
+                            tabIndex={-1}
                         >
-                            Notes
-                        </label>
-                        <Textarea
-                            ref={registerNotes}
-                            className="mt-2 min-h-28 resize-y"
-                            data-inspector-action="notes"
-                            data-testid="notes-editable"
-                            data-transaction-owner={transactionOwner}
-                            id="transaction-inspector-notes"
-                            onChange={(event) =>
-                                onNotesChange(transactionOwner, event.currentTarget.value)
-                            }
-                            placeholder="Add notes or a memo..."
-                            value={transaction.notes}
-                        />
-                    </section>
-
-                    <section
-                        aria-labelledby="transaction-inspector-automation-title"
-                        className="border-border border-t pt-4"
-                        data-inspector-action="automation"
-                        data-testid="transaction-inspector-automation-section"
-                        data-transaction-owner={transactionOwner}
-                    >
-                        {transaction.automation != null ? (
-                            // Renders the heading itself: it is the cards' registered focus anchor.
-                            <TransactionInspectorAutomation
-                                context={transaction.automation}
-                                controller={controller}
-                                transactionId={transactionOwner}
-                            />
-                        ) : (
-                            <div className="space-y-3">
-                                <h3
-                                    className="text-sm font-medium"
-                                    id="transaction-inspector-automation-title"
-                                >
-                                    Automation
-                                </h3>
-                                <p className="text-muted-foreground text-sm">
-                                    Automation is unavailable for this transaction.
-                                </p>
-                            </div>
+                            Transaction inspector
+                        </h2>
+                        {transaction != null && (
+                            <p className="text-muted-foreground truncate text-xs xl:border-l xl:pl-3">
+                                {transaction.description || "No description"}
+                            </p>
                         )}
-                    </section>
+                    </div>
+                    {dock && (
+                        <>
+                            <Tabs.List
+                                aria-label="Inspector section"
+                                className="mr-auto flex h-full min-w-0 flex-1 items-stretch gap-1"
+                            >
+                                {sections.map((name) => (
+                                    <Tabs.Trigger
+                                        key={name}
+                                        value={name}
+                                        className="text-muted-foreground hover:text-foreground hover:bg-foreground/10 data-[state=active]:text-foreground focus-visible:ring-ring relative min-w-0 flex-1 cursor-pointer text-sm font-medium outline-none focus-visible:ring-2 focus-visible:ring-inset data-[state=active]:after:absolute data-[state=active]:after:inset-x-2 data-[state=active]:after:bottom-0 data-[state=active]:after:h-[3px] data-[state=active]:after:rounded-t data-[state=active]:after:bg-violet-500 dark:data-[state=active]:after:bg-violet-400"
+                                        onClick={() => {
+                                            if (dock.collapsed && name === section) dock.onToggle();
+                                        }}
+                                    >
+                                        {name}
+                                    </Tabs.Trigger>
+                                ))}
+                            </Tabs.List>
+                            <Button
+                                type="button"
+                                size="icon"
+                                variant="ghost"
+                                className="size-[44px]"
+                                aria-label={
+                                    dock.collapsed ? "Expand inspector" : "Collapse inspector"
+                                }
+                                aria-expanded={!dock.collapsed}
+                                onClick={dock.onToggle}
+                            >
+                                <ChevronUp className={dock.collapsed ? "" : "rotate-180"} />
+                            </Button>
+                        </>
+                    )}
+                    <Button
+                        ref={registerClose}
+                        aria-label="Close transaction inspector"
+                        className="text-muted-foreground shrink-0 max-md:size-[44px]"
+                        data-inspector-action="close"
+                        data-transaction-owner={transactionOwner ?? undefined}
+                        onClick={closeFromInspector}
+                        size="icon-sm"
+                        type="button"
+                        variant="ghost"
+                    >
+                        <X className="size-4" />
+                    </Button>
                 </div>
-            )}
-        </aside>
+
+                {transaction == null || transactionOwner == null ? (
+                    <InspectorPanel name={section} mobile={dock != null}>
+                        <div className="flex items-center justify-center px-6 py-3 text-center md:min-h-48 md:py-8">
+                            <p className="text-muted-foreground max-w-56 text-sm">
+                                Focus a transaction cell to inspect its details.
+                            </p>
+                        </div>
+                    </InspectorPanel>
+                ) : (
+                    <div className="space-y-2 px-3 py-2 md:space-y-6 md:p-4">
+                        {dock && (
+                            <p className="text-muted-foreground truncate text-sm">
+                                {transaction.description || "No description"}
+                            </p>
+                        )}
+                        <InspectorPanel name="Notes" mobile={dock != null}>
+                            <section aria-labelledby="transaction-inspector-notes-title">
+                                <label
+                                    className="text-sm font-medium max-md:sr-only"
+                                    htmlFor="transaction-inspector-notes"
+                                    id="transaction-inspector-notes-title"
+                                >
+                                    Notes
+                                </label>
+                                <Textarea
+                                    ref={registerNotes}
+                                    className="min-h-28 resize-y md:mt-2"
+                                    data-inspector-action="notes"
+                                    data-testid="notes-editable"
+                                    data-transaction-owner={transactionOwner}
+                                    id="transaction-inspector-notes"
+                                    onChange={(event) =>
+                                        onNotesChange(transactionOwner, event.currentTarget.value)
+                                    }
+                                    placeholder="Add notes or a memo..."
+                                    value={transaction.notes}
+                                />
+                            </section>
+                        </InspectorPanel>
+
+                        <InspectorPanel name="Automation" mobile={dock != null}>
+                            <section
+                                aria-labelledby="transaction-inspector-automation-title"
+                                className="border-border md:border-t md:pt-4 max-md:[&_h3]:sr-only"
+                                data-inspector-action="automation"
+                                data-testid="transaction-inspector-automation-section"
+                                data-transaction-owner={transactionOwner}
+                            >
+                                {transaction.automation != null ? (
+                                    // Renders the heading itself: it is the cards' registered focus anchor.
+                                    <TransactionInspectorAutomation
+                                        context={transaction.automation}
+                                        controller={controller}
+                                        transactionId={transactionOwner}
+                                    />
+                                ) : (
+                                    <div className="space-y-3">
+                                        <h3
+                                            className="text-sm font-medium"
+                                            id="transaction-inspector-automation-title"
+                                        >
+                                            Automation
+                                        </h3>
+                                        <p className="text-muted-foreground text-sm">
+                                            Automation is unavailable for this transaction.
+                                        </p>
+                                    </div>
+                                )}
+                            </section>
+                        </InspectorPanel>
+                    </div>
+                )}
+            </aside>
+        </Tabs.Root>
     );
 }

@@ -28,15 +28,15 @@ export function Header() {
             <div className="mx-auto max-w-7xl pr-2 pl-4 sm:px-6 lg:px-8">
                 <nav className="flex h-16 items-center justify-between" aria-label="Global">
                     {/* Logo */}
-                    <div className="flex lg:flex-1 max-[360px]:[&_span]:sr-only">
+                    <div className="flex lg:flex-1 max-[360px]:[&_span]:sr-only [&>a]:min-h-[44px] [&>a]:min-w-[44px]">
                         <BrandLink />
                     </div>
 
                     <div className="flex items-center gap-1 lg:hidden">
-                        <Button asChild variant="ghost" className="h-11 px-2">
+                        <Button asChild variant="ghost" className="min-h-[44px] px-2">
                             <Link href="/unlock">Unlock</Link>
                         </Button>
-                        <Button asChild className="h-11 rounded-full px-3">
+                        <Button asChild className="min-h-[44px] rounded-full px-3">
                             <Link href="/new-user">Create</Link>
                         </Button>
                         <Popover open={menuOpen} onOpenChange={setMenuOpen}>
@@ -44,7 +44,7 @@ export function Header() {
                                 <Button
                                     variant="ghost"
                                     size="icon"
-                                    className="data-[state=open]:bg-accent size-11 rounded-full"
+                                    className="data-[state=open]:bg-accent size-[44px] rounded-full"
                                     aria-label="Open main menu"
                                 >
                                     <Menu className="size-5" aria-hidden="true" />
@@ -62,7 +62,7 @@ export function Header() {
                                             key={href}
                                             href={href}
                                             onClick={() => setMenuOpen(false)}
-                                            className="hover:bg-accent focus-visible:bg-accent focus-visible:ring-ring flex min-h-11 items-center gap-3 rounded-xl px-3 text-sm font-medium transition-colors focus-visible:ring-2 focus-visible:outline-none"
+                                            className="hover:bg-accent focus-visible:bg-accent focus-visible:ring-ring flex min-h-[44px] items-center gap-3 rounded-xl px-3 text-sm font-medium transition-colors focus-visible:ring-2 focus-visible:outline-none"
                                         >
                                             <Icon
                                                 aria-hidden="true"

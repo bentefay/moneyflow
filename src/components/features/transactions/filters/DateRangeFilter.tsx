@@ -261,7 +261,7 @@ export function DateRangeFilter({ value, onChange, className }: DateRangeFilterP
                         <div className="text-muted-foreground mb-2 text-xs font-medium">
                             Custom Range
                         </div>
-                        <div className="flex gap-2">
+                        <div className="flex flex-col gap-2 md:flex-row">
                             <div className="flex-1">
                                 <label
                                     htmlFor={startInputId}
