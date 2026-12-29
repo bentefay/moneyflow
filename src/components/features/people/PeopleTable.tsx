@@ -183,13 +183,13 @@ export function PeopleTable({ className }: PeopleTableProps) {
             <div className="flex items-center justify-between">
                 <div className="flex items-center gap-2">
                     <Users className="h-5 w-5" />
-                    <h2 className="text-lg font-semibold">People</h2>
+                    <h2 className="text-lg font-semibold">Participants</h2>
                     <span className="text-muted-foreground text-sm">({activePeople.length})</span>
                 </div>
 
                 {!isAdding && (
-                    <Button variant="outline" size="sm" onClick={() => setIsAdding(true)}>
-                        <Plus className="mr-2 h-4 w-4" />
+                    <Button variant="brand" onClick={() => setIsAdding(true)}>
+                        <Plus className="size-4" />
                         Add Person
                     </Button>
                 )}
@@ -197,20 +197,25 @@ export function PeopleTable({ className }: PeopleTableProps) {
 
             {/* Add new person form */}
             {isAdding && (
-                <div className="bg-card flex items-center gap-2 rounded-lg border p-4">
+                <div className="bg-card flex flex-wrap items-center gap-2 rounded-lg border p-4">
                     <Input
                         value={newPersonName}
                         onChange={(e) => setNewPersonName(e.target.value)}
                         onKeyDown={handleAddKeyDown}
                         placeholder="Enter person's name"
-                        className="max-w-xs"
+                        aria-label="New person name"
+                        className="min-h-[44px] sm:max-w-xs"
                         autoFocus
                     />
-                    <Button size="sm" onClick={handleAdd} disabled={!newPersonName.trim()}>
+                    <Button
+                        className="min-h-[44px]"
+                        onClick={handleAdd}
+                        disabled={!newPersonName.trim()}
+                    >
                         Add
                     </Button>
                     <Button
-                        size="sm"
+                        className="min-h-[44px]"
                         variant="ghost"
                         onClick={() => {
                             setIsAdding(false);

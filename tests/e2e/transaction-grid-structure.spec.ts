@@ -718,16 +718,15 @@ test.describe("Transaction grid structure", () => {
             if (outlineBox == null || topLeft == null || bottomRight == null) {
                 throw new Error("selection geometry is not laid out");
             }
-            // The outline's box runs through the middle of each 1px grid line around the 2x2: the
-            // line before the first cell, and the last pixel of the final cell.
-            expect(outlineBox.x).toBeCloseTo(topLeft.x - 0.5, 1);
-            expect(outlineBox.y).toBeCloseTo(topLeft.y - 0.5, 1);
+            await expect(outline).toHaveCSS("outline-offset", "-2px");
+            expect(outlineBox.x).toBeCloseTo(topLeft.x, 1);
+            expect(outlineBox.y).toBeCloseTo(topLeft.y, 1);
             expect(outlineBox.x + outlineBox.width).toBeCloseTo(
-                bottomRight.x + bottomRight.width - 0.5,
+                bottomRight.x + bottomRight.width,
                 1
             );
             expect(outlineBox.y + outlineBox.height).toBeCloseTo(
-                bottomRight.y + bottomRight.height - 0.5,
+                bottomRight.y + bottomRight.height,
                 1
             );
             const paint = (cell: Locator) =>

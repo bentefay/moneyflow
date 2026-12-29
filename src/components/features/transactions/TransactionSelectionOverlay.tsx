@@ -27,9 +27,9 @@ export interface TransactionSelectionOverlayProps {
 }
 
 const VISIBLE_OUTLINE =
-    "outline-2 -outline-offset-1 outline-[color-mix(in_oklch,var(--primary)_55%,transparent)]";
+    "outline-2 -outline-offset-2 outline-[color-mix(in_oklch,var(--primary)_55%,transparent)]";
 const MUTED_OUTLINE =
-    "outline-1 -outline-offset-[0.5px] outline-[color-mix(in_oklch,var(--primary)_30%,transparent)]";
+    "outline-1 -outline-offset-1 outline-[color-mix(in_oklch,var(--primary)_30%,transparent)]";
 
 function sameEdges(
     first: ReadonlyMap<number, ColumnEdges>,
@@ -65,7 +65,7 @@ function measureColumnEdges(overlay: HTMLElement): ReadonlyMap<number, ColumnEdg
 }
 
 /**
- * One outline around each selected rectangle, centred on the grid lines.
+ * One outline around each selected rectangle, drawn inside the cell bounds.
  *
  * Cells paint only the selection tint; the outline lives here so adjacent selected cells share their
  * borders rather than each drawing its own. It ignores the pointer and the accessibility tree.

@@ -27,6 +27,7 @@ export interface TransactionFiltersState {
 }
 
 export interface TransactionFiltersProps {
+    compact?: boolean;
     /** Current filter state */
     filters: TransactionFiltersState;
     /** Callback when any filter changes */
@@ -86,6 +87,7 @@ export function TransactionFilters({
     availablePeople = [],
     availableAccounts = [],
     availableStatuses = [],
+    compact = false,
     searchInputRef,
     className
 }: TransactionFiltersProps) {
@@ -114,20 +116,29 @@ export function TransactionFilters({
         <div className={cn("space-y-4", className)}>
             {/* Search bar - full width */}
             <SearchFilter
+                debounceMs={compact ? 0 : undefined}
                 value={filters.search}
                 onChange={(search) => updateFilter("search", search)}
                 placeholder="Search description, notes..."
                 className="w-full"
                 inputRef={searchInputRef}
                 shortcutHint={
-                    <Kbd aria-hidden="true" data-testid="search-shortcut-hint">
-                        {formatShortcut(TRANSACTION_COMMANDS.focusSearch.shortcut, platform)[0]}
-                    </Kbd>
+                    !compact && (
+                        <Kbd aria-hidden="true" data-testid="search-shortcut-hint">
+                            {formatShortcut(TRANSACTION_COMMANDS.focusSearch.shortcut, platform)[0]}
+                        </Kbd>
+                    )
                 }
             />
 
             {/* Filter row */}
-            <div className="flex flex-wrap items-center gap-2">
+            <div
+                className={cn(
+                    "flex flex-wrap items-center gap-2",
+                    compact &&
+                        "grid grid-cols-2 [&>button]:min-h-[44px] [&>div:has([aria-expanded=true])]:col-span-full [&>div>button]:min-h-[44px] [&>div>button]:w-full [&>div>button]:px-2 [&>div>button>span]:truncate [&>div>div]:static [&>div>div]:w-full"
+                )}
+            >
                 {/* Date range */}
                 <DateRangeFilter
                     value={filters.dateRange}

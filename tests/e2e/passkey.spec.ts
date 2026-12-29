@@ -14,6 +14,7 @@ import { expect, type Page, test } from "@playwright/test";
 
 import {
     awaitVaultPersistence,
+    confirmRecoveryPhrase,
     createNewIdentity,
     enterSeedPhrase,
     extractSeedPhrase,
@@ -51,6 +52,14 @@ async function createAccountWithPasskey(page: Page): Promise<string[]> {
 
     await page.getByTestId("passkey-phrase-confirm-checkbox").check();
     await page.getByTestId("passkey-phrase-continue-button").click();
+    await expect(page.getByTestId("verify-phrase-back")).toBeVisible();
+    await expect(page.getByTestId("recovery-phrase-credential")).toBeFocused();
+    await page.getByTestId("verify-phrase-back").click();
+    await page.getByRole("button", { name: /click to reveal/i }).click();
+    expect((await extractSeedPhrase(page)).join(" ") === words.join(" ")).toBe(true);
+    await page.getByTestId("passkey-phrase-confirm-checkbox").check();
+    await page.getByTestId("passkey-phrase-continue-button").click();
+    await confirmRecoveryPhrase(page, words.join(" "));
     await page.waitForURL("**/settings", { timeout: 20000 });
 
     return words;
@@ -86,13 +95,7 @@ async function addPasskeyFromSettings(
     await awaitVaultPersistence(page);
     await page.goto("/settings");
     await page.getByTestId("add-passkey-button").click();
-    // The add-passkey dialog's `SeedPhraseInput` takes the DEFAULT `autoFocus`
-    // (`PasskeyManager.tsx:238` passes no prop, unlike the revoke gate at :213), so a mount effect
-    // moves focus to word 1. Playwright's `fill` writes through `insertText`, which goes to whatever
-    // is focused at that moment, so the fill must not race it. Here — unlike the unlock page, where
-    // callers may arrive after clicking the passkey button — nothing else moves focus, so waiting for
-    // the autofocus to land is the deterministic gate. See `helpers/auth.ts` for the mechanism.
-    await expect(page.getByTestId("seed-word-input-0")).toBeFocused();
+    await expect(page.getByTestId("recovery-phrase-credential")).toBeFocused();
     await page.getByTestId("recovery-phrase-credential").fill(seedWords.join(" "));
     await page.getByTestId("confirm-add-passkey-button").click();
     await expect(page.getByTestId("passkey-credential-row")).toHaveCount(expectedCount, {

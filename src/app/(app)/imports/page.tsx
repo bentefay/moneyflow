@@ -8,7 +8,7 @@
  * The entire content area is a dropzone for quick file import.
  */
 
-import { Upload } from "lucide-react";
+import { ClipboardPaste, Upload } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useCallback, useMemo, useRef, useState } from "react";
 
@@ -17,8 +17,10 @@ import {
     type ImportData,
     ImportDropTarget,
     ImportsTable,
+    StatementPicker,
     useImportFileTransfer
 } from "@/components/features/import";
+import { VaultPageHeader } from "@/components/features/VaultPageHeader";
 import { Button } from "@/components/ui/button";
 import { usePasteTransactions } from "@/hooks/use-paste-transactions";
 import {
@@ -132,31 +134,34 @@ export default function ImportsPage() {
                 className="hidden"
             />
 
-            {/* Page header */}
-            <div className="border-b px-6 py-4">
-                <div className="flex items-center justify-between">
-                    <div>
-                        <h1 className="text-2xl font-semibold">Imports</h1>
-                        <p className="text-muted-foreground mt-1 text-sm">
-                            Import transactions from your bank statements.
-                        </p>
-                    </div>
-                    <div className="flex gap-2">
+            <VaultPageHeader
+                title="Imports"
+                description="Drop a bank statement here or paste rows from a spreadsheet."
+                action={
+                    <div className="flex flex-wrap gap-2">
                         <Button
                             variant="outline"
+                            className="min-h-[44px]"
                             aria-expanded={pasteState === "manual"}
                             disabled={pasteState === "reading"}
                             onClick={handlePasteClick}
                         >
+                            <ClipboardPaste aria-hidden="true" />
                             Paste
                         </Button>
-                        <Button ref={pickerButtonRef} onClick={handleButtonClick}>
-                            <Upload className="mr-2 h-4 w-4" />
-                            Import new file
-                        </Button>
+                        {imports.length > 0 && (
+                            <Button
+                                variant="brand"
+                                ref={pickerButtonRef}
+                                onClick={handleButtonClick}
+                            >
+                                <Upload aria-hidden="true" />
+                                Import new file
+                            </Button>
+                        )}
                     </div>
-                </div>
-            </div>
+                }
+            />
 
             {pasteState === "manual" && (
                 <textarea
@@ -164,7 +169,7 @@ export default function ImportsPage() {
                     ref={(node) => {
                         node?.focus();
                     }}
-                    className="bg-background mx-6 mt-4 rounded-md border p-3 text-sm"
+                    className="bg-background mx-3 mt-4 max-w-3xl rounded-lg border p-3 md:mx-6 md:text-sm"
                     placeholder="Press Ctrl+V or ⌘V here to paste spreadsheet rows or CSV"
                     onPaste={(event) => {
                         event.preventDefault();
@@ -173,8 +178,18 @@ export default function ImportsPage() {
                 />
             )}
             {/* Imports table */}
-            <div className="flex-1 overflow-auto p-6">
-                <ImportsTable imports={imports} onDeleteImport={handleDeleteImport} />
+            <div className="flex-1 overflow-auto px-3 py-6 md:px-6">
+                <div className="max-w-3xl">
+                    {imports.length === 0 ? (
+                        <StatementPicker
+                            label="Import new file"
+                            ref={pickerButtonRef}
+                            onClick={handleButtonClick}
+                        />
+                    ) : (
+                        <ImportsTable imports={imports} onDeleteImport={handleDeleteImport} />
+                    )}
+                </div>
             </div>
         </ImportDropTarget>
     );

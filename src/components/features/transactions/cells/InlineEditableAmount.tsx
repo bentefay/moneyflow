@@ -109,12 +109,17 @@ export function amountColorClass(value: number | undefined): string {
 
 function ImportedAmountTooltip({
     children,
+    editorFocused = false,
     description
 }: {
     readonly children: ReactElement;
+    readonly editorFocused?: boolean;
     readonly description: string;
 }) {
-    const [isOpen, setIsOpen] = useState(false);
+    // Revealing a zoomed cell can scroll the grid after focus. Radix dismisses the
+    // hover popup on scroll, but the focused editor still needs its original amount.
+    const [triggerOpen, setIsOpen] = useState(false);
+    const isOpen = triggerOpen || editorFocused;
     const [translation, setTranslation] = useState<TooltipTranslation>(INITIAL_TOOLTIP_TRANSLATION);
     const contentRef = useRef<HTMLDivElement>(null);
 
@@ -198,6 +203,7 @@ function ImportedAmountTooltip({
             <TooltipTrigger asChild>{children}</TooltipTrigger>
             <TooltipContent
                 ref={contentRef}
+                hideWhenDetached
                 align="start"
                 alignOffset={-70}
                 collisionPadding={TOOLTIP_VIEWPORT_PADDING}
@@ -371,6 +377,8 @@ export function InlineEditableAmount({
     return originalDescription == null ? (
         input
     ) : (
-        <ImportedAmountTooltip description={originalDescription}>{input}</ImportedAmountTooltip>
+        <ImportedAmountTooltip editorFocused={isFocused} description={originalDescription}>
+            {input}
+        </ImportedAmountTooltip>
     );
 }

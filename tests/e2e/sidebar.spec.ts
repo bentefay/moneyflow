@@ -3,6 +3,46 @@ import { expect, test } from "@playwright/test";
 import { createNewIdentity } from "./helpers/auth";
 
 test.describe("Desktop sidebar", () => {
+    test("collapsed navigation overlays the page on hover and keyboard focus", async ({ page }) => {
+        await page.setViewportSize({ width: 1440, height: 900 });
+        await createNewIdentity(page);
+        const sidebar = page.locator("aside");
+        const main = page.getByRole("main");
+        const tags = sidebar.getByRole("link", { name: "Tags", exact: true });
+        await page.getByRole("button", { name: "Collapse sidebar" }).click();
+        await page.mouse.move(900, 500);
+        await expect(sidebar).toHaveCSS("width", "64px");
+        const bounds = await main.boundingBox();
+        const iconPositions = () =>
+            sidebar
+                .locator("nav svg, [data-testid=command-palette-button] svg")
+                .evaluateAll((icons) =>
+                    icons.map((icon) => {
+                        const { x, y } = icon.getBoundingClientRect();
+                        return { x, y };
+                    })
+                );
+        const positions = await iconPositions();
+        expect(positions.length).toBeGreaterThan(0);
+        await tags.hover();
+        await expect(sidebar.getByText("Automations", { exact: true })).toBeVisible();
+        await expect(sidebar).toHaveCSS("width", "256px");
+        expect(await main.boundingBox()).toEqual(bounds);
+        expect(await iconPositions()).toEqual(positions);
+        await page.mouse.move(900, 500);
+        await expect(sidebar).toHaveCSS("width", "64px");
+        expect(await iconPositions()).toEqual(positions);
+        await page.keyboard.press("Tab");
+        await expect(sidebar).toHaveCSS("width", "256px");
+        await page.keyboard.press("Escape");
+        await expect(sidebar).toHaveCSS("width", "64px");
+        await expect(sidebar.getByRole("button", { name: "Expand sidebar" })).toBeFocused();
+        await tags.click();
+        await expect(page).toHaveURL(/\/tags$/);
+        await expect(sidebar).toHaveCSS("width", "64px");
+        expect(await main.boundingBox()).toEqual(bounds);
+    });
+
     test("keeps labels on one line while the sidebar expands", async ({ page }) => {
         await page.setViewportSize({ width: 1280, height: 800 });
         await createNewIdentity(page);

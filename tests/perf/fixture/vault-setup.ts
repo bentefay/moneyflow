@@ -72,8 +72,12 @@ export async function createIdentity(page: Page, baseUrl: string): Promise<Ident
     const reveal = page.getByRole("button", { name: /click to reveal/i });
     await reveal.waitFor({ state: "visible", timeout: 30_000 });
     await reveal.click();
+    const savedPhrase = await page.getByTestId("recovery-phrase-credential").inputValue();
     await page.locator('[data-testid="confirm-checkbox"]').check({ timeout: 30_000 });
     await page.locator('[data-testid="continue-button"]').click({ timeout: 30_000 });
+    await page.getByTestId("verify-phrase-button").waitFor();
+    await page.getByTestId("recovery-phrase-credential").fill(savedPhrase);
+    await page.getByTestId("verify-phrase-button").click();
     await page.waitForURL("**/settings", { timeout: 60_000 });
     await page.waitForFunction(
         () => localStorage.getItem("moneyflow_active_vault") != null,
@@ -208,7 +212,6 @@ export async function createAccounts(page: Page, baseUrl: string): Promise<reado
         const baseline = await opBaseline(page);
         const row = page.getByRole("row").filter({ hasText: account.name }).first();
         await row.locator('[title="Click to change currency"]').click({ timeout: 30_000 });
-        await row.getByRole("combobox").click({ timeout: 15_000 });
         const search = page.getByPlaceholder("Search currencies...");
         await search.waitFor({ state: "visible", timeout: 15_000 });
         await search.fill(account.currency);

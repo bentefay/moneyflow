@@ -133,16 +133,20 @@ export function ConfigTabs({
     return (
         <div className={cn("flex flex-col", className)}>
             <Tabs value={activeTab} onValueChange={handleTabChange}>
-                <TabsList className="h-auto w-full flex-wrap justify-start">
+                <TabsList className="bg-muted/40 h-auto w-full rounded-none border-b p-0">
                     {visibleTabs.map((tab) => (
-                        <TabsTrigger key={tab.id} value={tab.id} className="gap-1.5">
+                        <TabsTrigger
+                            key={tab.id}
+                            value={tab.id}
+                            className="min-h-12 min-w-0 flex-1 cursor-pointer flex-col gap-1 rounded-none px-0 text-[11px] hover:bg-violet-500/10 data-[state=active]:text-violet-700 dark:data-[state=active]:text-violet-300"
+                        >
                             <tab.icon className="h-4 w-4" />
-                            <span className="sr-only sm:not-sr-only">{tab.label}</span>
+                            <span className="max-[380px]:sr-only">{tab.label}</span>
                         </TabsTrigger>
                     ))}
                 </TabsList>
 
-                <TabsContents className="mt-4 min-h-[200px]">{children}</TabsContents>
+                <TabsContents className="min-h-[200px] p-3">{children}</TabsContents>
             </Tabs>
         </div>
     );

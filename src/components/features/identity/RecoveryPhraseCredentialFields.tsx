@@ -5,21 +5,13 @@
  * carrying the entire recovery phrase, plus a stable non-secret account identifier so the
  * credential saved during vault creation is the same credential offered back during unlock.
  *
- * Hiding technique matters here and is deliberate. The field is positioned off-screen at full size
- * rather than `type="hidden"`, `display:none`, `visibility:hidden`, `opacity:0` or a 1x1 `sr-only`
- * clip, because each of those is skipped by at least one engine's fill heuristics - Chromium
- * requires a focusable element of at least 10px per side, WebKit requires a rendered focusable
- * element, and Firefox's autofill visibility check rejects zero opacity. An off-screen element at
- * full size satisfies all three.
- *
- * The field stays keyboard reachable and becomes visible when focused, so a keyboard or screen
- * reader user who tabs into it gets a usable single-field alternative to the word grid rather than
- * focus vanishing off-screen.
+ * On unlock the password input is visible and receives focus. Creation already shows the
+ * generated words, so its save field stays off screen until a keyboard user focuses it.
  */
 
 "use client";
 
-import type { RefObject } from "react";
+import { type RefObject, useState } from "react";
 
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
@@ -55,6 +47,7 @@ export interface RecoveryPhraseCredentialFieldsProps {
      * autofilled before React hydrated.
      */
     fieldRef?: RefObject<HTMLInputElement | null>;
+    disabled?: boolean;
 }
 
 // ============================================================================
@@ -84,8 +77,12 @@ export function RecoveryPhraseCredentialFields({
     autoComplete,
     label,
     onValueChange,
-    fieldRef
+    fieldRef,
+    disabled = false
 }: RecoveryPhraseCredentialFieldsProps) {
+    const isEntry = autoComplete === "current-password";
+    // Keep the separator while typing. The word grid normalises away trailing spaces.
+    const [draft, setDraft] = useState<string | null>(null);
     return (
         <>
             {/*
@@ -113,13 +110,25 @@ export function RecoveryPhraseCredentialFields({
                 name="recovery-phrase"
                 type="password"
                 autoComplete={autoComplete}
-                value={value}
-                onChange={(event) => onValueChange(event.target.value)}
+                value={draft ?? value}
+                disabled={disabled}
+                placeholder={isEntry ? "Type, paste or autofill all 12 words" : undefined}
+                onChange={(event) => {
+                    if (isEntry && event.currentTarget === document.activeElement) {
+                        setDraft(event.currentTarget.value);
+                    }
+                    onValueChange(event.currentTarget.value);
+                }}
+                onBlur={() => setDraft(null)}
                 aria-label={label}
                 autoCapitalize="none"
                 autoCorrect="off"
                 spellCheck={false}
-                className={offScreenUntilFocused}
+                className={
+                    isEntry
+                        ? "bg-background/80 h-11 text-base placeholder:text-sm"
+                        : offScreenUntilFocused
+                }
                 data-testid="recovery-phrase-credential"
             />
         </>

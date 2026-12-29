@@ -7,7 +7,12 @@
 
 import { expect, type Page, test } from "@playwright/test";
 
-import { awaitVaultPersistence, reloadPage, waitForUnlockHydration } from "./helpers";
+import {
+    confirmRecoveryPhrase,
+    awaitVaultPersistence,
+    reloadPage,
+    waitForUnlockHydration
+} from "./helpers";
 
 // ============================================================================
 // Test Fixtures
@@ -21,7 +26,7 @@ async function extractSeedPhrase(page: Page): Promise<string[]> {
     await page.waitForSelector('[data-testid="seed-phrase-word"]', { timeout: 10000 });
 
     // Check if words are hidden and reveal if needed
-    const revealOverlay = page.locator("text=Click to reveal your recovery phrase");
+    const revealOverlay = page.getByRole("button", { name: /click to reveal/i });
     if (await revealOverlay.isVisible({ timeout: 1000 }).catch(() => false)) {
         await revealOverlay.click();
         // Wait for reveal animation to complete by checking first word is visible
@@ -63,8 +68,10 @@ async function enterSeedPhrase(page: Page, words: string[]): Promise<void> {
 async function createAccountFromIntro(page: Page): Promise<string> {
     await page.getByTestId("generate-button").click();
     await page.getByTestId("seed-phrase-word").first().waitFor({ state: "visible" });
+    const words = await extractSeedPhrase(page);
     await page.getByTestId("confirm-checkbox").check();
     await page.getByTestId("continue-button").click();
+    await confirmRecoveryPhrase(page, words.join(" "));
 
     await page.waitForURL("**/settings", { timeout: 15000 });
     await expect(page.getByRole("heading", { name: "Vault Settings", level: 1 })).toBeVisible({
@@ -151,6 +158,19 @@ test.describe("Identity", () => {
         await test.step("complete creation and redirect to settings", async () => {
             const continueButton = page.locator('[data-testid="continue-button"]');
             await continueButton.click();
+            const confirmation = page.getByTestId("recovery-phrase-credential");
+            await expect(confirmation).toBeFocused();
+            await expect(confirmation).toHaveValue("");
+            await confirmRecoveryPhrase(page, "wrong ".repeat(12).trim());
+            await expect(
+                page.getByRole("alert").filter({ hasText: /doesn.t match/i })
+            ).toBeVisible();
+            await page.getByTestId("verify-phrase-back").click();
+            await expect(page.getByRole("button", { name: /click to reveal/i })).toBeVisible();
+            expect((await extractSeedPhrase(page)).join(" ") === seedPhrase.join(" ")).toBe(true);
+            await page.getByTestId("confirm-checkbox").check();
+            await continueButton.click();
+            await confirmRecoveryPhrase(page, seedPhrase.join(" "));
 
             // New users land on settings page after vault creation
             await page.waitForURL("**/settings", { timeout: 15000 });
@@ -331,6 +351,7 @@ test.describe("Identity", () => {
 
             const continueButton = page.locator('[data-testid="continue-button"]');
             await continueButton.click();
+            await confirmRecoveryPhrase(page, savedSeedPhrase.join(" "));
             // New users land on settings page
             await page.waitForURL("**/settings", { timeout: 15000 });
 
@@ -480,7 +501,7 @@ test.describe("Identity", () => {
 
         await test.step("credential sits in a form with a submit control", async () => {
             const formInfo = await credential.evaluate((element) => {
-                const form = (element as HTMLInputElement).form;
+                const form = element.closest("form");
                 return form
                     ? {
                           method: form.method,
@@ -490,9 +511,8 @@ test.describe("Identity", () => {
                       }
                     : null;
             });
-            expect(formInfo).not.toBeNull();
-            expect(formInfo!.method).toBe("post");
-            expect(formInfo!.hasSubmit).toBe(true);
+            // Native submission must never transmit the generated words.
+            expect(formInfo).toEqual({ method: "dialog", hasSubmit: true });
         });
 
         await test.step("credential is focusable and large enough for fill heuristics", async () => {
@@ -542,6 +562,16 @@ test.describe("Identity", () => {
         await test.step("exactly one password field, marked as the current password", async () => {
             expect(await page.locator('input[type="password"]').count()).toBe(1);
             await expect(credential).toHaveAttribute("autocomplete", "current-password");
+        });
+
+        await test.step("focus the visible whole phrase field and preserve spaces while typing", async () => {
+            await waitForUnlockHydration(page);
+            await expect(credential).toBeFocused();
+            await expect(credential).toBeInViewport({ ratio: 1 });
+            await credential.pressSequentially("abandon about");
+            await expect(credential).toHaveValue("abandon about");
+            await expect(page.getByTestId("seed-word-input-1")).toHaveValue("about");
+            await credential.clear();
         });
 
         await test.step("word inputs never advertise themselves as passwords", async () => {
@@ -608,6 +638,7 @@ test.describe("Identity", () => {
         const savedPhrase = (await extractSeedPhrase(page)).join(" ");
         await page.getByTestId("confirm-checkbox").check();
         await page.getByTestId("continue-button").click();
+        await confirmRecoveryPhrase(page, savedPhrase);
         await page.waitForURL("**/settings", { timeout: 15000 });
         await page.evaluate(() => sessionStorage.clear());
 

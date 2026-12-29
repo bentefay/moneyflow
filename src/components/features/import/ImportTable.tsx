@@ -214,7 +214,7 @@ export function ImportTable({
                 aria-label="Import preview"
                 tabIndex={0}
                 onScroll={(event) => setScrollTop(event.currentTarget.scrollTop)}
-                className="bg-card min-h-0 flex-1 overflow-auto rounded-lg border [contain:size]"
+                className="bg-background min-h-0 flex-1 overflow-auto rounded-lg border [contain:size]"
             >
                 <table
                     className="w-full table-fixed text-sm"

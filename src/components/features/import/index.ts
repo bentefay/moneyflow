@@ -18,6 +18,7 @@ export {
     ACCEPTED_EXTENSIONS,
     ACCEPTED_FILE_TYPES,
     FileDropzone,
+    StatementPicker,
     type FileDropzoneProps
 } from "./FileDropzone";
 export { ImportDropTarget, type ImportDropTargetProps } from "./ImportDropTarget";

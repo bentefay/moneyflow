@@ -141,18 +141,16 @@ export function MappingTab({
     return (
         <div className={cn("space-y-4", className)}>
             {/* Header */}
-            <div className="flex items-center justify-between">
-                <div>
-                    <Label>Column Mappings</Label>
-                    <p className="text-muted-foreground text-sm">
-                        Use Debit and Credit together, or choose whether negative amounts are debits
-                        or credits.
-                    </p>
-                </div>
+            <div className="grid grid-cols-[1fr_auto] items-center gap-2">
+                <Label>Column Mappings</Label>
                 <Button type="button" variant="outline" size="sm" onClick={handleAutoDetect}>
                     <Wand2 className="mr-1.5 h-4 w-4" />
                     Auto-detect
                 </Button>
+                <p className="text-muted-foreground col-span-2 text-sm">
+                    Use Debit and Credit together, or choose whether negative amounts are debits or
+                    credits.
+                </p>
             </div>
 
             {/* Missing required fields warning */}
@@ -186,7 +184,7 @@ export function MappingTab({
                             key={idx}
                             className="flex flex-col gap-2 border-b pb-3 last:border-0 last:pb-0"
                         >
-                            <div className="flex items-center justify-between gap-4">
+                            <div className="flex items-center justify-between gap-4 max-sm:flex-col max-sm:items-stretch max-sm:gap-2">
                                 <div className="min-w-0 flex-1">
                                     <div className="truncate text-sm font-medium" title={header}>
                                         {header}
@@ -205,7 +203,7 @@ export function MappingTab({
                                     value={currentMapping}
                                     onValueChange={(v) => handleMappingChange(idx, v)}
                                 >
-                                    <SelectTrigger className="w-[175px]">
+                                    <SelectTrigger className="w-full sm:w-[175px]">
                                         <SelectValue placeholder="Not mapped" />
                                     </SelectTrigger>
                                     <SelectContent>

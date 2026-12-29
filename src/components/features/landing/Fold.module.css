@@ -1,0 +1,113 @@
+.header::before,
+.hero {
+    --fold: 0.61;
+    --axis: calc(100% + var(--extra, 0px));
+    --left: calc(min(var(--axis) * 0.1, 6rem) + var(--offset, 0px));
+    --middle: calc(var(--axis) * var(--fold) + var(--offset, 0px));
+    --right: calc(var(--axis) * 0.79 + var(--offset, 0px));
+    --bands: linear-gradient(
+        120deg,
+        transparent,
+        #875bfa20 var(--left),
+        transparent var(--left) var(--middle),
+        #875bfa30 var(--middle),
+        #875bfa08 var(--right),
+        #00bac534 var(--right),
+        transparent calc(var(--axis) * 0.98 + var(--offset, 0px))
+    );
+}
+
+/* At 120deg each vertical pixel contributes half a pixel along the gradient.
+   Use the hero's axis length and move its origin to the bottom of the nav. */
+.header::before {
+    --offset: 2rem;
+    --extra: calc(var(--hero-height, 4rem) / 2 - var(--offset));
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    opacity: var(--lines, 0);
+    background-image: var(--bands);
+}
+
+.hero {
+    position: relative;
+    z-index: 1;
+    background-image:
+        var(--bands), radial-gradient(ellipse at top left, #9566ff1f, transparent 56%),
+        radial-gradient(ellipse at bottom right, #13bfc51c, transparent 54%);
+}
+
+/* Keep the same 120deg edge as the hero. The extra height adds half its
+   length to the gradient axis, so subtract it before locating the stop. */
+.hero::after {
+    --fade: 14rem;
+    --edge: calc((100% - var(--fade) * 0.5) * var(--fold));
+    content: "";
+    pointer-events: none;
+    position: absolute;
+    inset: 0 0 calc(-1 * var(--fade));
+    background: linear-gradient(
+        120deg,
+        transparent var(--edge),
+        #875bfa22 var(--edge),
+        transparent calc(var(--edge) + 24%)
+    );
+    mask-image: linear-gradient(
+        transparent calc(100% - var(--fade)),
+        black calc(100% - var(--fade)),
+        transparent
+    );
+}
+
+.tag {
+    position: relative;
+    white-space: nowrap;
+    font-size: min(1em, 10.5vw);
+}
+
+.tag::before,
+.tag::after {
+    content: "";
+    position: absolute;
+    z-index: -1;
+}
+
+.tag::before {
+    inset: 10% -0.76em -3% -0.24em;
+    background-color: var(--tag);
+    clip-path: polygon(0 0, 93% 0, 100% 50%, 93% 100%, 0 100%);
+    transform: rotate(-1.5deg);
+    border-radius: 9px;
+}
+
+.tag::after {
+    width: 0.16em;
+    height: 0.16em;
+    border-radius: 50%;
+    background: var(--hole, white);
+    right: -0.42em;
+    top: 38%;
+}
+
+.features {
+    background-image: radial-gradient(ellipse at top, var(--wash, #895afa15), transparent 55%);
+}
+
+.features::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    background-image:
+        linear-gradient(#8476ce22 1px, transparent 1px),
+        linear-gradient(90deg, #8476ce22 1px, transparent 1px);
+    background-size: 44px 44px;
+    mask-image: linear-gradient(to right, black, transparent 22%, transparent 78%, black);
+}
+
+@media (width < 48rem) {
+    .features::before {
+        mask-image: linear-gradient(black, transparent 12rem);
+    }
+}

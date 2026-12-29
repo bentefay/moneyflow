@@ -1,24 +1,19 @@
 /**
- * New User Page
- *
- * Onboarding flow for creating a new identity:
- * 1. Generate seed phrase (no server call)
- * 2. Display seed phrase with warning
- * 3. User confirms they've written it down
- * 4. Register with server (only after consent)
- * 5. Redirect to dashboard
+ * Both signup paths verify the saved recovery phrase before opening settings.
+ * Passkey registration precedes backup. Phrase-only registration follows verification.
  */
 
 "use client";
 
 import { AlertTriangle, ArrowRight, CheckCircle2, KeyRound, Loader2, Sparkles } from "lucide-react";
 import Link from "next/link";
-import { type FormEvent, useCallback, useRef, useState } from "react";
+import { type FormEvent, useCallback, useEffect, useRef, useState } from "react";
 
 import {
     AuroraBackground,
     CredentialChoiceDivider,
     PasskeyBackupPhrase,
+    RecoveryPhraseCredentialFields,
     SeedPhraseDisplay
 } from "@/components/features/identity";
 import { Button } from "@/components/ui/button";
@@ -29,7 +24,7 @@ import { useIdentity } from "@/hooks";
 import { usePasskey } from "@/hooks/use-passkey";
 import { type NewIdentity, storeIdentitySession } from "@/lib/crypto/identity";
 import { zeroize } from "@/lib/crypto/passkeyWrap";
-import { mnemonicToMasterSeed } from "@/lib/crypto/seed";
+import { mnemonicToMasterSeed, normalizeMnemonic } from "@/lib/crypto/seed";
 import { clearSession } from "@/lib/crypto/session";
 import { trpc } from "@/lib/trpc";
 import { cn } from "@/lib/utils";
@@ -38,7 +33,13 @@ import { cn } from "@/lib/utils";
 // Types
 // ============================================================================
 
-type Step = "intro" | "generate" | "confirm" | "passkey-phrase" | "complete";
+type Step =
+    | "intro"
+    | "generate"
+    | "verify-phrase"
+    | "passkey-phrase"
+    | "verify-passkey"
+    | "complete";
 
 // ============================================================================
 // Component
@@ -57,7 +58,7 @@ export default function NewUserPage() {
     const [step, setStep] = useState<Step>("intro");
     const [mnemonic, setMnemonic] = useState<string | null>(null);
     const [isConfirmed, setIsConfirmed] = useState(false);
-    const [isCreating, setIsCreating] = useState(false);
+    const [creating, setCreating] = useState<"phrase" | "passkey" | null>(null);
     const [isRegistering, setIsRegistering] = useState(false);
 
     // Store the generated identity so we can register it later
@@ -68,7 +69,7 @@ export default function NewUserPage() {
     // -------------------------------------------------------------------------
 
     const handleGenerate = useCallback(async () => {
-        setIsCreating(true);
+        setCreating("phrase");
         try {
             const identity = await generateNew();
             pendingIdentity.current = identity;
@@ -77,7 +78,7 @@ export default function NewUserPage() {
         } catch {
             // Error is handled by useIdentity hook
         } finally {
-            setIsCreating(false);
+            setCreating(null);
         }
     }, [generateNew]);
 
@@ -93,6 +94,8 @@ export default function NewUserPage() {
     // registered until the credential exists. The session install that the protected registration
     // procedures require is the one exception, and it is client-only and reversible.
     const handleCreateWithPasskey = useCallback(async () => {
+        // The ceremony covers only part of creation. Keep both options locked through cleanup.
+        setCreating("passkey");
         let masterSecret: Uint8Array | null = null;
         let credentialId: string | null = null;
         let attempted: NewIdentity | null = null;
@@ -125,46 +128,32 @@ export default function NewUserPage() {
             // Errors surface through the useIdentity and usePasskey hooks.
         } finally {
             if (masterSecret) zeroize(masterSecret);
+            setCreating(null);
         }
     }, [generateNew, registerIdentity, registerPasskey, revokeCredentialMutation]);
 
-    // The phrase is held only for this step and never persisted; navigating away discards it.
-    const handlePasskeyPhraseAcknowledged = useCallback(() => {
-        setMnemonic(null);
-        // Changing identity invalidates all in-memory authenticated state, so a full navigation
-        // is used for the same reason as the recovery-phrase branch below.
-        // eslint-disable-next-line @next/next/no-location-assign-relative-destination -- a full document navigation is the point: client-side routing would keep the previous identity's in-memory state and React Query cache alive across an identity change.
-        window.location.assign("/settings");
-    }, []);
-
-    // -------------------------------------------------------------------------
-    // Complete registration (only after user consents)
-    // -------------------------------------------------------------------------
-
-    // Submitting the credential form is what lets a password manager recognise the generated
-    // phrase as a credential worth saving, so registration runs from the submit event.
-    const handleComplete = useCallback(
-        async (event: FormEvent<HTMLFormElement>) => {
-            event.preventDefault();
-            if (!pendingIdentity.current || !isConfirmed || isRegistering) return;
-
+    const handleVerified = async () => {
+        if (isRegistering) return;
+        if (step === "verify-phrase") {
+            if (!pendingIdentity.current) return;
             setIsRegistering(true);
             try {
-                // Register with server only after user confirms they saved the phrase
                 await registerIdentity(pendingIdentity.current);
-                setStep("complete");
-                // Changing identity invalidates all in-memory authenticated state. Use a full
-                // navigation so React Query and the app providers cannot reuse the prior identity's
-                // cached vault list or active VaultProvider tree.
-                // eslint-disable-next-line @next/next/no-location-assign-relative-destination -- a full document navigation is the point: client-side routing would keep the previous identity's in-memory state and React Query cache alive across an identity change.
-                window.location.assign("/settings");
             } catch {
-                // Error is handled by useIdentity hook
+                // Keep the same pending identity for a retry. The hook supplies the error.
                 setIsRegistering(false);
+                return;
             }
-        },
-        [registerIdentity, isConfirmed, isRegistering]
-    );
+        } else if (step !== "verify-passkey") {
+            return;
+        }
+
+        pendingIdentity.current = null;
+        setMnemonic(null);
+        setStep("complete");
+        // eslint-disable-next-line @next/next/no-location-assign-relative-destination -- a full document navigation clears the previous identity's in-memory state and React Query cache.
+        window.location.assign("/settings");
+    };
 
     // -------------------------------------------------------------------------
     // Render step content
@@ -242,13 +231,16 @@ export default function NewUserPage() {
                                             data-testid="passkey-create-button"
                                             size="lg"
                                             onClick={handleCreateWithPasskey}
-                                            disabled={isPasskeyBusy || isCreating}
+                                            disabled={creating != null}
+                                            aria-busy={creating === "passkey"}
                                             className="w-full gap-2"
                                         >
-                                            {isPasskeyBusy ? (
+                                            {creating === "passkey" ? (
                                                 <>
                                                     <Loader2 className="h-4 w-4 animate-spin" />
-                                                    Waiting for passkey...
+                                                    {isPasskeyBusy
+                                                        ? "Waiting for passkey..."
+                                                        : "Creating account..."}
                                                 </>
                                             ) : (
                                                 <>
@@ -261,9 +253,9 @@ export default function NewUserPage() {
                                             data-testid="passkey-loss-warning"
                                             className="text-muted-foreground text-center text-sm"
                                         >
-                                            Your device unlocks your vault. If you lose access to it
-                                            and haven&apos;t saved your recovery phrase, your data
-                                            cannot be recovered by anyone, including us.
+                                            If you lose access to your passkey and haven&apos;t
+                                            saved your recovery phrase, your data cannot be
+                                            recovered by anyone, including us.
                                         </p>
                                     </div>
 
@@ -276,10 +268,10 @@ export default function NewUserPage() {
                                 size="lg"
                                 variant={capability === "supported" ? "outline" : "default"}
                                 onClick={handleGenerate}
-                                disabled={isCreating || isPasskeyBusy}
+                                disabled={creating != null}
                                 className="w-full gap-2"
                             >
-                                {isCreating ? (
+                                {creating === "phrase" ? (
                                     <>
                                         <Loader2 className="h-4 w-4 animate-spin" />
                                         Generating...
@@ -311,13 +303,17 @@ export default function NewUserPage() {
                     /*
                      * A real credential form: the generated phrase, a stable account identifier and
                      * a submit control in one place. Password managers use form submission as the
-                     * signal to offer to save, so this must stay a genuine submit, and `post` keeps
-                     * a manager-automated click from ever putting the phrase in a query string.
+                     * signal to offer to save. Both forms use dialog so even a native submit
+                     * bypassing React cannot send the words over the network.
                      */
                     <form
-                        method="post"
-                        action="/new-user"
-                        onSubmit={handleComplete}
+                        method="dialog"
+                        onSubmit={(event) => {
+                            event.preventDefault();
+                            if (!isConfirmed) return;
+                            setIsConfirmed(false);
+                            setStep("verify-phrase");
+                        }}
                         className="flex flex-col items-center gap-6"
                     >
                         {/* Title */}
@@ -352,40 +348,20 @@ export default function NewUserPage() {
                                 onCheckedChange={(checked) => setIsConfirmed(checked === true)}
                             />
                             <Label htmlFor="confirm" className="cursor-pointer text-sm">
-                                I have saved down my recovery phrase and understand that losing it
-                                means losing access to my account.
+                                I have saved my recovery phrase and understand that losing it means
+                                losing access to my account.
                             </Label>
                         </div>
 
-                        {/* Error message */}
-                        {error && (
-                            <ErrorAlert
-                                title="Unable to create account"
-                                message={error.message}
-                                details={error.details}
-                                className="w-full max-w-lg"
-                            />
-                        )}
-
-                        {/* Continue button */}
                         <Button
                             data-testid="continue-button"
                             type="submit"
                             size="lg"
-                            disabled={!isConfirmed || isRegistering}
+                            disabled={!isConfirmed}
                             className="gap-2"
                         >
-                            {isRegistering ? (
-                                <>
-                                    <Loader2 className="h-4 w-4 animate-spin" />
-                                    Creating Account...
-                                </>
-                            ) : (
-                                <>
-                                    Create Account
-                                    <ArrowRight className="h-4 w-4" />
-                                </>
-                            )}
+                            Continue
+                            <ArrowRight className="h-4 w-4" />
                         </Button>
                     </form>
                 );
@@ -394,8 +370,29 @@ export default function NewUserPage() {
                 return mnemonic ? (
                     <PasskeyBackupPhrase
                         mnemonic={mnemonic}
-                        onContinue={handlePasskeyPhraseAcknowledged}
+                        onContinue={() => setStep("verify-passkey")}
                     />
+                ) : null;
+
+            case "verify-passkey":
+            case "verify-phrase":
+                return mnemonic ? (
+                    <VerifyRecoveryPhrase
+                        mnemonic={mnemonic}
+                        busy={isRegistering}
+                        onBack={() =>
+                            setStep(step === "verify-passkey" ? "passkey-phrase" : "generate")
+                        }
+                        onVerified={handleVerified}
+                    >
+                        {error && (
+                            <ErrorAlert
+                                title="Unable to create account"
+                                message={error.message}
+                                details={error.details}
+                            />
+                        )}
+                    </VerifyRecoveryPhrase>
                 ) : null;
 
             case "complete":
@@ -406,8 +403,8 @@ export default function NewUserPage() {
                         </div>
                         <div>
                             <h1 className="text-2xl font-bold">You&apos;re all set!</h1>
-                            <p className="text-muted-foreground mt-1">
-                                Redirecting to your dashboard...
+                            <p role="status" className="text-muted-foreground mt-1">
+                                Opening your vault…
                             </p>
                         </div>
                         <Loader2 className="text-muted-foreground h-6 w-6 animate-spin" />
@@ -436,5 +433,97 @@ export default function NewUserPage() {
                 </div>
             </div>
         </AuroraBackground>
+    );
+}
+
+interface VerifyRecoveryPhraseProps {
+    mnemonic: string;
+    busy: boolean;
+    onBack: () => void;
+    onVerified: () => Promise<void>;
+    children: React.ReactNode;
+}
+
+function VerifyRecoveryPhrase({
+    mnemonic,
+    busy,
+    onBack,
+    onVerified,
+    children
+}: VerifyRecoveryPhraseProps) {
+    const field = useRef<HTMLInputElement>(null);
+    const [entry, setEntry] = useState("");
+    const [mismatch, setMismatch] = useState(false);
+
+    useEffect(() => {
+        field.current?.focus({ preventScroll: true });
+    }, []);
+
+    function verify(event: FormEvent<HTMLFormElement>) {
+        event.preventDefault();
+        if (busy) return;
+        // Read the whole field, including any extra words or silent password manager fill.
+        if (normalizeMnemonic(field.current?.value ?? "") !== normalizeMnemonic(mnemonic)) {
+            setMismatch(true);
+            field.current?.focus();
+            return;
+        }
+        void onVerified();
+    }
+
+    return (
+        <form method="dialog" onSubmit={verify} className="flex flex-col items-center gap-6">
+            <div className="text-center">
+                <h1 className="text-2xl font-bold">Confirm your recovery phrase</h1>
+                <p className="text-muted-foreground mt-2">
+                    Enter all 12 words in order from your saved copy.
+                </p>
+            </div>
+            <div className="relative w-full">
+                <RecoveryPhraseCredentialFields
+                    value={entry}
+                    autoComplete="current-password"
+                    label="Recovery phrase"
+                    fieldRef={field}
+                    disabled={busy}
+                    onValueChange={(value) => {
+                        setMismatch(false);
+                        setEntry(value);
+                    }}
+                />
+            </div>
+            {mismatch && (
+                <p role="alert" className="text-destructive text-sm">
+                    The recovery phrase doesn’t match. Check all 12 words and their order.
+                </p>
+            )}
+            {children}
+            <div className="flex gap-3">
+                <Button
+                    data-testid="verify-phrase-back"
+                    type="button"
+                    variant="outline"
+                    disabled={busy}
+                    onClick={onBack}
+                >
+                    Back
+                </Button>
+                <Button
+                    data-testid="verify-phrase-button"
+                    type="submit"
+                    disabled={busy}
+                    aria-busy={busy}
+                >
+                    {busy ? (
+                        <>
+                            <Loader2 className="h-4 w-4 animate-spin" />
+                            Creating Account...
+                        </>
+                    ) : (
+                        "Continue"
+                    )}
+                </Button>
+            </div>
+        </form>
     );
 }

@@ -98,6 +98,26 @@ test.describe("Vault Settings", () => {
                 await expect(currencySelector).toBeVisible();
                 expect(await getSelectedCurrency(page)).toBe("USD");
             });
+
+            await test.step("reach invitations from People and jump between settings on a phone", async () => {
+                await page.setViewportSize({ width: 320, height: 720 });
+                await goToPeople(page);
+                await expect(page.getByRole("button", { name: "Add Person" })).toBeInViewport({
+                    ratio: 1
+                });
+                await page.getByRole("link", { name: "Invite to vault" }).click();
+                await expect(
+                    page.getByRole("button", { name: "Generate Invite Link" })
+                ).toBeInViewport({ ratio: 1 });
+                await page.getByRole("link", { name: "Recovery", exact: true }).click();
+                await expect(
+                    page.getByRole("heading", { name: "Recovery and passkeys" })
+                ).toBeInViewport({ ratio: 1 });
+                await page.getByRole("link", { name: "Preferences", exact: true }).click();
+                await expect(page.getByRole("textbox", { name: "Vault Name" })).toBeInViewport({
+                    ratio: 1
+                });
+            });
         });
     });
 
@@ -254,6 +274,15 @@ test.describe("Vault Settings", () => {
                 await expect(selector).toContainText(/automatic/i);
             });
 
+            await test.step("keep the date selector inside the mobile settings gutters", async () => {
+                await page.setViewportSize({ width: 320, height: 720 });
+                await selector.scrollIntoViewIfNeeded();
+                await expect(selector).toBeInViewport({ ratio: 1 });
+                const bounds = await selector.boundingBox();
+                expect(bounds?.x).toBeGreaterThanOrEqual(12);
+                expect((bounds?.x ?? 0) + (bounds?.width ?? 0)).toBeLessThanOrEqual(308);
+            });
+
             await test.step("choose an explicit date format", async () => {
                 await chooseDateFormat(page, /day first/i);
                 await expect(selector).toContainText(/day first/i);
@@ -354,10 +383,21 @@ test.describe("Vault Settings", () => {
                 // Proves the label is genuinely resolved from the people map rather than being a
                 // coincidental constant: the roster must follow a rename made elsewhere.
                 await goToPeople(page);
-                await page.getByRole("button", { name: "Edit" }).first().click();
-                const nameInput = page.getByPlaceholder("Person name");
+                const name = page
+                    .getByRole("group", { name: "Me", exact: true })
+                    .getByText("Me", { exact: true });
+                await name.press("Enter");
+                const nameInput = page.getByRole("textbox", { name: "Person name" });
+                await expect(nameInput).toBeFocused();
+                await nameInput.fill("Cancelled");
+                await nameInput.press("Escape");
+                await expect(name).toBeFocused();
+                await name.click();
                 await nameInput.fill("Ben Tefay");
-                await page.getByRole("button", { name: "Save" }).first().click();
+                await nameInput.press("Tab");
+                await expect(
+                    page.getByRole("group", { name: "Ben Tefay", exact: true })
+                ).toBeVisible();
 
                 await goToSettings(page);
                 const ownerRow = membersList.getByRole("listitem").first();

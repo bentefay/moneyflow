@@ -137,6 +137,11 @@
     * {
         @apply border-border outline-ring/50;
     }
+    @media (width < 48rem) {
+        html {
+            font-size: 15px;
+        }
+    }
     body {
         @apply bg-background text-foreground;
     }

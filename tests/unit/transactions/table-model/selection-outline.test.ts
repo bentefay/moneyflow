@@ -44,7 +44,7 @@ describe("selectionOutlineRects", () => {
 });
 
 describe("selectionOutlineBox", () => {
-    it("puts every edge on the centre of the 1px grid line around a 2x2 rectangle", () => {
+    it("matches the outer cell bounds of a 2x2 rectangle", () => {
         expect(
             selectionOutlineBox(
                 { firstRow: 1, lastRow: 2, firstColumn: 1, lastColumn: 2 },
@@ -52,13 +52,9 @@ describe("selectionOutlineBox", () => {
                 ROW_HEIGHT
             )
         ).toEqual({
-            // The line above row 1 is row 0's bottom pixel, 56..57, centred at 56.5.
-            top: 56.5,
-            // The line left of column 1 is column 0's right pixel, 32..33, centred at 32.5.
-            left: 32.5,
-            // Column 2 owns its right line, 302..303, centred at 302.5.
+            top: 57,
+            left: 33,
             width: 270,
-            // Row 2 owns its bottom line, 170..171, centred at 170.5.
             height: 114
         });
     });

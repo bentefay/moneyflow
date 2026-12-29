@@ -18,7 +18,8 @@ import {
     useLayoutEffect,
     useMemo,
     useRef,
-    useState
+    useState,
+    useSyncExternalStore
 } from "react";
 
 import { useCommands } from "@/components/features/commands";
@@ -279,6 +280,14 @@ export default function TransactionsPage() {
     );
 }
 
+const PHONE_QUERY = "(width < 48rem)";
+
+function subscribeToPhoneWidth(onChange: () => void) {
+    const phone = window.matchMedia?.(PHONE_QUERY);
+    phone?.addEventListener("change", onChange);
+    return () => phone?.removeEventListener("change", onChange);
+}
+
 /**
  * Transactions page component.
  */
@@ -395,6 +404,13 @@ function TransactionsPageContent() {
     const [revealIntent, setRevealIntent] = useState<TransactionRevealIntent | null>(null);
     const transactionTableContainerRef = useRef<HTMLDivElement>(null);
     usePasteTransactions(transactionTableContainerRef);
+    const phone = useSyncExternalStore(
+        subscribeToPhoneWidth,
+        () => window.matchMedia?.(PHONE_QUERY)?.matches ?? false,
+        () => false
+    );
+    const [collapsed, setCollapsed] = useState(true);
+    const [filterPopup, setFilterPopup] = useState<"closed" | "filters" | "search">("closed");
     const searchInputRef = useRef<HTMLInputElement>(null);
 
     // The encrypted per-viewer preference initializes and remotely controls the controller's runtime
@@ -668,12 +684,14 @@ function TransactionsPageContent() {
         (open: boolean) => {
             if (!open) gridController.parkExternalFocus();
             gridController.setInspectorPanelOpen(open);
+            if (open) setCollapsed(false);
             if (open) queueMicrotask(() => gridController.revealInspector());
             persistInspectorPreference(open);
         },
         [gridController, persistInspectorPreference]
     );
     const handleInspectorOpenRequest = useCallback(() => {
+        setCollapsed(false);
         gridController.setInspectorPanelOpen(true);
         persistInspectorPreference(true);
     }, [gridController, persistInspectorPreference]);
@@ -903,11 +921,14 @@ function TransactionsPageContent() {
             ? null
             : {
                   automation: automationContextFor(transaction),
-                  description: transaction.description,
+                  description:
+                      (transaction.descriptionAliasId
+                          ? aliasLookup.resolve(transaction.descriptionAliasId)?.name
+                          : undefined) ?? transaction.description,
                   id: transaction.id,
                   notes: transaction.notes
               };
-    }, [automationContextFor, findTransaction, gridSnapshot.activeTransactionId]);
+    }, [aliasLookup, automationContextFor, findTransaction, gridSnapshot.activeTransactionId]);
     const retained = useMemo(
         () => new Set(gridSnapshot.automation.pending.keys()),
         [gridSnapshot.automation.pending]
@@ -1679,14 +1700,19 @@ function TransactionsPageContent() {
     // (TGI-INSPCMD-002); closing from inside still returns focus to the active cell.
     const toggleInspector = useCallback(() => {
         const open = !gridController.getSnapshot().inspectorPanelOpen;
+        if (open) setCollapsed(false);
         gridController.setInspectorPanelOpen(open);
         persistInspectorPreference(open);
     }, [gridController, persistInspectorPreference]);
 
     const focusSearch = useCallback(() => {
+        if (phone && !searchInputRef.current) {
+            setFilterPopup("search");
+            return;
+        }
         searchInputRef.current?.focus();
         searchInputRef.current?.select();
-    }, []);
+    }, [phone]);
 
     // "Selected" means the checked rows when there are any, otherwise the rows of the latest cell
     // rectangle, otherwise the row whose own control holds focus. Read when the command runs, never
@@ -1853,35 +1879,64 @@ function TransactionsPageContent() {
         [people]
     );
 
+    const filterControls = (
+        <TransactionFilters
+            compact={phone}
+            filters={filters}
+            onChange={setFilters}
+            availableTags={tagOptions}
+            availablePeople={peopleOptions}
+            availableAccounts={accountOptionsForFilter}
+            availableStatuses={statusOptions}
+            searchInputRef={searchInputRef}
+        />
+    );
+    const toolbar = (
+        <TransactionTableToolbar
+            mobileFilters={
+                phone
+                    ? {
+                          controls: filterControls,
+                          popup: filterPopup,
+                          onPopupChange: setFilterPopup
+                      }
+                    : undefined
+            }
+            onAddClick={handleAddTransaction}
+            inspectorOpen={gridSnapshot.inspectorPanelOpen}
+            onInspectorOpenChange={handleInspectorOpenChange}
+            automationPending={gridSnapshot.automation.pending.size > 0}
+            automationDrift={automationDrift}
+            selectedCount={selectedCount}
+            totalCount={cursor.count}
+            isFiltered={hasActiveFilters(filters)}
+        />
+    );
+    const docked = phone && gridSnapshot.inspectorPanelOpen;
     return (
         <div
-            className="flex min-h-0 min-w-0 flex-1 flex-col gap-4 overflow-x-hidden overflow-y-auto p-6"
+            className="flex min-h-0 min-w-0 flex-1 flex-col gap-2.5 overflow-x-hidden overflow-y-auto pt-3 pb-[env(safe-area-inset-bottom)] md:gap-4 md:px-6 md:py-6 max-md:[&_input]:text-[16px] max-md:[&_textarea]:text-[16px]"
             data-testid="transactions-page-scroll-region"
         >
-            {/* Filters */}
-            <TransactionFilters
-                filters={filters}
-                onChange={setFilters}
-                availableTags={tagOptions}
-                availablePeople={peopleOptions}
-                availableAccounts={accountOptionsForFilter}
-                availableStatuses={statusOptions}
-                searchInputRef={searchInputRef}
-            />
+            {phone ? toolbar : filterControls}
 
             <div
-                className={`grid min-h-0 min-w-0 flex-1 grid-cols-1 gap-4 ${
-                    gridSnapshot.inspectorPanelOpen
-                        ? "min-h-[15rem] grid-rows-[minmax(8rem,1fr)_minmax(6rem,min(18rem,40%))] overflow-x-hidden overflow-y-auto xl:grid-cols-[minmax(0,1fr)_clamp(22rem,30vw,30rem)] xl:grid-rows-1 xl:overflow-hidden"
-                        : "min-h-[28rem] grid-rows-[minmax(0,1fr)] overflow-hidden xl:grid-cols-1 xl:grid-rows-1"
+                className={`grid min-h-0 min-w-0 flex-1 grid-cols-1 gap-4 max-md:gap-0 ${
+                    docked
+                        ? collapsed
+                            ? "grid-rows-[minmax(0,1fr)_52px] overflow-hidden"
+                            : "grid-rows-[minmax(0,1fr)_min(33%,240px)] overflow-hidden"
+                        : gridSnapshot.inspectorPanelOpen
+                          ? "min-h-[15rem] grid-rows-[minmax(8rem,1fr)_minmax(6rem,min(18rem,40%))] overflow-x-hidden overflow-y-auto xl:grid-cols-[minmax(0,1fr)_clamp(22rem,30vw,30rem)] xl:grid-rows-1 xl:overflow-hidden"
+                          : "grid-rows-[minmax(0,1fr)] overflow-hidden md:min-h-[28rem] xl:grid-cols-1 xl:grid-rows-1"
                 }`}
                 data-testid="transaction-grid-shell"
             >
                 {/* Transaction Table */}
                 <ImportDropTarget
                     ariaLabel="Transactions table file drop target"
-                    className={`flex min-w-0 flex-col overflow-hidden rounded-lg border xl:min-h-0 ${
-                        gridSnapshot.inspectorPanelOpen ? "min-h-0" : "min-h-[28rem]"
+                    className={`flex min-h-0 min-w-0 flex-col overflow-hidden md:rounded-lg md:border ${
+                        gridSnapshot.inspectorPanelOpen ? "" : "md:min-h-[28rem] xl:min-h-0"
                     }`}
                     containerRef={transactionTableContainerRef}
                     onFileAccepted={handleAcceptedImportFile}
@@ -1893,16 +1948,7 @@ function TransactionsPageContent() {
                             {reachError}
                         </p>
                     ) : null}
-                    <TransactionTableToolbar
-                        onAddClick={handleAddTransaction}
-                        inspectorOpen={gridSnapshot.inspectorPanelOpen}
-                        onInspectorOpenChange={handleInspectorOpenChange}
-                        automationPending={gridSnapshot.automation.pending.size > 0}
-                        automationDrift={automationDrift}
-                        selectedCount={selectedCount}
-                        totalCount={cursor.count}
-                        isFiltered={hasActiveFilters(filters)}
-                    />
+                    {!phone && toolbar}
 
                     {/* Table */}
                     <TransactionTable
@@ -1938,6 +1984,20 @@ function TransactionsPageContent() {
                 </ImportDropTarget>
 
                 <TransactionInspector
+                    dock={
+                        phone
+                            ? {
+                                  collapsed,
+                                  automationPending: Array.from(
+                                      gridSnapshot.automation.pending.values()
+                                  ).some(
+                                      (entry) =>
+                                          entry.owner.transactionId === inspectorTransaction?.id
+                                  ),
+                                  onToggle: () => setCollapsed(!collapsed)
+                              }
+                            : undefined
+                    }
                     controller={gridController}
                     open={gridSnapshot.inspectorPanelOpen}
                     transaction={inspectorTransaction}

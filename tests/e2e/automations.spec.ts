@@ -104,6 +104,14 @@ test.describe("Automations", () => {
             ).toBeVisible();
         });
 
+        await test.step("cancel leaves the list beside the empty inspector", async () => {
+            const list = page.getByTestId("rule-list");
+            const width = await list.evaluate((element) => element.clientWidth);
+            await page.getByRole("button", { name: "Cancel", exact: true }).click();
+            await expect(page.getByText("Select a rule to see its details.")).toBeVisible();
+            expect(await list.evaluate((element) => element.clientWidth)).toBe(width);
+        });
+
         await test.step("edit the rule to add an amount restriction", async () => {
             await ruleListItems(page, "COFFEE SHOP 123").click();
             await page.getByTestId("rule-amount").fill("4.50");

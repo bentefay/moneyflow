@@ -189,7 +189,7 @@ export function InviteLinkGenerator({
                             value={role}
                             onValueChange={(v: string) => setRole(v as "member" | "owner")}
                         >
-                            <SelectTrigger id="role">
+                            <SelectTrigger className="min-h-[44px] w-full" id="role">
                                 <SelectValue />
                             </SelectTrigger>
                             <SelectContent>
@@ -205,7 +205,7 @@ export function InviteLinkGenerator({
                             value={String(expiryHours)}
                             onValueChange={(v: string) => setExpiryHours(Number(v))}
                         >
-                            <SelectTrigger id="expiry">
+                            <SelectTrigger className="min-h-[44px] w-full" id="expiry">
                                 <SelectValue />
                             </SelectTrigger>
                             <SelectContent>
@@ -223,7 +223,7 @@ export function InviteLinkGenerator({
                 <Button
                     onClick={handleGenerate}
                     disabled={isGenerating}
-                    className="w-full sm:w-auto"
+                    className="min-h-[44px] w-full sm:w-auto"
                     data-testid="generate-invite-button"
                 >
                     {isGenerating ? (
@@ -249,7 +249,12 @@ export function InviteLinkGenerator({
                                 className="font-mono text-xs"
                                 data-testid="invite-url-input"
                             />
-                            <Button variant="outline" size="icon" onClick={handleCopy}>
+                            <Button
+                                variant="outline"
+                                size="icon"
+                                className="size-[44px]"
+                                onClick={handleCopy}
+                            >
                                 {isCopied ? (
                                     <Check className="h-4 w-4 text-green-600" />
                                 ) : (

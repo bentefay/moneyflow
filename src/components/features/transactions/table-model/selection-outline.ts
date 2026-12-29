@@ -61,12 +61,7 @@ export function selectionOutlineRects(
     });
 }
 
-/**
- * The box whose edges lie on the centres of the grid lines around a rectangle. Each cell owns the
- * 1px line along its own right and bottom edge, so a rectangle's right and bottom lines are its own
- * last pixel and its left and top lines are the last pixel of the cell before it. An outline drawn
- * on this box with a negative offset of half its width is therefore centred on every line.
- */
+/** Use the cell bounds so an inset outline stays visible beside the sticky header. */
 export function selectionOutlineBox(
     rect: SelectionOutlineRect,
     columns: ReadonlyMap<number, ColumnEdges>,
@@ -75,12 +70,10 @@ export function selectionOutlineBox(
     const firstColumn = columns.get(rect.firstColumn);
     const lastColumn = columns.get(rect.lastColumn);
     if (firstColumn == null || lastColumn == null) return null;
-    const top = rect.firstRow * rowHeight - 0.5;
-    const left = firstColumn.left - 0.5;
     return {
-        top,
-        left,
-        width: lastColumn.right - 0.5 - left,
-        height: (rect.lastRow + 1) * rowHeight - 0.5 - top
+        top: rect.firstRow * rowHeight,
+        left: firstColumn.left,
+        width: lastColumn.right - firstColumn.left,
+        height: (rect.lastRow - rect.firstRow + 1) * rowHeight
     };
 }

@@ -14,6 +14,7 @@ import {
     SelectTrigger,
     SelectValue
 } from "@/components/ui/select";
+import { cn } from "@/lib/utils";
 
 /** The behaviour a status can carry; `undefined` means "no special behaviour". */
 export type StatusBehavior = "treatAsPaid";
@@ -23,6 +24,8 @@ export interface BehaviorSelectorProps {
     value: StatusBehavior | undefined;
     /** Callback when behavior changes; undefined means the user chose "None" */
     onChange: (value: StatusBehavior | undefined) => void;
+    /** Compact, borderless trigger for existing rows. */
+    inline?: boolean;
     /** Additional CSS classes */
     className?: string;
 }
@@ -46,14 +49,26 @@ export const STATUS_BEHAVIORS = [
  * "Treat as Paid" behavior includes the transaction in settlement
  * calculations, marking the expense as settled between parties.
  */
-export function BehaviorSelector({ value, onChange, className }: BehaviorSelectorProps) {
+export function BehaviorSelector({ value, onChange, inline, className }: BehaviorSelectorProps) {
     return (
         <Select
             value={value ?? NONE_VALUE}
             onValueChange={(next) => onChange(next === NONE_VALUE ? undefined : "treatAsPaid")}
         >
-            <SelectTrigger className={className} data-testid="behavior-selector">
-                <SelectValue placeholder="Select behavior" />
+            <SelectTrigger
+                aria-label="Settlement behavior"
+                className={cn(
+                    inline &&
+                        "hover:bg-accent dark:hover:bg-accent min-h-[44px] border-transparent px-1 text-xs shadow-none dark:bg-transparent",
+                    inline &&
+                        (value ? "text-teal-700 dark:text-teal-400" : "text-muted-foreground"),
+                    className
+                )}
+                data-testid="behavior-selector"
+            >
+                <SelectValue placeholder="Select behavior">
+                    {inline && !value ? "Not counted" : undefined}
+                </SelectValue>
             </SelectTrigger>
             <SelectContent>
                 {STATUS_BEHAVIORS.map((behavior) => (

@@ -47,6 +47,7 @@ export async function createNewIdentity(page: Page): Promise<string[]> {
     await expect(continueButton).toBeEnabled({ timeout: 15_000 });
 
     await continueButton.click();
+    await confirmRecoveryPhrase(page, words.join(" "));
 
     // New users land on settings page after vault creation
     await page.waitForURL("**/settings", { timeout: 15000 });
@@ -65,6 +66,14 @@ export async function createNewIdentity(page: Page): Promise<string[]> {
     );
 
     return words;
+}
+
+/** Re-enter the saved copy on the separate confirmation screen. */
+export async function confirmRecoveryPhrase(page: Page, phrase: string): Promise<void> {
+    const field = page.getByTestId("recovery-phrase-credential");
+    await expect(page.getByTestId("verify-phrase-button")).toBeVisible();
+    await field.fill(phrase);
+    await page.getByTestId("verify-phrase-button").click();
 }
 
 /**

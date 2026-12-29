@@ -72,6 +72,7 @@ export function SearchFilter({
 
     const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
         setLocalValue(e.target.value);
+        if (debounceMs === 0) onChange(e.target.value);
     };
 
     const handleClear = () => {

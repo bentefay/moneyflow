@@ -7,12 +7,12 @@
  * Shows person's name, linked identity status, and actions.
  */
 
-import { Check, Link2, Pencil, Trash2, User, X } from "lucide-react";
+import { Check, Link2, Trash2, User } from "lucide-react";
 import { useCallback, useState } from "react";
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
+import { InlineTextField } from "@/components/ui/inline-text-field";
 import { resolvePersonDisplayName } from "@/lib/crdt/person";
 import type { Person } from "@/lib/crdt/schema";
 import { cn } from "@/lib/utils";
@@ -43,8 +43,6 @@ export function PersonRow({
     canDelete = true,
     className
 }: PersonRowProps) {
-    const [isEditing, setIsEditing] = useState(false);
-    const [editedName, setEditedName] = useState(person.name ?? "");
     const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
 
     // Check if this person is the current user
@@ -52,35 +50,6 @@ export function PersonRow({
 
     // Check if person is linked to an identity
     const isLinked = Boolean(person.linkedUserId);
-
-    // Handle saving inline edits
-    const handleSave = useCallback(() => {
-        const trimmedName = editedName.trim();
-        if (trimmedName && trimmedName !== person.name) {
-            onUpdate(person.id, { name: trimmedName });
-        }
-        setIsEditing(false);
-    }, [person.id, person.name, editedName, onUpdate]);
-
-    // Handle canceling inline edits
-    const handleCancel = useCallback(() => {
-        setEditedName(person.name ?? "");
-        setIsEditing(false);
-    }, [person.name]);
-
-    // Handle keyboard events
-    const handleKeyDown = useCallback(
-        (e: React.KeyboardEvent) => {
-            if (e.key === "Enter") {
-                e.preventDefault();
-                handleSave();
-            } else if (e.key === "Escape") {
-                e.preventDefault();
-                handleCancel();
-            }
-        },
-        [handleSave, handleCancel]
-    );
 
     // Handle delete confirmation
     const handleDeleteClick = useCallback(() => {
@@ -99,9 +68,11 @@ export function PersonRow({
 
     return (
         <div
+            role="group"
+            aria-label={resolvePersonDisplayName(person)}
             className={cn(
-                "group bg-card flex items-center gap-3 rounded-lg border p-4 transition-colors",
-                "hover:bg-accent/50",
+                "bg-card flex items-center gap-2 rounded-lg border p-2 transition-colors sm:gap-3 sm:p-4",
+                "hover:bg-muted/30",
                 className
             )}
         >
@@ -112,103 +83,54 @@ export function PersonRow({
 
             {/* Name section */}
             <div className="flex min-w-0 flex-1 flex-col gap-1">
-                {isEditing ? (
-                    <div className="flex items-center gap-2">
-                        <Input
-                            value={editedName}
-                            onChange={(e) => setEditedName(e.target.value)}
-                            onKeyDown={handleKeyDown}
-                            placeholder="Person name"
-                            className="h-8 max-w-xs"
-                            autoFocus
-                        />
-                        <Button
-                            variant="ghost"
-                            size="sm"
-                            onClick={handleSave}
-                            className="h-8 w-8 p-0"
-                        >
-                            <Check className="h-4 w-4 text-green-600" />
-                            <span className="sr-only">Save</span>
-                        </Button>
-                        <Button
-                            variant="ghost"
-                            size="sm"
-                            onClick={handleCancel}
-                            className="h-8 w-8 p-0"
-                        >
-                            <X className="text-destructive h-4 w-4" />
-                            <span className="sr-only">Cancel</span>
-                        </Button>
-                    </div>
-                ) : (
-                    <div className="flex items-center gap-2">
-                        <span className="truncate font-medium">
-                            {resolvePersonDisplayName(person)}
-                        </span>
-                        {isCurrentUser && (
-                            <Badge variant="secondary" className="text-xs">
-                                You
-                            </Badge>
-                        )}
-                        {isLinked && !isCurrentUser && (
-                            <Badge variant="outline" className="gap-1 text-xs">
-                                <Link2 className="h-3 w-3" />
-                                Linked
-                            </Badge>
-                        )}
-                    </div>
-                )}
-
+                <div className="flex items-center gap-2">
+                    <InlineTextField
+                        label="Person name"
+                        value={person.name ?? ""}
+                        display={resolvePersonDisplayName(person)}
+                        className="min-h-[44px] min-w-0 text-left font-medium wrap-anywhere whitespace-normal"
+                        inputClassName="min-h-[44px] min-w-0"
+                        onSave={(name) => {
+                            if (name) onUpdate(person.id, { name });
+                        }}
+                    />
+                    {isCurrentUser && <Badge variant="secondary">You</Badge>}
+                    {isLinked && !isCurrentUser && (
+                        <Badge variant="outline" className="gap-1">
+                            <Link2 className="size-3" aria-hidden="true" />
+                            Linked
+                        </Badge>
+                    )}
+                </div>
                 {/* Linked identity info */}
                 {isLinked && (
-                    <span className="text-muted-foreground truncate text-xs">
-                        {isCurrentUser
-                            ? "This is your identity in the vault"
-                            : `Linked to identity: ${person.linkedUserId?.slice(0, 8)}...`}
+                    <span className="text-muted-foreground px-1 text-xs">
+                        {isCurrentUser ? "Your identity" : "Linked identity"}
                     </span>
                 )}
             </div>
 
-            {/* Actions */}
-            <div className="flex items-center gap-1 opacity-0 transition-opacity group-hover:opacity-100 focus-within:opacity-100">
-                {!isEditing && (
-                    <>
-                        <Button
-                            variant="ghost"
-                            size="sm"
-                            onClick={() => setIsEditing(true)}
-                            className="h-8 w-8 p-0"
-                        >
-                            <Pencil className="h-4 w-4" />
-                            <span className="sr-only">Edit</span>
-                        </Button>
-
-                        {canDelete && !isLinked && (
-                            <Button
-                                variant="ghost"
-                                size="sm"
-                                onClick={handleDeleteClick}
-                                onBlur={handleDeleteCancel}
-                                className={cn(
-                                    "h-8 w-8 p-0",
-                                    showDeleteConfirm &&
-                                        "bg-destructive text-destructive-foreground"
-                                )}
-                            >
-                                {showDeleteConfirm ? (
-                                    <Check className="h-4 w-4" />
-                                ) : (
-                                    <Trash2 className="h-4 w-4" />
-                                )}
-                                <span className="sr-only">
-                                    {showDeleteConfirm ? "Confirm delete" : "Delete"}
-                                </span>
-                            </Button>
-                        )}
-                    </>
-                )}
-            </div>
+            {canDelete && !isLinked && (
+                <Button
+                    variant="ghost"
+                    size="sm"
+                    onClick={handleDeleteClick}
+                    onBlur={handleDeleteCancel}
+                    className={cn(
+                        "size-[44px] p-0",
+                        showDeleteConfirm && "bg-destructive text-destructive-foreground"
+                    )}
+                >
+                    {showDeleteConfirm ? (
+                        <Check className="h-4 w-4" />
+                    ) : (
+                        <Trash2 className="h-4 w-4" />
+                    )}
+                    <span className="sr-only">
+                        {showDeleteConfirm ? "Confirm delete" : "Delete"}
+                    </span>
+                </Button>
+            )}
         </div>
     );
 }

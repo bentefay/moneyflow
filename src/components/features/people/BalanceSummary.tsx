@@ -174,8 +174,8 @@ export function BalanceSummary({
                         Settlement Summary
                     </CardTitle>
                     <CardDescription data-testid="settlement-no-qualifying">
-                        No transactions have a Treat-as-Paid status yet, so there is nothing to
-                        settle.
+                        Split an expense and give it a status marked Treat as Paid. If someone paid
+                        more than their share, you’ll see who owes them and how much.
                     </CardDescription>
                 </CardHeader>
             </Card>
@@ -375,7 +375,7 @@ function SourceRow({ formatAmount, source }: SourceRowProps) {
                     {formatAmount(asMinorUnits(source.amountMinor))}
                 </span>
                 <Link
-                    className="text-primary text-xs underline underline-offset-2"
+                    className="text-primary inline-flex min-h-[44px] items-center text-xs underline underline-offset-2"
                     href={`/transactions?transaction=${encodeURIComponent(source.transactionId)}`}
                 >
                     View transaction

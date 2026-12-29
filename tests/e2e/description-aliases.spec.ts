@@ -43,28 +43,11 @@ async function createAlias(page: Page, name: string): Promise<void> {
     await submitButton.click();
 }
 
-/**
- * Start editing an alias (clicks edit button).
- */
-async function startEditAlias(page: Page, aliasName: string): Promise<void> {
-    const aliasRow = page.locator(`[data-alias-name="${aliasName}"]`);
-    await aliasRow.hover();
-    const editButton = aliasRow.getByRole("button", { name: /edit/i });
-    await editButton.click();
-}
-
-/**
- * Edit an existing alias name and save.
- */
-async function editAlias(page: Page, aliasName: string, newName: string): Promise<void> {
-    await startEditAlias(page, aliasName);
-
-    const nameInput = page.getByPlaceholder(/alias name/i);
-    await nameInput.clear();
-    await nameInput.fill(newName);
-
-    const saveButton = page.getByRole("button", { name: /save/i });
-    await saveButton.click();
+async function startEditAlias(page: Page, aliasName: string): Promise<Locator> {
+    await page.getByText(aliasName, { exact: true }).click();
+    const field = page.getByRole("textbox", { name: "Alias name" });
+    await expect(field).toBeFocused();
+    return field;
 }
 
 interface RetainedDescriptionEditor {
@@ -170,7 +153,7 @@ test.describe("Description Aliases", () => {
                 page.getByRole("heading", { name: "Tx Descriptions", level: 1 })
             ).toBeVisible();
             await expect(page.getByRole("button", { name: /add alias/i })).toBeVisible();
-            await expect(page.getByText(/no description aliases created yet/i)).toBeVisible();
+            await expect(page.getByTestId("catalog-example")).toBeVisible();
         });
 
         await test.step("cancel add form without creating alias", async () => {
@@ -183,7 +166,7 @@ test.describe("Description Aliases", () => {
         await test.step("create alias", async () => {
             await createAlias(page, "Supermarket");
             await expect(page.getByText("Supermarket", { exact: true })).toBeVisible();
-            await expect(page.getByText(/no description aliases created yet/i)).not.toBeVisible();
+            await expect(page.getByTestId("catalog-example")).not.toBeVisible();
         });
 
         await test.step("create another alias", async () => {
@@ -203,19 +186,25 @@ test.describe("Description Aliases", () => {
             await page.getByRole("button", { name: /cancel/i }).click();
         });
 
-        await test.step("rename alias", async () => {
-            await editAlias(page, "Supermarket", "Grocery Store");
+        await test.step("rename inline and keep duplicate aliases available for correction", async () => {
+            const field = await startEditAlias(page, "Supermarket");
+            await field.fill("Cafe\u0301");
+            await field.press("Enter");
+            await expect(page.getByText(/an alias named .* already exists/i)).toBeVisible();
+            await expect(field).toBeVisible();
+            await field.fill("Grocery Store");
+            await field.press("Enter");
             await expect(page.getByText("Grocery Store", { exact: true })).toBeVisible();
             await expect(page.getByText("Supermarket", { exact: true })).not.toBeVisible();
         });
 
-        await test.step("cancel edit preserves original value", async () => {
-            await startEditAlias(page, "Grocery Store");
-            const nameInput = page.getByPlaceholder(/alias name/i);
-            await nameInput.clear();
-            await nameInput.fill("Should Not Save");
-            await page.getByRole("button", { name: /cancel/i }).click();
-            await expect(page.getByText("Grocery Store", { exact: true })).toBeVisible();
+        await test.step("cancel inline edits with Escape", async () => {
+            const name = page.getByText("Grocery Store", { exact: true });
+            await name.press("Enter");
+            const field = page.getByRole("textbox", { name: "Alias name" });
+            await field.fill("Should Not Save");
+            await field.press("Escape");
+            await expect(name).toBeFocused();
             await expect(page.getByText("Should Not Save", { exact: true })).not.toBeVisible();
         });
 
@@ -635,17 +624,14 @@ test.describe("Description Aliases", () => {
 
         await test.step("remote management rename and local exact change converge", async () => {
             await goToTxDescriptions(duplicate);
-            await startEditAlias(duplicate, "Shared");
-            await duplicate.getByPlaceholder(/alias name/i).fill("Concurrent Shared");
+            const aliasName = await startEditAlias(duplicate, "Shared");
+            await aliasName.fill("Concurrent Shared");
 
             const first = await activateTransactionEditor(firstRow, "description");
             await first.fill("Tar");
             const retained = await pinDescriptionEditor(first, 1, 2);
             const targetOption = page.getByRole("option", { name: "Target" });
-            await Promise.all([
-                duplicate.getByRole("button", { name: /save/i }).click(),
-                targetOption.click()
-            ]);
+            await Promise.all([aliasName.press("Enter"), targetOption.click()]);
             await page.getByRole("button", { name: "Change just this one" }).click();
             await expectRetainedDescriptionEditor(firstRow, retained, "Target");
             await expectTransactionCellDisplay(secondRow, "description", "Concurrent Shared");

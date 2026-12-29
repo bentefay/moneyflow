@@ -7,7 +7,7 @@
  * Shows indented tag names to represent the hierarchy.
  */
 
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 
 import {
     Select,
@@ -17,7 +17,7 @@ import {
     SelectValue
 } from "@/components/ui/select";
 import type { Tag } from "@/lib/crdt/schema";
-import { buildHierarchicalTagList } from "@/lib/domain";
+import { buildHierarchicalTagList, getTagDescendants } from "@/lib/domain";
 import { cn } from "@/lib/utils";
 
 export interface ParentTagSelectorProps {
@@ -25,8 +25,12 @@ export interface ParentTagSelectorProps {
     value: string;
     /** Callback when selection changes */
     onChange: (value: string) => void;
-    /** Available tags to choose from (already filtered to exclude invalid options) */
+    /** All active tags, including the current row when editing */
     availableTags: Tag[];
+    /** Existing tag whose subtree cannot be selected as a parent. */
+    currentTagId?: string;
+    /** Parent name from the hierarchy while editing an existing row. */
+    parentName?: string;
     /** Additional CSS classes */
     className?: string;
 }
@@ -41,16 +45,26 @@ export function ParentTagSelector({
     value,
     onChange,
     availableTags,
+    currentTagId,
+    parentName,
     className
 }: ParentTagSelectorProps) {
-    // Build hierarchical list
-    const hierarchicalTags = useMemo(
-        () => buildHierarchicalTagList(availableTags),
-        [availableTags]
-    );
-
-    // Find selected tag name for display
-    const selectedTag = availableTags.find((t) => t.id === value);
+    const [open, setOpen] = useState(false);
+    // Only build options for the open menu, not for every visible tag.
+    const hierarchicalTags = useMemo(() => {
+        if (!open) return [];
+        if (!currentTagId) return buildHierarchicalTagList(availableTags);
+        const excluded = new Set(
+            getTagDescendants(currentTagId, availableTags).map((tag) => tag.id)
+        );
+        excluded.add(currentTagId);
+        return buildHierarchicalTagList(availableTags.filter((tag) => !excluded.has(tag.id)));
+    }, [open, availableTags, currentTagId]);
+    const display = currentTagId
+        ? parentName
+            ? `Parent: ${parentName}`
+            : "No parent"
+        : (availableTags.find((tag) => tag.id === value)?.name ?? "None (top level)");
 
     // Convert between external value (empty string) and internal value (sentinel)
     const internalValue = value === "" ? NO_PARENT : value;
@@ -59,10 +73,18 @@ export function ParentTagSelector({
     };
 
     return (
-        <Select value={internalValue} onValueChange={handleChange}>
-            <SelectTrigger className={cn("h-8", className)}>
+        <Select
+            open={open}
+            onOpenChange={setOpen}
+            value={internalValue}
+            onValueChange={handleChange}
+        >
+            <SelectTrigger
+                aria-label={currentTagId ? `Parent tag: ${parentName ?? "None"}` : "Parent tag"}
+                className={cn("min-h-[44px] min-w-0", className)}
+            >
                 <SelectValue placeholder="None (top level)">
-                    {selectedTag?.name ?? "None (top level)"}
+                    <span className="truncate">{display}</span>
                 </SelectValue>
             </SelectTrigger>
             <SelectContent>

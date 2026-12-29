@@ -6,8 +6,10 @@
  * Drag-and-drop file upload component for CSV/OFX import.
  */
 
+import { ArrowRight, FileSpreadsheet, TableProperties } from "lucide-react";
 import { useCallback, useRef, useState } from "react";
 
+import { buttonVariants } from "@/components/ui/button";
 import {
     ACCEPTED_IMPORT_EXTENSIONS,
     type ImportFileValidationError,
@@ -92,66 +94,10 @@ export function FileDropzone({
         [handleFile, handleValidationError]
     );
 
-    const getFileIcon = () => {
-        if (selectedFile) {
-            const ext = selectedFile.name.toLowerCase().slice(selectedFile.name.lastIndexOf("."));
-            if (ext === ".csv") {
-                return (
-                    <svg
-                        className="h-12 w-12 text-green-500"
-                        fill="none"
-                        viewBox="0 0 24 24"
-                        stroke="currentColor"
-                    >
-                        <path
-                            strokeLinecap="round"
-                            strokeLinejoin="round"
-                            strokeWidth={1.5}
-                            d="M9 17v-2m3 2v-4m3 4v-6m2 10H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"
-                        />
-                    </svg>
-                );
-            }
-            return (
-                <svg
-                    className="h-12 w-12 text-blue-500"
-                    fill="none"
-                    viewBox="0 0 24 24"
-                    stroke="currentColor"
-                >
-                    <path
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
-                        strokeWidth={1.5}
-                        d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"
-                    />
-                </svg>
-            );
-        }
-
-        return (
-            <svg
-                className="text-muted-foreground h-12 w-12"
-                fill="none"
-                viewBox="0 0 24 24"
-                stroke="currentColor"
-            >
-                <path
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    strokeWidth={1.5}
-                    d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12"
-                />
-            </svg>
-        );
-    };
-
     return (
         <ImportDropTarget
             ariaLabel="Import bank statement file"
             className={cn(
-                "min-h-[200px] rounded-lg border-2 border-dashed transition-colors",
-                !disabled && "hover:border-primary/50 hover:bg-accent/50",
                 disabled && "cursor-not-allowed opacity-50",
                 selectedFile && "border-solid border-green-500/50 bg-green-50 dark:bg-green-950/20",
                 className
@@ -171,39 +117,56 @@ export function FileDropzone({
                 disabled={disabled}
             />
 
-            <div
-                aria-label="Choose a CSV, OFX, or QFX file"
-                className="flex min-h-[196px] cursor-pointer flex-col items-center justify-center p-8"
+            <StatementPicker
+                label="Choose a CSV, OFX, or QFX file"
                 onClick={handleClick}
-                onKeyDown={(event) => {
-                    if (event.key === "Enter" || event.key === " ") {
-                        event.preventDefault();
-                        handleClick();
-                    }
-                }}
-                role="button"
-                tabIndex={disabled ? -1 : 0}
-            >
-                {getFileIcon()}
-
-                <div className="mt-4 text-center">
-                    {selectedFile ? (
-                        <>
-                            <p className="text-sm font-medium">{selectedFile.name}</p>
-                            <p className="text-muted-foreground mt-1 text-xs">
-                                {(selectedFile.size / 1024).toFixed(1)} KB • Click to change
-                            </p>
-                        </>
-                    ) : (
-                        <>
-                            <p className="text-sm font-medium">Drop a file or click to browse</p>
-                            <p className="text-muted-foreground mt-1 text-xs">
-                                Supports CSV, OFX, and QFX files up to 10 MiB
-                            </p>
-                        </>
-                    )}
-                </div>
-            </div>
+                disabled={disabled}
+                selectedFile={selectedFile}
+            />
         </ImportDropTarget>
+    );
+}
+
+export function StatementPicker({
+    label,
+    onClick,
+    disabled,
+    selectedFile,
+    ref
+}: {
+    label: string;
+    onClick: () => void;
+    disabled?: boolean;
+    selectedFile?: File | null;
+    ref?: React.Ref<HTMLButtonElement>;
+}) {
+    return (
+        <button
+            type="button"
+            ref={ref}
+            disabled={disabled}
+            aria-label={label}
+            className="bg-card hover:bg-accent/50 focus-visible:ring-ring flex min-h-60 w-full cursor-pointer flex-col items-center justify-center gap-3 rounded-xl border-2 border-dashed px-4 py-8 text-center transition-colors hover:border-violet-400 focus-visible:ring-2 disabled:cursor-not-allowed"
+            onClick={onClick}
+        >
+            <span aria-hidden="true" className="mb-2 flex items-center gap-3">
+                <FileSpreadsheet className="size-12 -rotate-6 rounded-xl bg-violet-100 p-2.5 text-violet-700 dark:bg-violet-950 dark:text-violet-300" />
+                <ArrowRight className="text-muted-foreground size-5" />
+                <TableProperties className="size-12 rounded-xl bg-cyan-100 p-2.5 text-cyan-800 dark:bg-cyan-950 dark:text-cyan-300" />
+            </span>
+            {selectedFile ? (
+                <span className="max-w-full text-sm wrap-anywhere">
+                    {selectedFile.name} · {(selectedFile.size / 1024).toFixed(1)} KB
+                </span>
+            ) : (
+                <span className="font-medium">Drop a bank statement here</span>
+            )}
+            <span className="text-muted-foreground text-sm">CSV, OFX or QFX · Up to 10 MiB</span>
+            <span
+                className={cn(buttonVariants({ variant: "brand" }), "max-w-full whitespace-normal")}
+            >
+                {selectedFile ? "Change file" : label}
+            </span>
+        </button>
     );
 }

@@ -26,7 +26,7 @@ export async function createTag(page: Page, spec: TagSpec): Promise<void> {
     await nameInput.fill(spec.name);
 
     if (spec.parentName) {
-        await page.getByRole("combobox").click();
+        await page.getByRole("combobox", { name: "Parent tag", exact: true }).click();
         await page.getByRole("option", { name: spec.parentName }).click();
     }
 

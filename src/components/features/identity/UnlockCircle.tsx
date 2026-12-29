@@ -125,7 +125,7 @@ export function UnlockCircle({
                 className
             )}
         >
-            <div className="flex w-full max-w-md flex-col items-center gap-4 px-5 py-8 sm:px-8">
+            <div className="flex w-full max-w-md flex-col items-center gap-4 px-3 py-6 sm:px-8 sm:py-8">
                 {/* Lock icon */}
                 <div
                     className={cn(
@@ -182,7 +182,6 @@ export function UnlockCircle({
                             onChange={handleChange}
                             onComplete={handlePhraseComplete}
                             layout="3x4"
-                            autoFocus={passkeyOption == null}
                             disabled={isUnlocking}
                         />
                     </div>

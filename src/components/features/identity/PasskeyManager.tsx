@@ -135,12 +135,11 @@ export function PasskeyManager() {
     }
 
     return (
-        <section className="flex flex-col gap-4">
+        <section className="flex flex-col gap-4 [&_button]:min-h-[44px]">
             <div>
-                <h2 className="text-lg font-semibold">Passkeys</h2>
+                <h3 className="text-sm font-medium">Passkeys</h3>
                 <p className="text-muted-foreground text-sm">
-                    Unlock this vault with your device instead of typing your recovery phrase. Your
-                    recovery phrase keeps working either way.
+                    Use a passkey to unlock without typing your recovery phrase.
                 </p>
             </div>
 
@@ -154,14 +153,14 @@ export function PasskeyManager() {
                             data-testid="passkey-credential-row"
                             className="bg-card flex flex-col gap-3 rounded-lg border p-3"
                         >
-                            <div className="flex items-center justify-between gap-4">
-                                <span className="flex items-center gap-2 text-sm">
+                            <div className="flex flex-wrap items-center justify-between gap-4">
+                                <span className="flex min-w-0 items-center gap-2 text-sm wrap-anywhere">
                                     <KeyRound className="h-4 w-4" aria-hidden="true" />
                                     {credential.label || "Passkey"}
                                 </span>
 
                                 {pendingRevoke === credential.credentialId ? (
-                                    <span className="flex items-center gap-2">
+                                    <span className="flex flex-wrap items-center gap-2">
                                         <span className="text-muted-foreground text-xs">
                                             {isLastCredential
                                                 ? "This is your only passkey."
@@ -187,6 +186,7 @@ export function PasskeyManager() {
                                 ) : (
                                     <Button
                                         data-testid="revoke-passkey-button"
+                                        className="size-[44px]"
                                         size="sm"
                                         variant="ghost"
                                         aria-label={`Remove passkey ${credential.label || "Passkey"}`}
@@ -210,7 +210,6 @@ export function PasskeyManager() {
                                     <SeedPhraseInput
                                         value={revokePhrase}
                                         onChange={setRevokePhrase}
-                                        autoFocus={false}
                                     />
                                     {revokePhraseError && (
                                         <p
@@ -237,7 +236,7 @@ export function PasskeyManager() {
                     </p>
                     <SeedPhraseInput value={phrase} onChange={setPhrase} disabled={isBusy} />
                     {phraseError && <p className="text-destructive text-sm">{phraseError}</p>}
-                    <div className="flex gap-2">
+                    <div className="flex flex-wrap gap-2">
                         <Button
                             data-testid="confirm-add-passkey-button"
                             onClick={handleAdd}

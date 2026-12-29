@@ -85,7 +85,7 @@ export function AccessMembersSection({ className }: AccessMembersSectionProps) {
         <section className={className}>
             <div className="mb-4 flex items-center gap-2">
                 <Users className="h-5 w-5" />
-                <h2 className="text-lg font-medium">Access &amp; Members</h2>
+                <h2 className="text-lg font-semibold">Access &amp; Members</h2>
             </div>
 
             {/* Invite generation (owners only). InviteLinkGenerator self-guards on isOwner. */}
@@ -106,9 +106,8 @@ export function AccessMembersSection({ className }: AccessMembersSectionProps) {
                 <h3 className="mb-2 text-sm font-medium">Members</h3>
                 {isOwner && (
                     <p className="text-muted-foreground mb-2 text-xs">
-                        Removing a member revokes their access to future changes immediately. The
-                        vault key is not rotated, so anything they already downloaded stays readable
-                        to them.
+                        Removing a member stops syncing changes to them. They keep the vault key and
+                        can still read any data they’ve downloaded.
                     </p>
                 )}
                 {isLoading || membersQuery.isLoading ? (
@@ -132,7 +131,7 @@ export function AccessMembersSection({ className }: AccessMembersSectionProps) {
                                     key={member.pubkeyHash}
                                     className="bg-card flex items-center justify-between rounded-lg border p-3"
                                 >
-                                    <div className="flex flex-col">
+                                    <div className="flex min-w-0 flex-col wrap-anywhere">
                                         <span className="text-sm">
                                             {memberLabel}
                                             {isSelf && (
@@ -149,6 +148,7 @@ export function AccessMembersSection({ className }: AccessMembersSectionProps) {
                                         <Button
                                             variant="ghost"
                                             size="sm"
+                                            className="size-[44px]"
                                             disabled={removeMutation.isPending}
                                             onClick={() =>
                                                 removeMutation.mutate({
@@ -190,7 +190,7 @@ export function AccessMembersSection({ className }: AccessMembersSectionProps) {
                                     key={invite.id}
                                     className="bg-card flex items-center justify-between rounded-lg border p-3"
                                 >
-                                    <div className="flex flex-col">
+                                    <div className="flex min-w-0 flex-col wrap-anywhere">
                                         <span className="text-sm capitalize">{invite.role}</span>
                                         <span className="text-muted-foreground text-xs">
                                             {invite.isExpired
@@ -201,6 +201,7 @@ export function AccessMembersSection({ className }: AccessMembersSectionProps) {
                                     <Button
                                         variant="ghost"
                                         size="sm"
+                                        className="size-[44px]"
                                         disabled={revokeMutation.isPending}
                                         onClick={() =>
                                             revokeMutation.mutate({ inviteId: invite.id })

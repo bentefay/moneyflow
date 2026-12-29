@@ -17,6 +17,7 @@
 import { LoroDoc } from "loro-crdt";
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 
+import { VaultLoading } from "@/components/features/vault/VaultLoading";
 import { useActiveVault } from "@/hooks/use-active-vault";
 import { useSyncStatusManager } from "@/hooks/use-sync-status";
 import { useAuthGuard } from "@/lib/auth";
@@ -312,20 +313,12 @@ export function VaultProvider({ children, registerDisconnect }: VaultProviderPro
 
     // Loading state
     if (!isClient) {
-        return (
-            <div className="flex h-screen items-center justify-center">
-                <div className="border-primary h-8 w-8 animate-spin rounded-full border-4 border-t-transparent" />
-            </div>
-        );
+        return <VaultLoading />;
     }
 
     // Loading vault data
     if (vaultListQuery.isLoading) {
-        return (
-            <div className="flex h-screen items-center justify-center">
-                <div className="border-primary h-8 w-8 animate-spin rounded-full border-4 border-t-transparent" />
-            </div>
-        );
+        return <VaultLoading />;
     }
 
     if (vaultListQuery.isError) {
@@ -338,22 +331,14 @@ export function VaultProvider({ children, registerDisconnect }: VaultProviderPro
     }
 
     if (!vaultListQuery.data) {
-        return (
-            <div className="flex h-screen items-center justify-center">
-                <div className="border-primary h-8 w-8 animate-spin rounded-full border-4 border-t-transparent" />
-            </div>
-        );
+        return <VaultLoading />;
     }
 
     // Wait for the reconciliation effect to select an accessible vault. If the
     // identity truly has none, show a terminal state rather than spinning forever.
     if (!activeVault?.id) {
         if (vaultListQuery.data.vaults.length > 0) {
-            return (
-                <div className="flex h-screen items-center justify-center">
-                    <div className="border-primary h-8 w-8 animate-spin rounded-full border-4 border-t-transparent" />
-                </div>
-            );
+            return <VaultLoading />;
         }
 
         return (
@@ -379,11 +364,7 @@ export function VaultProvider({ children, registerDisconnect }: VaultProviderPro
     const activeInitializedVault =
         initializedVault?.vaultId === activeVault.id ? initializedVault : null;
     if (!activeInitializedVault) {
-        return (
-            <div className="flex h-screen items-center justify-center">
-                <div className="border-primary h-8 w-8 animate-spin rounded-full border-4 border-t-transparent" />
-            </div>
-        );
+        return <VaultLoading />;
     }
 
     return (

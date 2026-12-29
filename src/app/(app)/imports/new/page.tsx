@@ -17,6 +17,7 @@ import {
     ImportPanel,
     type ImportTransactionData
 } from "@/components/features/import/ImportPanel";
+import { VaultPageHeader } from "@/components/features/VaultPageHeader";
 import {
     useActiveAccounts,
     useActiveStatuses,
@@ -285,20 +286,19 @@ export default function NewImportPage() {
     );
 
     return (
-        <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-3 overflow-y-auto p-4">
-            <div>
-                <h1 className="text-xl font-semibold">Import Transactions</h1>
-                <p className="text-muted-foreground text-sm">
-                    {paste?.replacement
+        <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto">
+            <VaultPageHeader
+                title="Import Transactions"
+                description={
+                    paste?.replacement
                         ? "Confirm to replace only this pasted batch. Cancel keeps the original transactions."
                         : paste
                           ? "Review the pasted rows and choose your import settings."
-                          : "Upload a CSV or OFX file from your bank or financial institution."}
-                </p>
-            </div>
-
+                          : "Review your statement and check the destination account before importing."
+                }
+            />
             <ImportPanel
-                className="min-w-0 flex-1 lg:min-h-0"
+                className="min-w-0 flex-1 px-3 py-4 md:px-6 md:pb-6 lg:min-h-0"
                 existingTransactions={existingTransactions}
                 accounts={accountsList}
                 templates={templatesList}

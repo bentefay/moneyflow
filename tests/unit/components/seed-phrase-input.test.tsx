@@ -40,6 +40,14 @@ function wordInputs(): HTMLInputElement[] {
 }
 
 describe("SeedPhraseInput canonical credential field", () => {
+    it("focuses the whole credential by default and respects the focus opt-out", () => {
+        const { unmount } = render(<SeedPhraseInput />);
+        expect(canonicalField()).toHaveFocus();
+        unmount();
+        render(<SeedPhraseInput autoFocus={false} />);
+        expect(canonicalField()).not.toHaveFocus();
+    });
+
     it("exposes exactly one password-typed field for the whole phrase", () => {
         render(<SeedPhraseInput autoFocus={false} />);
 

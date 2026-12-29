@@ -16,29 +16,11 @@ import { useActiveVault } from "@/hooks/use-active-vault";
 export default function TagsPage() {
     const { activeVault } = useActiveVault();
 
-    return (
-        <div className="flex h-full flex-col">
-            {/* Page header */}
-            <div className="border-b px-6 py-4">
-                <h1 className="text-2xl font-semibold">Tags</h1>
-                <p className="text-muted-foreground mt-1 text-sm">
-                    Create and manage tags to categorize your transactions. Use hierarchical tags
-                    for detailed organization.
-                </p>
-            </div>
-
-            {/* Tags table */}
-            <div className="flex-1 overflow-auto p-6">
-                {activeVault?.id ? (
-                    <TagsTable />
-                ) : (
-                    <div className="flex h-full items-center justify-center">
-                        <p className="text-muted-foreground">
-                            No vault selected. Select or create a vault first.
-                        </p>
-                    </div>
-                )}
-            </div>
-        </div>
+    return activeVault?.id ? (
+        <TagsTable />
+    ) : (
+        <p className="text-muted-foreground flex h-full items-center justify-center">
+            No vault selected. Select or create a vault first.
+        </p>
     );
 }

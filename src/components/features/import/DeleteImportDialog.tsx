@@ -44,7 +44,10 @@ export function DeleteImportDialog({
                     <AlertDialogTitle>Delete Import</AlertDialogTitle>
                     <AlertDialogDescription>
                         Are you sure you want to delete the import{" "}
-                        <span className="text-foreground font-medium">{filename}</span>?
+                        <span className="text-foreground font-medium wrap-anywhere">
+                            {filename}
+                        </span>
+                        ?
                         <br />
                         <br />
                         This will also delete{" "}
