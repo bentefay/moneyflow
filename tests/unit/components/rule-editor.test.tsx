@@ -293,7 +293,7 @@ describe("RuleEditor: output value editors", () => {
             editor().querySelectorAll("fieldset"),
             (section) => section.querySelector(":scope > legend")?.textContent
         );
-        expect(sections).toEqual(["Matches", "Applies", "Reach"]);
+        expect(sections).toEqual(["Applies", "Matches", "Reach"]);
     });
 
     it.each([
@@ -753,14 +753,14 @@ describe("RuleEditor: keyboard", () => {
         expect(sequence.every((element) => element.tabIndex === 0)).toBe(true);
 
         const expectedOrder = [
-            screen.getByRole("checkbox", { name: /only this account/i }),
-            screen.getByRole("checkbox", { name: /only if amount is/i }),
             screen.getByRole("button", { name: "Done editing Tags" }),
             screen.getByRole("button", { name: /apply to this transaction/i }),
             screen.getByRole("combobox", { name: "Tag mode" }),
             screen.getByRole("button", { name: "coffee" }),
             screen.getByRole("button", { name: "work" }),
             screen.getByRole("combobox", { name: "Add action" }),
+            screen.getByRole("checkbox", { name: /only this account/i }),
+            screen.getByRole("checkbox", { name: /only if amount is/i }),
             // A radiogroup is one Tab stop, which forwards focus to its checked radio.
             screen.getByRole("radiogroup", { name: "Rule reach" }),
 

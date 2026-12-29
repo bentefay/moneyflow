@@ -256,44 +256,6 @@ export function RuleEditor(props: RuleEditorProps): React.JSX.Element {
                 )}
             </div>
 
-            <RuleFieldset legend="Matches" standalone={context === "standalone"}>
-                <DescriptionCondition
-                    editable={context === "standalone" && mode === "create"}
-                    error={errors.descriptionText}
-                    idPrefix={idPrefix}
-                    onChange={(descriptionText) => set({ descriptionText })}
-                    value={draft.descriptionText}
-                />
-                {rowConditions == null ? (
-                    <StandaloneConditions
-                        accounts={accounts}
-                        draft={draft}
-                        errors={errors}
-                        idPrefix={idPrefix}
-                        onChange={set}
-                        registerPortal={registerPortal}
-                    />
-                ) : (
-                    <TransactionConditions
-                        accounts={accounts}
-                        currencyCode={currencyCode}
-                        draft={draft}
-                        errors={errors}
-                        idPrefix={idPrefix}
-                        onChange={set}
-                        transaction={rowConditions}
-                    />
-                )}
-                {storedConditionsNote == null ? null : (
-                    <p
-                        className={cn("text-xs", AMBER_TEXT)}
-                        data-testid="rule-stored-conditions-note"
-                    >
-                        {storedConditionsNote}
-                    </p>
-                )}
-            </RuleFieldset>
-
             <RuleFieldset legend="Applies" standalone={context === "standalone"}>
                 {fields.length === 0 ? (
                     <p className="text-muted-foreground text-xs">No actions yet.</p>
@@ -358,6 +320,44 @@ export function RuleEditor(props: RuleEditorProps): React.JSX.Element {
                         preview={splitPreview}
                         tags={tags}
                     />
+                )}
+            </RuleFieldset>
+
+            <RuleFieldset legend="Matches" standalone={context === "standalone"}>
+                <DescriptionCondition
+                    editable={context === "standalone" && mode === "create"}
+                    error={errors.descriptionText}
+                    idPrefix={idPrefix}
+                    onChange={(descriptionText) => set({ descriptionText })}
+                    value={draft.descriptionText}
+                />
+                {rowConditions == null ? (
+                    <StandaloneConditions
+                        accounts={accounts}
+                        draft={draft}
+                        errors={errors}
+                        idPrefix={idPrefix}
+                        onChange={set}
+                        registerPortal={registerPortal}
+                    />
+                ) : (
+                    <TransactionConditions
+                        accounts={accounts}
+                        currencyCode={currencyCode}
+                        draft={draft}
+                        errors={errors}
+                        idPrefix={idPrefix}
+                        onChange={set}
+                        transaction={rowConditions}
+                    />
+                )}
+                {storedConditionsNote == null ? null : (
+                    <p
+                        className={cn("text-xs", AMBER_TEXT)}
+                        data-testid="rule-stored-conditions-note"
+                    >
+                        {storedConditionsNote}
+                    </p>
                 )}
             </RuleFieldset>
 
