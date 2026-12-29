@@ -42,7 +42,7 @@ import {
     expectEveryoneSettled,
     expectNoQualifyingTransactions,
     expectObligation,
-    expectSettlementIncomplete,
+    openOwnershipEditor,
     PAID_STATUS_NAME,
     readPersonIds,
     rowById,
@@ -676,9 +676,7 @@ test.describe("People page settlement matrices", () => {
         });
     });
 
-    test("invalid ownership surfaces Settlement incomplete and never claims everyone is settled", async ({
-        page
-    }) => {
+    test("moving a whole account share between owners keeps settlement valid", async ({ page }) => {
         test.setTimeout(180_000);
         await createNewIdentity(page);
         await addPeople(page, ["Bob"]);
@@ -686,7 +684,7 @@ test.describe("People page settlement matrices", () => {
         await createTransaction(page, {
             allocations: { Bob: "50", Me: "50" },
             amount: "-100.00",
-            description: "Will become invalid"
+            description: "Shared groceries"
         });
 
         await goToPeople(page);
@@ -697,21 +695,27 @@ test.describe("People page settlement matrices", () => {
             debtor: "Bob"
         });
 
-        await test.step("break the account ownership total", async () => {
-            await goToAccounts(page);
-            const row = page.getByRole("row").filter({ hasText: "Default" }).first();
-            await row.locator("div.w-28.text-right").click();
-            const panel = row.locator("..");
+        await test.step("redistribute the entire share even when the other owner is at zero", async () => {
+            const panel = await openOwnershipEditor(page, "Default");
             await panel.getByRole("button", { name: "Add owner" }).click();
             await panel.getByRole("button", { name: "Bob", exact: true }).click();
-            // Zero out one owner so the collective total is no longer 100%.
-            await panel.getByRole("spinbutton", { name: "Ownership percentage for Bob" }).fill("0");
-            await panel.getByRole("spinbutton", { name: "Ownership percentage for Me" }).fill("0");
+            const bob = panel.getByRole("spinbutton", { name: "Ownership percentage for Bob" });
+            const me = panel.getByRole("spinbutton", { name: "Ownership percentage for Me" });
+            await bob.fill("0");
+            await me.fill("0");
+            await me.blur();
+            await expect(bob).toHaveValue("100.00");
+            await expect(me).toHaveValue("0.00");
+            await page.keyboard.press("Escape");
         });
 
         await goToPeople(page);
-        await expectSettlementIncomplete(page, 1);
-        await expect(page.getByText("Account ownership is invalid")).toBeVisible();
+        await expectObligation(page, {
+            amountText: "$50.00",
+            creditor: "Bob",
+            currencyCode: "USD",
+            debtor: "Me"
+        });
     });
 
     test("obligations are keyboard operable, accessible and stable across themes and widths", async ({
@@ -944,11 +948,11 @@ test.describe("Statuses page", () => {
             const name = row.getByText("Awaiting Receipt", { exact: true });
             await expect(name).toBeInViewport();
             expect(await name.evaluate((node) => node.scrollWidth <= node.clientWidth)).toBe(true);
-            await row.getByTestId("edit-status-btn").click();
+            await name.click();
             const editor = page.getByTestId("status-name-input");
             await expect(editor).toBeInViewport();
             expect(await editor.evaluate((node) => node.clientWidth)).toBeGreaterThan(160);
-            await page.getByTestId("cancel-status-btn").click();
+            await editor.press("Escape");
             await page.setViewportSize({ height: 720, width: 1280 });
         });
 

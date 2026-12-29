@@ -19,7 +19,9 @@ export const TREAT_AS_PAID_LABEL = "Treat as Paid";
  * the editor must resolve the row's stable testid first via {@link statusRowById}.
  */
 export function statusRow(page: Page, name: string): Locator {
-    return page.locator('[data-testid^="status-row-"]').filter({ hasText: name });
+    return page
+        .locator('[data-testid^="status-row-"]')
+        .filter({ has: page.getByText(name, { exact: true }) });
 }
 
 /** Locates a status row by its stable testid, which survives edit mode. */
@@ -55,7 +57,11 @@ export async function createStatus(
     await page.getByTestId("new-status-name-input").fill(options.name);
 
     if (options.treatAsPaid) {
-        await selectBehavior(page, page, TREAT_AS_PAID_LABEL);
+        await selectBehavior(
+            page.getByRole("group", { name: "New status" }),
+            page,
+            TREAT_AS_PAID_LABEL
+        );
     }
 
     await page.getByTestId("create-status-btn").click();
@@ -67,21 +73,12 @@ export async function createStatus(
     return row;
 }
 
-/** Opens a status row's inline editor, returning a locator that survives the mode switch. */
-async function startEditStatus(page: Page, name: string): Promise<Locator> {
-    const testId = await resolveStatusRowTestId(page, name);
-    const row = statusRowById(page, testId);
-    await row.hover();
-    await row.getByTestId("edit-status-btn").click();
-    await expect(row.getByTestId("status-name-input")).toBeVisible();
-    return row;
-}
-
 /** Renames a status through its inline editor and waits for the renamed row. */
 export async function renameStatus(page: Page, from: string, to: string): Promise<Locator> {
-    const row = await startEditStatus(page, from);
+    const row = statusRowById(page, await resolveStatusRowTestId(page, from));
+    await row.getByText(from, { exact: true }).click();
     await row.getByTestId("status-name-input").fill(to);
-    await row.getByTestId("save-status-btn").click();
+    await row.getByTestId("status-name-input").press("Enter");
 
     await expect(statusRow(page, from)).toHaveCount(0);
     const renamed = statusRow(page, to);
@@ -89,19 +86,17 @@ export async function renameStatus(page: Page, from: string, to: string): Promis
     return renamed;
 }
 
-/** Turns on a status's Treat-as-Paid behavior and waits for the badge that reports it. */
+/** Turns on a status's Treat-as-Paid behavior and verifies the selection. */
 export async function enableTreatAsPaid(page: Page, name: string): Promise<void> {
-    const row = await startEditStatus(page, name);
+    const row = statusRow(page, name);
     await selectBehavior(row, page, TREAT_AS_PAID_LABEL);
-    await row.getByTestId("save-status-btn").click();
     await expect(statusRow(page, name)).toContainText(TREAT_AS_PAID_LABEL);
 }
 
 /** Turns off a status's behavior, returning it to None. */
 export async function disableTreatAsPaid(page: Page, name: string): Promise<void> {
-    const row = await startEditStatus(page, name);
+    const row = statusRow(page, name);
     await selectBehavior(row, page, "None");
-    await row.getByTestId("save-status-btn").click();
     await expect(statusRow(page, name)).not.toContainText(TREAT_AS_PAID_LABEL);
 }
 

@@ -6,79 +6,9 @@
  * while still covering all critical functionality.
  */
 
-import { expect, type Page, test } from "@playwright/test";
+import { expect, test } from "@playwright/test";
 
 import { createNewIdentity, createTag, goToTags, goToTransactions } from "./helpers";
-
-// ============================================================================
-// Tag-Specific Helpers
-// ============================================================================
-
-/**
- * Start editing a tag (clicks edit button, returns for further interaction).
- */
-async function startEditTag(page: Page, tagName: string): Promise<void> {
-    const tagRow = page.locator(`[data-tag-name="${tagName}"]`);
-    await tagRow.hover();
-    const editButton = tagRow.getByRole("button", { name: /edit/i });
-    await editButton.click();
-}
-
-/**
- * Edit an existing tag and save.
- */
-async function editTag(
-    page: Page,
-    tagName: string,
-    updates: {
-        name?: string;
-        parentName?: string;
-        isTransfer?: boolean;
-    }
-): Promise<void> {
-    await startEditTag(page, tagName);
-
-    if (updates.name) {
-        const nameInput = page.getByPlaceholder(/tag name/i);
-        await nameInput.clear();
-        await nameInput.fill(updates.name);
-    }
-
-    if (updates.parentName !== undefined) {
-        const parentSelect = page.getByRole("combobox");
-        await parentSelect.click();
-        if (updates.parentName === "") {
-            await page.getByRole("option", { name: /none/i }).click();
-        } else {
-            await page.getByRole("option", { name: updates.parentName }).click();
-        }
-    }
-
-    if (updates.isTransfer !== undefined) {
-        const transferCheckbox = page.getByLabel(/transfer tag/i);
-        if (updates.isTransfer) {
-            await transferCheckbox.check();
-        } else {
-            await transferCheckbox.uncheck();
-        }
-    }
-
-    const saveButton = page.getByRole("button", { name: /save/i });
-    await saveButton.click();
-}
-
-// Reserved helper for future delete tag tests
-// async function deleteTag(page: Page, tagName: string): Promise<void> {
-// 	const tagRow = page.locator(`[data-tag-name="${tagName}"]`);
-// 	await tagRow.hover();
-// 	const deleteButton = tagRow.getByRole("button", { name: /delete/i });
-// 	await deleteButton.click();
-// 	await deleteButton.click(); // Confirm
-// }
-
-// ============================================================================
-// Journey Tests
-// ============================================================================
 
 test.describe("Tags", () => {
     test("CRUD journey: create, edit, delete tags with cancel operations", async ({ page }) => {
@@ -112,29 +42,47 @@ test.describe("Tags", () => {
         });
 
         await test.step("edit tag name", async () => {
-            await editTag(page, "Expenses", { name: "Monthly Expenses" });
+            await page.getByText("Expenses", { exact: true }).press("Enter");
+            const input = page.getByRole("textbox", { name: "Tag name" });
+            await input.fill("Monthly Expenses");
+            await input.press("Enter");
             await expect(page.getByText("Monthly Expenses", { exact: true })).toBeVisible();
             await expect(page.getByText("Expenses", { exact: true })).not.toBeVisible();
         });
 
         await test.step("cancel edit preserves original value", async () => {
-            await startEditTag(page, "Monthly Expenses");
+            await page.getByText("Monthly Expenses", { exact: true }).click();
             const nameInput = page.getByPlaceholder(/tag name/i);
             await nameInput.clear();
             await nameInput.fill("Should Not Save");
-            await page.getByRole("button", { name: /cancel/i }).click();
+            await nameInput.press("Escape");
             await expect(page.getByText("Monthly Expenses", { exact: true })).toBeVisible();
             await expect(page.getByText("Should Not Save", { exact: true })).not.toBeVisible();
+        });
+
+        await test.step("edit colour and transfer independently of the name", async () => {
+            const row = page.locator('[data-tag-name="Monthly Expenses"]');
+            const trigger = row.getByRole("button", { name: /change color/i });
+            await trigger.click();
+            const next = page
+                .getByRole("button", { name: /select color/i, pressed: false })
+                .first();
+            const color = await next.evaluate((el) => el.style.backgroundColor);
+            await next.click();
+            await expect(trigger).toHaveCSS("background-color", color);
+            const transfer = row.getByRole("checkbox", { name: "Transfer" });
+            await transfer.check();
+            await expect(transfer).toBeChecked();
+            await transfer.uncheck();
+            await expect(transfer).not.toBeChecked();
+            await expect(row.getByRole("textbox")).toHaveCount(0);
         });
 
         await test.step("delete requires double-click confirmation", async () => {
             await createTag(page, { name: "Temporary Tag" });
             await expect(page.getByText("Temporary Tag", { exact: true })).toBeVisible();
 
-            const tempTagRow = page
-                .locator("div")
-                .filter({ hasText: /^Temporary Tag/ })
-                .first();
+            const tempTagRow = page.locator('[data-tag-name="Temporary Tag"]');
             await tempTagRow.hover();
             const deleteBtn = tempTagRow.getByRole("button", { name: /delete/i });
 
@@ -169,13 +117,15 @@ test.describe("Tags", () => {
 
         await test.step("add parent to existing root tag", async () => {
             await createTag(page, { name: "Standalone" });
-            await editTag(page, "Standalone", { parentName: "Food" });
+            const row = page.locator('[data-tag-name="Standalone"]');
+            await row.getByRole("combobox").click();
+            await page.getByRole("option", { name: "Food", exact: true }).click();
+            await expect(row.getByRole("combobox")).toContainText("Food");
             await expect(page.getByText("Standalone", { exact: true })).toBeVisible();
         });
 
         await test.step("prevent circular reference by excluding descendants from parent options", async () => {
-            await startEditTag(page, "Food");
-            const parentSelect = page.getByRole("combobox");
+            const parentSelect = page.locator('[data-tag-name="Food"]').getByRole("combobox");
             await parentSelect.click();
 
             // Groceries and Organic are descendants, should NOT be options
@@ -185,8 +135,7 @@ test.describe("Tags", () => {
             // Close the dropdown first (press Escape)
             await page.keyboard.press("Escape");
 
-            // Now click cancel on the edit form
-            await page.getByRole("button", { name: /cancel/i }).click();
+            await expect(parentSelect).toBeFocused();
         });
     });
 

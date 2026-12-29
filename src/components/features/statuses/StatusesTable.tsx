@@ -203,7 +203,11 @@ export function StatusesTable({ className }: StatusesTableProps) {
         >
             {/* Create new status form */}
             {isCreating && (
-                <div className="bg-card grid items-center gap-3 rounded-xl border p-3 sm:grid-cols-[1fr_auto_auto]">
+                <div
+                    role="group"
+                    aria-label="New status"
+                    className="bg-card grid items-center gap-3 rounded-xl border p-3 sm:grid-cols-[1fr_auto_auto]"
+                >
                     <div className="flex-1">
                         <Input
                             value={newName}
@@ -247,7 +251,7 @@ export function StatusesTable({ className }: StatusesTableProps) {
                 </div>
             )}
             {/* Status list */}
-            <div className="bg-card divide-y rounded-xl border px-2">
+            <div className="bg-card divide-y overflow-hidden rounded-xl border">
                 {sortedStatuses.map((status) => (
                     <StatusRow
                         key={status.id}
@@ -260,7 +264,7 @@ export function StatusesTable({ className }: StatusesTableProps) {
                 ))}
 
                 {sortedStatuses.length === 0 && !isCreating && (
-                    <div className="text-muted-foreground py-8 text-center">
+                    <div className="text-muted-foreground px-2 py-8 text-center">
                         <p>No statuses yet.</p>
                         <p className="mt-1 text-sm">
                             Create a status to categorize your transactions.

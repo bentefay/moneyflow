@@ -7,13 +7,12 @@
  * Shows tag name, parent hierarchy, transfer flag, color, and actions.
  */
 
-import { ArrowLeftRight, Check, Pencil, Tag as TagIcon, Trash2, X } from "lucide-react";
+import { Check, Tag as TagIcon, Trash2 } from "lucide-react";
 import { useCallback, useState } from "react";
 
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
-import { Input } from "@/components/ui/input";
+import { InlineTextField } from "@/components/ui/inline-text-field";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import type { Tag } from "@/lib/crdt/schema";
 import { DEFAULT_TAG_COLOR, getContrastingTextColor, TAG_COLOR_PALETTE } from "@/lib/domain";
@@ -53,92 +52,9 @@ export function TagRow({
     canDelete = true,
     className
 }: TagRowProps) {
-    const [isEditing, setIsEditing] = useState(false);
-    const [editedName, setEditedName] = useState(tag.name);
-    const [editedColor, setEditedColor] = useState(tag.color ?? DEFAULT_TAG_COLOR);
-    const [editedParentId, setEditedParentId] = useState(tag.parentTagId ?? "");
-    const [editedIsTransfer, setEditedIsTransfer] = useState(tag.isTransfer ?? false);
+    const [choosingColor, setChoosingColor] = useState(false);
     const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
-
-    // Current display color (with fallback)
     const displayColor = tag.color ?? DEFAULT_TAG_COLOR;
-
-    // Handle starting edit mode
-    const handleStartEdit = useCallback(() => {
-        setEditedName(tag.name);
-        setEditedColor(tag.color ?? DEFAULT_TAG_COLOR);
-        setEditedParentId(tag.parentTagId ?? "");
-        setEditedIsTransfer(tag.isTransfer ?? false);
-        setIsEditing(true);
-    }, [tag.name, tag.color, tag.parentTagId, tag.isTransfer]);
-
-    // Handle saving inline edits
-    const handleSave = useCallback(() => {
-        const trimmedName = editedName.trim();
-        if (!trimmedName) {
-            setIsEditing(false);
-            return;
-        }
-
-        const updates: Partial<Tag> = {};
-
-        if (trimmedName !== tag.name) {
-            updates.name = trimmedName;
-        }
-
-        if (editedColor !== (tag.color ?? DEFAULT_TAG_COLOR)) {
-            updates.color = editedColor;
-        }
-
-        const newParentId = editedParentId || undefined;
-        if (newParentId !== tag.parentTagId) {
-            updates.parentTagId = newParentId;
-        }
-
-        if (editedIsTransfer !== (tag.isTransfer ?? false)) {
-            updates.isTransfer = editedIsTransfer;
-        }
-
-        if (Object.keys(updates).length > 0) {
-            onUpdate(tag.id, updates);
-        }
-
-        setIsEditing(false);
-    }, [
-        tag.id,
-        tag.name,
-        tag.color,
-        tag.parentTagId,
-        tag.isTransfer,
-        editedName,
-        editedColor,
-        editedParentId,
-        editedIsTransfer,
-        onUpdate
-    ]);
-
-    // Handle canceling inline edits
-    const handleCancel = useCallback(() => {
-        setEditedName(tag.name);
-        setEditedColor(tag.color ?? DEFAULT_TAG_COLOR);
-        setEditedParentId(tag.parentTagId ?? "");
-        setEditedIsTransfer(tag.isTransfer ?? false);
-        setIsEditing(false);
-    }, [tag.name, tag.color, tag.parentTagId, tag.isTransfer]);
-
-    // Handle keyboard events
-    const handleKeyDown = useCallback(
-        (e: React.KeyboardEvent) => {
-            if (e.key === "Enter") {
-                e.preventDefault();
-                handleSave();
-            } else if (e.key === "Escape") {
-                e.preventDefault();
-                handleCancel();
-            }
-        },
-        [handleSave, handleCancel]
-    );
 
     // Handle delete confirmation
     const handleDeleteClick = useCallback(() => {
@@ -155,194 +71,111 @@ export function TagRow({
         setShowDeleteConfirm(false);
     }, []);
 
-    // Filter out current tag and its descendants from parent options
-    const availableParents = allTags.filter((t) => {
-        if (t.id === tag.id) return false;
-        // Prevent circular references by excluding descendants
-        let current: Tag | undefined = t;
-        while (current?.parentTagId) {
-            if (current.parentTagId === tag.id) return false;
-            current = allTags.find((p) => p.id === current?.parentTagId);
-        }
-        return true;
-    });
-
     return (
         <div
             data-testid={`tag-row-${tag.id}`}
             data-tag-name={tag.name}
             className={cn(
-                "bg-card flex items-center gap-2 rounded-lg border p-2 transition-colors sm:gap-3 sm:p-4",
-                "hover:bg-accent/50",
+                "bg-card hover:bg-muted/50 focus-within:bg-muted/50 grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-2 rounded-lg border p-2 sm:flex sm:gap-3 sm:p-4",
                 className
             )}
             style={{ marginLeft: `min(${depth * 24}px, 12%)` }}
         >
-            {/* Tag color indicator */}
-            <div
-                className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full"
-                style={{ backgroundColor: displayColor }}
-            >
-                <TagIcon
-                    className="h-5 w-5"
-                    style={{ color: getContrastingTextColor(displayColor) }}
+            <Popover open={choosingColor} onOpenChange={setChoosingColor}>
+                <PopoverTrigger asChild>
+                    <button
+                        type="button"
+                        className="focus-visible:ring-ring flex size-[44px] shrink-0 cursor-pointer items-center justify-center rounded-full hover:ring-2 hover:ring-offset-2 focus-visible:ring-2"
+                        style={{
+                            backgroundColor: displayColor,
+                            color: getContrastingTextColor(displayColor)
+                        }}
+                        aria-label={`Change color for ${tag.name}`}
+                        title="Change tag color"
+                    >
+                        <TagIcon className="size-5" aria-hidden="true" />
+                    </button>
+                </PopoverTrigger>
+                <PopoverContent
+                    className="max-h-[var(--radix-popover-content-available-height)] w-auto overflow-y-auto p-3"
+                    align="start"
+                    aria-label="Tag color"
+                >
+                    <div className="grid grid-cols-4 gap-2">
+                        {TAG_COLOR_PALETTE.map((color) => (
+                            <button
+                                key={color}
+                                type="button"
+                                onClick={() => {
+                                    if (color !== displayColor) onUpdate(tag.id, { color });
+                                    setChoosingColor(false);
+                                }}
+                                className="flex size-[44px] cursor-pointer items-center justify-center rounded-md transition-transform hover:scale-110"
+                                style={{
+                                    backgroundColor: color,
+                                    color: getContrastingTextColor(color)
+                                }}
+                                aria-label={`Select color ${color}`}
+                                aria-pressed={displayColor === color}
+                            >
+                                {displayColor === color && (
+                                    <Check aria-hidden="true" className="size-5" />
+                                )}
+                            </button>
+                        ))}
+                    </div>
+                </PopoverContent>
+            </Popover>
+            <div className="min-w-0 sm:flex-1">
+                <InlineTextField
+                    label="Tag name"
+                    value={tag.name}
+                    display={tag.name}
+                    onSave={(name) => {
+                        if (!name) return "Enter a tag name.";
+                        onUpdate(tag.id, { name });
+                    }}
+                    className="min-h-[44px] font-medium wrap-anywhere whitespace-normal"
+                    inputClassName="min-h-[44px]"
                 />
             </div>
-
-            {/* Name and details section */}
-            <div className="flex min-w-0 flex-1 flex-col gap-1">
-                {isEditing ? (
-                    <div className="flex flex-col gap-3">
-                        {/* Name and color input */}
-                        <div className="flex items-center gap-2">
-                            <Input
-                                value={editedName}
-                                onChange={(e) => setEditedName(e.target.value)}
-                                onKeyDown={handleKeyDown}
-                                placeholder="Tag name"
-                                className="min-h-[44px] max-w-xs"
-                                autoFocus
-                            />
-                            {/* Color picker */}
-                            <Popover>
-                                <PopoverTrigger asChild>
-                                    <button
-                                        type="button"
-                                        className="size-[44px] shrink-0 cursor-pointer rounded-md border"
-                                        style={{ backgroundColor: editedColor }}
-                                        aria-label="Change tag color"
-                                    />
-                                </PopoverTrigger>
-                                <PopoverContent className="w-auto p-3" align="start">
-                                    <div className="grid grid-cols-4 gap-2">
-                                        {TAG_COLOR_PALETTE.map((color) => (
-                                            <button
-                                                key={color}
-                                                type="button"
-                                                onClick={() => setEditedColor(color)}
-                                                className={cn(
-                                                    "size-[44px] cursor-pointer rounded-md transition-transform hover:scale-110",
-                                                    editedColor === color &&
-                                                        "ring-primary ring-2 ring-offset-2"
-                                                )}
-                                                style={{ backgroundColor: color }}
-                                                aria-label={`Select color ${color}`}
-                                            />
-                                        ))}
-                                    </div>
-                                </PopoverContent>
-                            </Popover>
-                        </div>
-
-                        {/* Parent selection */}
-                        <div className="flex items-center gap-2">
-                            <span className="text-muted-foreground text-sm">Parent:</span>
-                            <ParentTagSelector
-                                value={editedParentId}
-                                onChange={setEditedParentId}
-                                availableTags={availableParents}
-                                className="max-w-xs"
-                            />
-                        </div>
-
-                        {/* Transfer toggle */}
-                        <div className="flex items-center gap-2">
-                            <Checkbox
-                                id={`transfer-${tag.id}`}
-                                checked={editedIsTransfer}
-                                onCheckedChange={(checked) => setEditedIsTransfer(checked === true)}
-                            />
-                            <label
-                                htmlFor={`transfer-${tag.id}`}
-                                className="text-muted-foreground cursor-pointer text-sm"
-                            >
-                                Transfer tag (exclude from expense reports)
-                            </label>
-                        </div>
-
-                        {/* Save/Cancel buttons */}
-                        <div className="flex flex-wrap items-center gap-2">
-                            <Button
-                                variant="ghost"
-                                size="sm"
-                                onClick={handleSave}
-                                className="min-h-[44px] gap-1"
-                            >
-                                <Check className="h-4 w-4 text-green-600" />
-                                Save
-                            </Button>
-                            <Button
-                                variant="ghost"
-                                size="sm"
-                                onClick={handleCancel}
-                                className="min-h-[44px] gap-1"
-                            >
-                                <X className="text-destructive h-4 w-4" />
-                                Cancel
-                            </Button>
-                        </div>
-                    </div>
-                ) : (
-                    <>
-                        <div className="flex flex-wrap items-center gap-2">
-                            <span className="font-medium wrap-anywhere">{tag.name}</span>
-                            {tag.isTransfer && (
-                                <Badge variant="outline" className="gap-1 text-xs">
-                                    <ArrowLeftRight className="h-3 w-3" />
-                                    Transfer
-                                </Badge>
-                            )}
-                        </div>
-
-                        {/* Parent info */}
-                        {parentName && (
-                            <span className="text-muted-foreground truncate text-xs">
-                                Parent: {parentName}
-                            </span>
-                        )}
-                    </>
-                )}
+            <div className="col-span-full row-start-2 flex min-w-0 items-center justify-between gap-2 sm:max-w-[55%] sm:gap-3">
+                <ParentTagSelector
+                    value={tag.parentTagId ?? ""}
+                    onChange={(id) => onUpdate(tag.id, { parentTagId: id || undefined })}
+                    availableTags={allTags}
+                    currentTagId={tag.id}
+                    parentName={parentName}
+                    className="text-muted-foreground hover:bg-accent dark:hover:bg-accent max-w-full border-transparent px-1 text-xs shadow-none dark:bg-transparent"
+                />
+                <label
+                    className="text-muted-foreground hover:bg-accent flex min-h-[44px] shrink-0 cursor-pointer items-center gap-2 rounded-md px-1 text-xs"
+                    title="Exclude from expense reports"
+                >
+                    <Checkbox
+                        checked={tag.isTransfer ?? false}
+                        onCheckedChange={(checked) =>
+                            onUpdate(tag.id, { isTransfer: checked === true })
+                        }
+                    />
+                    Transfer
+                </label>
             </div>
-
-            {/* Actions */}
-            <div className="text-muted-foreground flex items-center empty:hidden">
-                {!isEditing && (
-                    <>
-                        <Button
-                            variant="ghost"
-                            size="sm"
-                            onClick={handleStartEdit}
-                            className="size-[44px] p-0"
-                        >
-                            <Pencil className="h-4 w-4" />
-                            <span className="sr-only">Edit</span>
-                        </Button>
-
-                        {canDelete && (
-                            <Button
-                                variant="ghost"
-                                size="sm"
-                                onClick={handleDeleteClick}
-                                onBlur={handleDeleteCancel}
-                                className={cn(
-                                    "size-[44px] p-0",
-                                    showDeleteConfirm &&
-                                        "bg-destructive text-destructive-foreground"
-                                )}
-                            >
-                                {showDeleteConfirm ? (
-                                    <Check className="h-4 w-4" />
-                                ) : (
-                                    <Trash2 className="h-4 w-4" />
-                                )}
-                                <span className="sr-only">
-                                    {showDeleteConfirm ? "Confirm delete" : "Delete"}
-                                </span>
-                            </Button>
-                        )}
-                    </>
-                )}
-            </div>
+            {canDelete && (
+                <Button
+                    variant="ghost"
+                    size="icon"
+                    onClick={handleDeleteClick}
+                    onBlur={handleDeleteCancel}
+                    aria-label={showDeleteConfirm ? "Confirm delete" : "Delete"}
+                    className={cn(
+                        "text-muted-foreground size-[44px]",
+                        showDeleteConfirm && "bg-destructive text-destructive-foreground"
+                    )}
+                >
+                    {showDeleteConfirm ? <Check /> : <Trash2 />}
+                </Button>
+            )}
         </div>
     );
 }

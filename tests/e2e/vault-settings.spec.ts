@@ -383,10 +383,21 @@ test.describe("Vault Settings", () => {
                 // Proves the label is genuinely resolved from the people map rather than being a
                 // coincidental constant: the roster must follow a rename made elsewhere.
                 await goToPeople(page);
-                await page.getByRole("button", { name: "Edit" }).first().click();
-                const nameInput = page.getByPlaceholder("Person name");
+                const name = page
+                    .getByRole("group", { name: "Me", exact: true })
+                    .getByText("Me", { exact: true });
+                await name.press("Enter");
+                const nameInput = page.getByRole("textbox", { name: "Person name" });
+                await expect(nameInput).toBeFocused();
+                await nameInput.fill("Cancelled");
+                await nameInput.press("Escape");
+                await expect(name).toBeFocused();
+                await name.click();
                 await nameInput.fill("Ben Tefay");
-                await page.getByRole("button", { name: "Save" }).first().click();
+                await nameInput.press("Tab");
+                await expect(
+                    page.getByRole("group", { name: "Ben Tefay", exact: true })
+                ).toBeVisible();
 
                 await goToSettings(page);
                 const ownerRow = membersList.getByRole("listitem").first();
