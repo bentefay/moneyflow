@@ -122,7 +122,8 @@ export function TagPill({
     return (
         <span
             className={cn(
-                "relative inline-flex max-w-full shrink-0 items-center gap-1 rounded-full px-2 py-0.5 text-xs font-medium",
+                "relative inline-flex shrink-0 items-center gap-1 rounded-full px-2 py-0.5 text-xs font-medium",
+                onRemove == null && "max-w-full",
                 disabled && "opacity-50"
             )}
             data-tag-pill
