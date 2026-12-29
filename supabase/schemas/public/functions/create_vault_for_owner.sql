@@ -29,10 +29,9 @@ BEGIN
 END;
 $function$;
 
-GRANT EXECUTE ON FUNCTION "public"."create_vault_for_owner"(text, text, text) TO "service_role";
 
 REVOKE ALL ON FUNCTION "public"."create_vault_for_owner"(text, text, text) FROM "postgres";
 
 GRANT EXECUTE ON FUNCTION "public"."create_vault_for_owner"(text, text, text) TO "postgres";
 
-REVOKE ALL ON FUNCTION "public"."create_vault_for_owner"(text, text, text) FROM PUBLIC, "anon", "authenticated";
+REVOKE ALL ON FUNCTION "public"."create_vault_for_owner"(text, text, text) FROM PUBLIC, "anon", "authenticated", "service_role";

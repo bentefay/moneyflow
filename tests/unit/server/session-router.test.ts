@@ -175,7 +175,12 @@ describe("scoped sync pagination", () => {
         }
     }
 
-    function pages(cap: number, failAt?: number, vectors?: string[]) {
+    function pages(
+        cap: number,
+        failAt?: number,
+        vectors?: string[],
+        genesisId: string | null = "0"
+    ) {
         const rows = Array.from({ length: vectors?.length ?? 2001 }, (_, index) => ({
             id: String(index),
             encrypted_data: "e30=",
@@ -208,7 +213,10 @@ describe("scoped sync pagination", () => {
                 },
                 order: () => query,
                 limit: () => query,
-                single: async () => ({ data: { vault_id: vaultId }, error: null }),
+                single: async () => ({
+                    data: { vault_id: vaultId, vaults: { genesis_op_id: genesisId } },
+                    error: null
+                }),
                 maybeSingle: async () => ({ data: { version_vector: "snapshot" }, error: null }),
                 range: async (start: number, end: number) => {
                     expect(scope).toBe(vaultId);
@@ -235,6 +243,24 @@ describe("scoped sync pagination", () => {
         });
         return { range, requested };
     }
+
+    it.each([
+        ["0", true],
+        ["absent", false],
+        [null, false]
+    ] as const)(
+        "checks the initial operation marker %s against vault history",
+        async (id, expected) => {
+            pages(2, undefined, [vector("1", 1)], id);
+            const input = { vaultId, versionVector: "AA==", hasUnpushed: true };
+            const { caller } = await signedContext("sync.getUpdates", input);
+            await expect(caller.sync.getUpdates(input)).resolves.toMatchObject({
+                type: "ops",
+                hasGenesis: expected,
+                ops: [{ id: "0" }]
+            });
+        }
+    );
 
     it("fetches ciphertext only for newer, concurrent, empty and malformed vectors", async () => {
         const client = vector("1", 2);
@@ -338,5 +364,46 @@ describe("scoped sync pagination", () => {
         await expect(caller.sync.getSyncStatus({ vaultId })).rejects.toMatchObject({
             code: "INTERNAL_SERVER_ERROR"
         });
+    });
+});
+
+describe("atomic vault initialization", () => {
+    const input = {
+        encryptedVaultKey: wrapper,
+        encPublicKey: "cHVibGlj",
+        genesis: {
+            id: "30000000-0000-4000-8000-000000000001",
+            encryptedData: "aHMwMTUtZW5jcnlwdGVkLW9w",
+            versionVector: "e30="
+        }
+    };
+    it("binds the owner and the genesis operation to one privileged transaction", async () => {
+        const { caller, signerHash } = await signedContext("vault.create", input, false);
+        rpc.mockResolvedValueOnce({ data: true, error: null }).mockResolvedValueOnce({
+            data: vaultId,
+            error: null
+        });
+        await expect(caller.vault.create(input)).resolves.toEqual({ vaultId });
+        expect(rpc).toHaveBeenCalledTimes(2);
+        expect(rpc).toHaveBeenLastCalledWith("create_vault_with_genesis", {
+            p_owner_pubkey_hash: signerHash,
+            p_encrypted_vault_key: input.encryptedVaultKey,
+            p_enc_public_key: input.encPublicKey,
+            p_operation_id: input.genesis.id,
+            p_encrypted_data: input.genesis.encryptedData,
+            p_version_vector: input.genesis.versionVector
+        });
+        expect(from).not.toHaveBeenCalled();
+    });
+    it("rejects malformed initial data before creating the vault", async () => {
+        const malformed = { ...input, genesis: { ...input.genesis, encryptedData: "!" } };
+        const { caller } = await signedContext("vault.create", malformed, false);
+        await expect(caller.vault.create(malformed)).rejects.toMatchObject({ code: "BAD_REQUEST" });
+        expect(rpc).toHaveBeenCalledTimes(1);
+    });
+    it("denies creation from a scoped session", async () => {
+        const { caller } = await signedContext("vault.create", input);
+        await expect(caller.vault.create(input)).rejects.toMatchObject({ code: "FORBIDDEN" });
+        expect(rpc).not.toHaveBeenCalledWith("create_vault_with_genesis", expect.anything());
     });
 });

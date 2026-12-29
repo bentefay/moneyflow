@@ -21,6 +21,8 @@ import {
     hasUnpushedOps
 } from "@/lib/sync/persistence";
 
+import { seedEmptyVault } from "./empty-vault";
+
 const realtime = vi.hoisted(() => ({
     subscribe: vi.fn(async () => undefined),
     unsubscribe: vi.fn(async () => undefined)
@@ -78,6 +80,7 @@ afterEach(async () => {
 describe("SyncManager browser reconnect", () => {
     it("encrypts, caches, and pushes one 1,000-row imported update without argument overflow", async () => {
         const vaultId = uniqueVaultId();
+        await seedEmptyVault(vaultId);
         const key = new Uint8Array(32);
         const doc = new LoroDoc();
         const pushOps = vi.fn(async (input: { ops: Array<{ id: string }> }) => ({
@@ -91,6 +94,7 @@ describe("SyncManager browser reconnect", () => {
             trpc: createTrpc({ mutate: pushOps })
         });
         await manager.initialize();
+        await vi.waitFor(() => expect(manager.state).toBe("idle"));
         const mirror = new Mirror({
             doc,
             schema: vaultSchema,
@@ -170,6 +174,7 @@ describe("SyncManager browser reconnect", () => {
 
     it("forces only after every observed local update is encrypted and durably queued", async () => {
         const vaultId = uniqueVaultId();
+        await seedEmptyVault(vaultId);
         const doc = new LoroDoc();
         const queuedCounts: number[] = [];
         const pushOps = vi
@@ -186,6 +191,7 @@ describe("SyncManager browser reconnect", () => {
             trpc: createTrpc({ mutate: pushOps })
         });
         await manager.initialize();
+        await vi.waitFor(() => expect(manager.state).toBe("idle"));
 
         doc.getMap("values").set("first", "one");
         doc.commit({ origin: "system:migration" });
@@ -203,6 +209,7 @@ describe("SyncManager browser reconnect", () => {
 
     it("keeps failed raw update A observable until online retry persists A and B exactly once", async () => {
         const vaultId = uniqueVaultId();
+        await seedEmptyVault(vaultId);
         const key = new Uint8Array(32);
         const doc = new LoroDoc();
         const errors: Error[] = [];
@@ -227,6 +234,7 @@ describe("SyncManager browser reconnect", () => {
             onError: (error) => errors.push(error)
         });
         await manager.initialize();
+        await vi.waitFor(() => expect(manager.state).toBe("idle"));
 
         doc.getMap("values").set("update-a", "first plaintext value");
         doc.commit({ origin: "user:edit" });
@@ -277,6 +285,7 @@ describe("SyncManager browser reconnect", () => {
 
     it("retries a genuinely failed throttled push when the browser comes online", async () => {
         const vaultId = uniqueVaultId();
+        await seedEmptyVault(vaultId);
         const doc = new LoroDoc();
         const states: SyncState[] = [];
         const pushOps = vi
@@ -293,6 +302,7 @@ describe("SyncManager browser reconnect", () => {
             onSyncStateChange: (state) => states.push(state)
         });
         await manager.initialize();
+        await vi.waitFor(() => expect(manager.state).toBe("idle"));
 
         doc.getMap("values").set("name", "offline edit");
         doc.commit({ origin: "user:edit" });
@@ -316,6 +326,7 @@ describe("SyncManager browser reconnect", () => {
 
     it("coalesces reconnects during a push and removes its online listener on disconnect", async () => {
         const vaultId = uniqueVaultId();
+        await seedEmptyVault(vaultId);
         const retry = createDeferred<{ insertedIds: string[] }>();
         let activeRequests = 0;
         let maximumActiveRequests = 0;
@@ -342,6 +353,7 @@ describe("SyncManager browser reconnect", () => {
             trpc: createTrpc({ mutate: pushOps })
         });
         await manager.initialize();
+        await vi.waitFor(() => expect(manager.state).toBe("idle"));
         await appendOp({
             id: `${vaultId}-op`,
             vault_id: vaultId,
@@ -449,6 +461,7 @@ describe("SyncManager after a vault key rotation", () => {
 
     it("keeps queued local edits after a stale-version rejection and requests a fresh unlock", async () => {
         const vaultId = uniqueVaultId();
+        await seedEmptyVault(vaultId);
         const onKeyVersionConflict = vi.fn();
         const doc = new LoroDoc();
         const denied = Object.assign(new Error("test value excluded from logging"), {
@@ -490,6 +503,7 @@ describe("SyncManager durable lock barrier", () => {
         const vaultId = uniqueVaultId();
         const doc = new LoroDoc();
         const key = new Uint8Array(32).fill(9);
+        await seedEmptyVault(vaultId, key);
         const manager = new SyncManager({
             doc,
             vaultId,
@@ -552,7 +566,11 @@ describe("snapshot catch-up", () => {
                 );
             }
             const query = vi.mocked(trpc.sync.getUpdates.query);
-            if (phase === "reconnect") query.mockResolvedValueOnce({ type: "ops", ops: [] });
+            const vaultId = uniqueVaultId();
+            if (phase === "reconnect") {
+                await seedEmptyVault(vaultId, key);
+                query.mockResolvedValueOnce({ type: "ops", ops: [] });
+            }
             if (phase !== "prefetched") {
                 query.mockResolvedValueOnce({
                     type: "use_snapshot",
@@ -564,7 +582,7 @@ describe("snapshot catch-up", () => {
                 ops: [{ id: "later", encryptedData: update.encryptedData, versionVector: "later" }]
             });
             const manager = new SyncManager({
-                vaultId: uniqueVaultId(),
+                vaultId,
                 pubkeyHash: "remaining",
                 doc,
                 vaultKey: key,
@@ -573,6 +591,7 @@ describe("snapshot catch-up", () => {
             try {
                 await manager.initialize();
                 await vi.waitFor(() => expect(manager.state).toBe("idle"));
+                if (phase === "reconnect") await manager.forceSync();
                 expect(doc.getMap("edits").toJSON()).toEqual(source.getMap("edits").toJSON());
                 const mergeCall = phase === "prefetched" ? 1 : phase === "reconnect" ? 3 : 2;
                 expect(query).toHaveBeenNthCalledWith(
@@ -836,8 +855,14 @@ describe("local updates missing snapshot dependencies", () => {
                 vaultKey: key
             });
             try {
+                if (!available) {
+                    await expect(manager.initialize()).rejects.toThrow("complete vault history");
+                    expect(manager.state).toBe("error");
+                    expect(await getUnpushedOps(vaultId)).toHaveLength(1);
+                    return;
+                }
                 await manager.initialize();
-                await vi.waitFor(() => expect(manager.state).toBe(available ? "idle" : "error"));
+                await vi.waitFor(() => expect(manager.state).toBe("idle"));
                 expect(trpc.sync.getSnapshot.query).toHaveBeenCalledOnce();
                 if (available)
                     expect(doc.getMap("edits").toJSON()).toEqual({ base: 1, pending: 2 });

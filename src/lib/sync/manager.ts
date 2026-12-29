@@ -16,7 +16,7 @@
  */
 
 import { throttle } from "lodash-es";
-import type { LoroDoc } from "loro-crdt";
+import { LoroDoc } from "loro-crdt";
 
 import { repairHydratedVaultDocument } from "@/lib/crdt/mirror";
 import {
@@ -49,6 +49,13 @@ const LOCAL_CACHE_GRACE_MS = 250;
 const BASE64_BYTE_CHUNK_SIZE = 0x8000;
 
 class UnreadableVaultData extends Error {}
+class TrimmedHistory extends Error {}
+
+interface OperationPage {
+    type: "ops";
+    hasGenesis?: boolean;
+    ops: Array<{ id: string; encryptedData: string; versionVector: string }>;
+}
 
 function encodeBytesAsBase64(bytes: Uint8Array): string {
     const chunks: string[] = [];
@@ -120,11 +127,7 @@ export interface SyncManagerOptions {
                     versionVector: string;
                     hasUnpushed: boolean;
                 }) => Promise<
-                    | {
-                          type: "ops";
-                          ops: Array<{ id: string; encryptedData: string; versionVector: string }>;
-                      }
-                    | { type: "use_snapshot"; snapshotVersionVector: string }
+                    OperationPage | { type: "use_snapshot"; snapshotVersionVector: string }
                 >;
             };
             pushOps: {
@@ -180,6 +183,12 @@ export class SyncManager {
     private readonly previousKeys: readonly Uint8Array[];
     private readonly onKeyVersionConflict?: () => void;
     private doc: LoroDoc;
+
+    /** Initial recovery may require a new document when the original history is shallow. */
+    get document(): LoroDoc {
+        return this.doc;
+    }
+
     private trpc: SyncManagerOptions["trpc"];
     private realtime: VaultRealtimeSync | null = null;
     private onRemoteUpdate: (() => void) | undefined;
@@ -600,7 +609,7 @@ export class SyncManager {
 
         let prefetchedServerSnapshot: ServerSnapshot | undefined;
         let prefetchedServerSnapshotPromise: Promise<ServerSnapshotResult> | undefined;
-        let serverSnapshotWasApplied = false;
+        let needsRecovery = false;
 
         if (!this.trpc) {
             const localState = await localStatePromise;
@@ -676,107 +685,175 @@ export class SyncManager {
                 }
             }
 
-            // Pending updates can depend on an initial snapshot never sent as operations.
-            // A merge-only getUpdates request deliberately skips that bootstrap snapshot.
-            if (!localSnapshot && localUnpushed.length > 0) {
+            if (localSnapshot) {
+                try {
+                    await this.applySnapshot(localSnapshot.encrypted_data);
+                } catch {
+                    // A damaged device cache must not prevent an intact legacy snapshot loading.
+                    localSnapshot = undefined;
+                    needsRecovery = true;
+                }
+            }
+            if (!localSnapshot && (needsRecovery || localUnpushed.length > 0)) {
                 const bootstrap = await startServerSnapshot();
                 if (bootstrap.ok) prefetchedServerSnapshot = bootstrap.snapshot;
-            }
-            if (!localSnapshot && prefetchedServerSnapshot) {
-                await this.applySnapshot(prefetchedServerSnapshot.encryptedData);
-                serverSnapshotWasApplied = true;
-                console.log("SyncManager: Loaded prefetched snapshot from server");
+                needsRecovery = true;
             }
         }
 
-        const hasLocal =
-            localSnapshot != null || localUnpushed.length > 0 || serverSnapshotWasApplied;
-
-        if (localSnapshot) {
-            // Load local snapshot
-            await this.applySnapshot(localSnapshot.encrypted_data);
-            console.log("SyncManager: Loaded snapshot from IndexedDB");
-        }
-
-        // Apply any locally cached unpushed ops
-        // These are ops created locally but not yet pushed to server
-        if (localUnpushed.length > 0) {
-            const sortedOps = [...localUnpushed].sort((a, b) => a.created_at - b.created_at);
-            this.autoSyncEnabled = false;
-            try {
-                await this.importUpdates(
-                    this.doc,
-                    sortedOps.map((op) => ({ encryptedData: op.encrypted_data }))
-                );
-                console.log(`SyncManager: Applied ${sortedOps.length} unpushed ops from IndexedDB`);
-            } finally {
-                this.autoSyncEnabled = true;
-            }
-        }
-
-        if (!this.trpc) {
-            console.log("SyncManager: No tRPC client, using local state only");
-            return false;
-        }
-
-        if (localSnapshot || serverSnapshotWasApplied) {
-            this.durableUnpushedOps = localUnpushed.length > 0;
-            return true;
-        }
+        const pending = localUnpushed
+            .sort((a, b) => a.created_at - b.created_at)
+            .map((op) => ({ encryptedData: op.encrypted_data }));
+        this.durableUnpushedOps = pending.length > 0;
+        if (!this.trpc && localSnapshot) await this.applySnapshot(localSnapshot.encrypted_data);
 
         try {
-            const hasUnpushed = localUnpushed.length > 0;
-            const versionVector = this.getVersionVectorString();
+            if (!localSnapshot && prefetchedServerSnapshot) {
+                needsRecovery = !(await this.restoreServerSnapshot(prefetchedServerSnapshot));
+            }
+            if (needsRecovery) {
+                await this.reconstruct(pending);
+                return true;
+            }
+            if (pending.length) {
+                this.autoSyncEnabled = false;
+                try {
+                    await this.importUpdates(this.doc, pending);
+                } catch (error) {
+                    if (!(error instanceof TrimmedHistory)) throw error;
+                    await this.reconstruct(pending);
+                } finally {
+                    this.autoSyncEnabled = true;
+                }
+            }
+            if (!this.trpc) return false;
+            if (localSnapshot || prefetchedServerSnapshot) return true;
 
-            // Get updates from server
+            const versionVector = this.getVersionVectorString();
             const response = await this.trpc.sync.getUpdates.query({
                 vaultId: this.vaultId,
                 versionVector,
-                hasUnpushed
+                hasUnpushed: false
             });
-
             if (response.type === "use_snapshot") {
-                // The snapshot may have appeared since an empty prefetch.
                 const snapshot = await this.trpc.sync.getSnapshot.query({ vaultId: this.vaultId });
-                if (snapshot) {
-                    await this.applySnapshot(snapshot.encryptedData);
-                    // The server is authoritative. Cache locally when available, but do not block
-                    // app startup when browser storage is unavailable.
-                    if (this.localPersistenceAvailable) {
-                        try {
-                            await saveLocalSnapshot({
-                                vault_id: this.vaultId,
-                                encrypted_data: snapshot.encryptedData,
-                                version_vector: snapshot.versionVector
-                            });
-                        } catch (error) {
-                            this.disableLocalPersistence(error);
-                        }
-                    }
-                    return true;
+                if (!snapshot || !(await this.restoreServerSnapshot(snapshot))) {
+                    await this.reconstruct([]);
                 }
-            } else if (response.type === "ops") {
-                // Apply ops from server
-                await this.applyRemoteUpdates(response.ops, "pull");
-                console.log(`SyncManager: Applied ${response.ops.length} ops from server`);
+                return true;
             }
-
-            // Push any unpushed local ops to server
-            if (hasUnpushed) {
-                await this.pushToServer();
+            if (versionVector === "AA==") {
+                await this.reconstruct([], response);
+                return true;
             }
-
-            console.log("SyncManager: Initial state loaded successfully");
+            await this.applyRemoteUpdates(response.ops, "pull");
+            return false;
         } catch (error) {
             this.checkAuthorization(error);
-            if (error instanceof UnreadableVaultData) throw error;
-            console.error("Failed to load initial state from server");
-            // Continue with local state if available
-            if (!hasLocal) {
-                throw error;
-            }
+            throw error;
         }
-        return false;
+    }
+
+    private async restoreServerSnapshot(snapshot: {
+        encryptedData: string;
+        versionVector: string;
+    }): Promise<boolean> {
+        try {
+            await this.applySnapshot(snapshot.encryptedData);
+        } catch {
+            return false;
+        }
+        await this.cacheSnapshot(snapshot.encryptedData, snapshot.versionVector);
+        return true;
+    }
+
+    private async cacheSnapshot(encryptedData: string, versionVector: string): Promise<void> {
+        if (!this.localPersistenceAvailable || this.disconnectRequested) return;
+        try {
+            await saveLocalSnapshot({
+                vault_id: this.vaultId,
+                encrypted_data: encryptedData,
+                version_vector: versionVector
+            });
+        } catch (error) {
+            this.disableLocalPersistence(error);
+        }
+    }
+
+    /** Rebuild only from a complete genesis-bearing log, never a snapshot-only tail. */
+    private async reconstruct(
+        pending: readonly { encryptedData: string }[],
+        complete?: OperationPage
+    ): Promise<void> {
+        if (!this.trpc) throw new UnreadableVaultData("A complete vault history is unavailable");
+        await this.awaitDurableEdits();
+        const log =
+            complete ??
+            (await this.readUntilDisconnect(
+                this.trpc.sync.getUpdates.query({
+                    vaultId: this.vaultId,
+                    versionVector: "AA==",
+                    hasUnpushed: true
+                })
+            ));
+        if (this.disconnectRequested) return;
+        if (log?.type !== "ops" || !log.hasGenesis || !log.ops.length) {
+            throw new UnreadableVaultData("A complete vault history is unavailable");
+        }
+
+        const restored = new LoroDoc();
+        try {
+            const unresolved = new Set<string>();
+            await this.importUpdates(restored, [...log.ops, ...pending], unresolved);
+            if (this.disconnectRequested) return;
+            if (restored.isShallow() || !restored.version().length() || unresolved.size) {
+                throw new UnreadableVaultData("Incomplete vault history");
+            }
+
+            // Include edits committed while the log was in flight. Reject a replacement if
+            // it cannot account for the current document's complete causal history.
+            await this.awaitDurableEdits();
+            if (this.disconnectRequested) return;
+            const coverage = restored.version().compare(this.doc.shallowSinceVV());
+            if (coverage == null || coverage < 0)
+                throw new UnreadableVaultData("Incomplete vault history");
+            const changes = this.doc.export({ mode: "update", from: restored.version() });
+            const merged = restored.import(changes);
+            const comparison = restored.version().compare(this.doc.version());
+            if (merged.pending?.size || comparison == null || comparison < 0) {
+                throw new UnreadableVaultData("Missing local dependencies");
+            }
+
+            const snapshot = await createEncryptedShallowSnapshot(
+                restored,
+                this.vaultKey,
+                this.snapshotVersion
+            );
+            if (this.disconnectRequested) return;
+            const finalCoverage = restored.version().compare(this.doc.version());
+            if (
+                this.pendingLocalUpdates.size ||
+                this.memoryOps.size ||
+                finalCoverage == null ||
+                finalCoverage < 0
+            ) {
+                throw new UnreadableVaultData("Vault changed during recovery");
+            }
+            if (this.isInitialized) {
+                await this.cacheSnapshot(snapshot.encryptedData, snapshot.metadata.versionVector);
+                this.setReadState("error");
+                throw new TrimmedHistory("Reload required for recovered vault");
+            }
+            this.unsubscribeLocalUpdates?.();
+            this.remoteStagingDoc?.free();
+            this.remoteStagingDoc = null;
+            this.unresolvedOps.clear();
+            this.doc = restored;
+            this.setupAutoSync();
+            await this.cacheSnapshot(snapshot.encryptedData, snapshot.metadata.versionVector);
+        } finally {
+            if (this.doc !== restored) restored.free();
+        }
     }
 
     /** Existing snapshots and immutable ops predate key-version metadata. */
@@ -862,11 +939,10 @@ export class SyncManager {
     /** A fork excludes pending changes. Re-stage their ciphertext until dependencies resolve. */
     private async importUpdates(
         target: LoroDoc,
-        updates: readonly { encryptedData: string }[]
+        updates: readonly { encryptedData: string }[],
+        unresolved = this.unresolvedOps
     ): Promise<void> {
-        const batch = [
-            ...new Set([...updates.map((op) => op.encryptedData), ...this.unresolvedOps])
-        ];
+        const batch = [...new Set([...updates.map((op) => op.encryptedData), ...unresolved])];
         const decrypted: Uint8Array[] = [];
         try {
             for (const encryptedData of batch) {
@@ -876,14 +952,23 @@ export class SyncManager {
                 if (this.disconnectRequested) return;
             }
             const result = target.importBatchDetailed(decrypted);
+            if (
+                target.isShallow() &&
+                result.blobs.some(
+                    (blob) =>
+                        blob.type === "failed" &&
+                        blob.error.includes("Required history was trimmed")
+                )
+            )
+                throw new TrimmedHistory();
             if (result.blobs.some((blob) => blob.type !== "imported")) {
                 throw new UnreadableVaultData("Failed to import encrypted updates");
             }
-            this.unresolvedOps.clear();
+            unresolved.clear();
             if (result.status.pending?.size) {
                 result.blobs.forEach((blob, index) => {
                     if (blob.type === "imported" && blob.status.pending?.size) {
-                        this.unresolvedOps.add(batch[index]);
+                        unresolved.add(batch[index]);
                     }
                 });
             }
@@ -935,6 +1020,16 @@ export class SyncManager {
             this.autoSyncEnabled = true;
             this.remoteStagingDoc?.free();
             this.remoteStagingDoc = null;
+            if (error instanceof TrimmedHistory) {
+                const pending = this.localPersistenceAvailable
+                    ? await getUnpushedOps(this.vaultId)
+                    : [];
+                await this.reconstruct([
+                    ...updates,
+                    ...pending.map((op) => ({ encryptedData: op.encrypted_data }))
+                ]);
+                return;
+            }
             if (error instanceof UnreadableVaultData) {
                 if (!this.isInitialized) throw error;
                 this.onKeyVersionConflict?.();

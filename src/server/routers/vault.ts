@@ -90,11 +90,17 @@ export const vaultRouter = router({
     create: protectedProcedure.input(vaultCreateInput).mutation(async ({ ctx, input }) => {
         const supabase = await createSupabaseClient();
 
-        const { data: vaultId, error: vaultError } = await supabase.rpc("create_vault_for_owner", {
-            p_owner_pubkey_hash: ctx.pubkeyHash,
-            p_encrypted_vault_key: input.encryptedVaultKey,
-            p_enc_public_key: input.encPublicKey
-        });
+        const { data: vaultId, error: vaultError } = await supabase.rpc(
+            "create_vault_with_genesis",
+            {
+                p_owner_pubkey_hash: ctx.pubkeyHash,
+                p_encrypted_vault_key: input.encryptedVaultKey,
+                p_enc_public_key: input.encPublicKey,
+                p_operation_id: input.genesis.id,
+                p_encrypted_data: input.genesis.encryptedData,
+                p_version_vector: input.genesis.versionVector
+            }
+        );
 
         if (vaultError || !vaultId) {
             throw new TRPCError({

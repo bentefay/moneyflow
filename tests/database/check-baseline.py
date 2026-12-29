@@ -179,6 +179,7 @@ def main():
                     sql(fresh, "BEGIN;\n" + migration.read_text() + "\nCOMMIT;")
             assert_tap(fresh, "session-access.sql")
             assert_tap(fresh, "invite-access.sql")
+            assert_tap(fresh, "genesis-access.sql")
             assert_single_invite_winner(fresh)
     finally:
         for database in reversed(created):

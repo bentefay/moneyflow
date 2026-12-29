@@ -14,6 +14,16 @@ description:
 3. **Shallow snapshots for fast start** - performance only, not compaction
 4. **Encryption at rest** - server sees encrypted blobs + plaintext version metadata
 
+## Recoverable vault creation
+
+- Export the complete initialized Loro document as an update from the empty version. Commit this
+  encrypted operation, the vault and its owner atomically through create_vault_with_genesis.
+  Snapshot caching happens after the commit and is optional.
+- Only replay a complete log when its recorded first operation is present in the same vault. Older
+  vaults may depend on the original snapshot. Never replace them from an incomplete tail.
+- Reject unresolved dependencies and preserve encrypted pending edits throughout recovery. Keep
+  normal synchronization selective and snapshots replaceable.
+
 ## Selective catch-up
 
 - A device can use its decrypted snapshot after pending local edits have been replayed. Display

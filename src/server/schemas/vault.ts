@@ -10,6 +10,8 @@
 
 import { z } from "zod";
 
+import { vaultOpInput } from "./vault-op";
+
 // ============================================================================
 // Base Schemas (reusable primitives)
 // ============================================================================
@@ -107,7 +109,9 @@ export const vaultCreateInput = z.object({
      * When a member is removed, the vault key can be re-encrypted
      * for all remaining members using their stored enc_public_key.
      */
-    encPublicKey: encPublicKeySchema
+    encPublicKey: encPublicKeySchema,
+    /** Durable source of the initial document, independent of snapshot availability. */
+    genesis: vaultOpInput
 });
 
 export type VaultCreateInput = z.infer<typeof vaultCreateInput>;

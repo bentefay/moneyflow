@@ -89,10 +89,11 @@ export function createVaultManagerSlot<
 /** Hydrate, repair, and durably flush before the provider exposes this document. */
 export async function hydrateAndRepairVaultDocument(
     doc: LoroDoc,
-    manager: Pick<SyncManager, "awaitLocalPersistence" | "forceSync" | "initialize">
+    manager: Pick<SyncManager, "awaitLocalPersistence" | "forceSync" | "initialize"> &
+        Partial<Pick<SyncManager, "document">>
 ): Promise<boolean> {
     await manager.initialize();
-    const repaired = repairHydratedVaultDocument(doc);
+    const repaired = repairHydratedVaultDocument(manager.document ?? doc);
     if (repaired) {
         await manager.awaitLocalPersistence();
         await manager.forceSync();
@@ -327,7 +328,7 @@ export function VaultProvider({ children, registerDisconnect }: VaultProviderPro
                 // throws we never reach the clear, so the next open retries.
                 if (hasPendingPersonLink(initializingVaultId)) {
                     const linkedChanged = ensureMemberPersonLinked(
-                        doc,
+                        manager.document,
                         initializingPubkeyHash,
                         false
                     );
@@ -340,12 +341,12 @@ export function VaultProvider({ children, registerDisconnect }: VaultProviderPro
 
                 if (stopped()) return;
 
-                const undoCoordinator = new VaultUndoCoordinator(doc);
+                const undoCoordinator = new VaultUndoCoordinator(manager.document);
                 effectUndoCoordinator = undoCoordinator;
                 setInitializedVault({
                     vaultId: initializingVaultId,
                     encryptedVaultKey: selectedEnvelope,
-                    doc,
+                    doc: manager.document,
                     undoCoordinator
                 });
                 setInitFailure(null);

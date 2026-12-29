@@ -117,3 +117,50 @@ test("a fresh device can edit during selective catch-up and sees both changes", 
         await device.close();
     }
 });
+
+for (const failure of ["missing", "damaged"] as const) {
+    test(
+        "a fresh device restores the original account and later edits with a " +
+            failure +
+            " snapshot",
+        async ({ browser, page }) => {
+            test.setTimeout(90000);
+            let exercised = false;
+            if (failure === "missing") {
+                await page.route("**/api/trpc/sync.saveSnapshot**", (route) => {
+                    exercised = true;
+                    return route.abort();
+                });
+            }
+            await createNewIdentity(page);
+            await goToTags(page);
+            const pushed = page.waitForResponse(
+                (response) => response.url().includes("sync.pushOps") && response.ok()
+            );
+            await createTag(page, { name: "LogRecovery" });
+            await pushed;
+            const device = await browser.newContext();
+            try {
+                const other = await device.newPage();
+                if (failure === "damaged") {
+                    await other.route("**/api/trpc/sync.getSnapshot**", async (route) => {
+                        const response = await route.fetch();
+                        const body = await response.json();
+                        body[0].result.data.json.encryptedData = "invalid";
+                        exercised = true;
+                        await route.fulfill({ response, json: body });
+                    });
+                }
+                await other.goto("/tags");
+                await unlockFixture(other, page);
+                await expect(other.getByText("LogRecovery", { exact: true })).toBeVisible();
+                expect(exercised).toBe(true);
+                await other.locator('nav a[href="/accounts"]:visible').click();
+                await expect(other.getByText("Default", { exact: true }).first()).toBeVisible();
+                await expect(other.getByRole("status", { name: "Saved" })).toBeVisible();
+            } finally {
+                await device.close();
+            }
+        }
+    );
+}

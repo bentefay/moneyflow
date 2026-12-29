@@ -12,6 +12,9 @@
 import { z } from "zod";
 
 import { keyVersionSchema } from "./vault";
+import { encryptedDataSchema, versionVectorSchema, vaultOpInput } from "./vault-op";
+
+export { encryptedDataSchema, versionVectorSchema } from "./vault-op";
 
 // ============================================================================
 // Base Schemas (reusable primitives)
@@ -21,34 +24,6 @@ import { keyVersionSchema } from "./vault";
  * UUID v4 format for vault IDs
  */
 export const vaultIdSchema = z.string().uuid("Must be a valid UUID");
-
-/**
- * Base64-encoded encrypted data blob
- */
-export const encryptedDataSchema = z
-    .string()
-    .min(1, "Encrypted data cannot be empty")
-    .max(10 * 1024 * 1024, "Encrypted data is too large")
-    .refine(
-        (val) => {
-            try {
-                atob(val);
-                return true;
-            } catch {
-                return false;
-            }
-        },
-        { message: "Must be valid base64" }
-    );
-
-/**
- * Version vector as JSON string
- * Loro's version vector serialized to JSON for server-side filtering
- */
-export const versionVectorSchema = z
-    .string()
-    .min(1, "Version vector required")
-    .max(1024 * 1024, "Version vector is too large");
 
 /**
  * HLC (Hybrid Logical Clock) timestamp string - DEPRECATED
@@ -147,6 +122,7 @@ export type GetUpdatesInput = z.infer<typeof getUpdatesInput>;
 /** Response when server returns ops */
 export const opsResponseSchema = z.object({
     type: z.literal("ops"),
+    hasGenesis: z.boolean(),
     ops: z.array(
         z.object({
             id: z.string().uuid(),
@@ -178,13 +154,7 @@ export type GetUpdatesOutput = z.infer<typeof getUpdatesOutput>;
 export const pushOpsInput = z.object({
     keyVersion: keyVersionSchema.default(1),
     vaultId: vaultIdSchema,
-    ops: z.array(
-        z.object({
-            id: z.string().uuid(),
-            encryptedData: encryptedDataSchema,
-            versionVector: versionVectorSchema
-        })
-    )
+    ops: z.array(vaultOpInput)
 });
 
 export type PushOpsInput = z.infer<typeof pushOpsInput>;

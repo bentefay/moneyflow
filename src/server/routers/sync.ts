@@ -206,7 +206,7 @@ export const syncRouter = router({
         // Verify membership
         const { data: membership, error: memberError } = await supabase
             .from("vault_memberships")
-            .select("vault_id")
+            .select("vault_id, vaults:vault_id!inner(genesis_op_id)")
             .eq("vault_id", input.vaultId)
             .eq("pubkey_hash", ctx.pubkeyHash)
             .single();
@@ -244,10 +244,15 @@ export const syncRouter = router({
                 .order("id", { ascending: true })
                 .range(start, end)
         );
+        const genesisId = membership.vaults.genesis_op_id;
+        let hasGenesis = false;
         const client = decodeVector(input.versionVector);
         const ops = [];
         try {
             for await (const page of pages) {
+                // An empty vector requests every op. Check that the marker actually names
+                // an operation in this vault before allowing snapshot-free recovery.
+                if (genesisId && page.some((op) => op.id === genesisId)) hasGenesis = true;
                 const missing = page.filter((op) => !isCovered(client, op.version_vector));
                 for (let offset = 0; offset < missing.length; offset += CIPHERTEXT_BATCH_SIZE) {
                     const batch = missing.slice(offset, offset + CIPHERTEXT_BATCH_SIZE);
@@ -286,7 +291,7 @@ export const syncRouter = router({
         } finally {
             client?.free();
         }
-        return { type: "ops" as const, ops };
+        return { type: "ops" as const, ops, hasGenesis };
     }),
 
     /**

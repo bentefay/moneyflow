@@ -14,6 +14,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { SyncManager, type SyncManagerOptions } from "@/lib/sync/manager";
 import { closeDB } from "@/lib/sync/persistence";
 
+import { seedEmptyVault } from "./empty-vault";
+
 vi.mock("@/lib/supabase/realtime", () => ({
     createVaultRealtimeSync: () => ({
         subscribe: vi.fn(async () => undefined),
@@ -77,8 +79,10 @@ afterEach(async () => {
 describe("SyncManager beforeunload handler", () => {
     it("is a synchronous function, not an async one", async () => {
         const captured = captureBeforeUnload();
+        const vaultId = uniqueVaultId();
+        await seedEmptyVault(vaultId);
         const manager = new SyncManager({
-            vaultId: uniqueVaultId(),
+            vaultId,
             pubkeyHash: "unload-user",
             vaultKey: new Uint8Array(32),
             doc: new LoroDoc(),
@@ -97,8 +101,10 @@ describe("SyncManager beforeunload handler", () => {
     it("sets returnValue synchronously when local updates are pending", async () => {
         const captured = captureBeforeUnload();
         const doc = new LoroDoc();
+        const vaultId = uniqueVaultId();
+        await seedEmptyVault(vaultId);
         const manager = new SyncManager({
-            vaultId: uniqueVaultId(),
+            vaultId,
             pubkeyHash: "unload-user",
             vaultKey: new Uint8Array(32),
             doc,
@@ -123,8 +129,10 @@ describe("SyncManager beforeunload handler", () => {
 
     it("does not warn when there is no pending work", async () => {
         const captured = captureBeforeUnload();
+        const vaultId = uniqueVaultId();
+        await seedEmptyVault(vaultId);
         const manager = new SyncManager({
-            vaultId: uniqueVaultId(),
+            vaultId,
             pubkeyHash: "unload-user",
             vaultKey: new Uint8Array(32),
             doc: new LoroDoc(),
