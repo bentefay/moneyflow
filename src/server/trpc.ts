@@ -7,9 +7,13 @@
 
 import { initTRPC, TRPCError } from "@trpc/server";
 import superjson from "superjson";
+import { z } from "zod";
 
 import { isSignedTRPCOperationList, verifyRequest } from "@/lib/crypto/signing";
 import { createSupabaseClient } from "@/lib/supabase/server";
+
+import { delegationRow, revokeSessionInput } from "./schemas/session";
+import { vaultIdSchema } from "./schemas/vault";
 
 /**
  * Request-scoped memo mapping an X-Nonce to its single claim attempt.
@@ -36,6 +40,7 @@ export interface TRPCContext {
         "x-timestamp"?: string;
         "x-nonce"?: string;
         "x-signature"?: string;
+        "x-delegation-id"?: string;
     };
     /** HTTP request info */
     req: {
@@ -68,7 +73,8 @@ export async function createContext(opts: {
         "x-pubkey": headers.get("x-pubkey") ?? undefined,
         "x-timestamp": headers.get("x-timestamp") ?? undefined,
         "x-nonce": headers.get("x-nonce") ?? undefined,
-        "x-signature": headers.get("x-signature") ?? undefined
+        "x-signature": headers.get("x-signature") ?? undefined,
+        "x-delegation-id": headers.get("x-delegation-id") ?? undefined
     };
 
     return {
@@ -106,13 +112,11 @@ const t = initTRPC.context<TRPCContext>().create({
     errorFormatter({ shape, error }) {
         return {
             ...shape,
-            data: {
-                ...shape.data,
-                // Include additional error info in development
-                ...(process.env.NODE_ENV === "development" && {
-                    stack: error.cause instanceof Error ? error.cause.stack : undefined
-                })
-            }
+            message:
+                error.code === "INTERNAL_SERVER_ERROR"
+                    ? "Unable to complete the request"
+                    : shape.message,
+            data: { ...shape.data, stack: undefined }
         };
     }
 });
@@ -124,13 +128,57 @@ export const router = t.router;
 export const publicProcedure = t.procedure;
 export const middleware = t.middleware;
 
+// Every procedure in a signed batch is authorized separately. New procedures require
+// full identity by default, including every credential and membership mutation.
+const delegatedVaultProcedures = new Set([
+    "vault.get",
+    "vault.members",
+    "membership.list",
+    "sync.getSnapshot",
+    "sync.getRecoverySnapshot",
+    "sync.getUpdates",
+    "sync.pushUpdates",
+    "sync.pushSnapshot",
+    "sync.getSyncStatus",
+    "sync.saveSnapshot",
+    "realtime.authorize",
+    "realtime.revoke"
+]);
+const vaultInput = z.object({ vaultId: vaultIdSchema });
+
+async function resolveDelegation(id: string, signerHash: string, path: string, input: unknown) {
+    const supabase = await createSupabaseClient();
+    const { data, error } = await supabase.rpc("resolve_session_delegation", {
+        p_delegation_id: id,
+        p_session_pubkey_hash: signerHash
+    });
+    const result = delegationRow.safeParse(data?.[0]);
+    if (error || !result.success) {
+        throw new TRPCError({ code: "UNAUTHORIZED", message: "Session is no longer available" });
+    }
+    const allowed =
+        path === "vault.list" ||
+        path === "user.myVaults" ||
+        (path === "session.revoke" &&
+            revokeSessionInput.safeParse(input).data?.delegationId === id) ||
+        (delegatedVaultProcedures.has(path) &&
+            vaultInput.safeParse(input).data?.vaultId === result.data.vault_id);
+    if (!allowed) {
+        throw new TRPCError({
+            code: "FORBIDDEN",
+            message: "Unlock with your identity to continue"
+        });
+    }
+    return { id, ...result.data };
+}
+
 /**
  * Middleware that verifies Ed25519 signatures on requests.
  *
  * Extracts pubkey_hash from verified signatures and adds to context.
  * Rejects requests with invalid or missing signatures.
  */
-export const authMiddleware = middleware(async ({ ctx, next }) => {
+export const authMiddleware = middleware(async ({ ctx, next, path, getRawInput }) => {
     const { headers, req } = ctx;
 
     if (req.method !== "POST") {
@@ -160,10 +208,14 @@ export const authMiddleware = middleware(async ({ ctx, next }) => {
         });
     }
 
-    // Verify signature
+    const delegationId = headers["x-delegation-id"];
+    if (delegationId !== undefined && !z.uuid().safeParse(delegationId).success) {
+        throw new TRPCError({ code: "UNAUTHORIZED", message: "Invalid session" });
+    }
+    // Bind the delegation to the signed path so it cannot be substituted or stripped.
     const result = await verifyRequest(
         req.method,
-        req.path,
+        delegationId === undefined ? req.path : `${req.path}#${delegationId}`,
         req.body,
         {
             "X-Pubkey": headers["x-pubkey"],
@@ -208,11 +260,15 @@ export const authMiddleware = middleware(async ({ ctx, next }) => {
         });
     }
 
-    // Continue with authenticated context
+    const delegation =
+        delegationId === undefined
+            ? undefined
+            : await resolveDelegation(delegationId, result.pubkeyHash, path, await getRawInput());
     return next({
         ctx: {
             ...ctx,
-            pubkeyHash: result.pubkeyHash,
+            delegation,
+            pubkeyHash: delegation?.pubkey_hash ?? result.pubkeyHash,
             publicKey: headers["x-pubkey"]
         }
     });

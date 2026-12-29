@@ -1,4 +1,4 @@
-import { act, render, waitFor } from "@testing-library/react";
+import { act, render, renderHook, waitFor } from "@testing-library/react";
 import { createElement, useEffect } from "react";
 import { Temporal } from "temporal-polyfill";
 import { describe, expect, it, vi } from "vitest";
@@ -250,6 +250,47 @@ describe("production description alias actions", () => {
         coordinator.dispose();
     });
 
+    // This includes seeding, tagging and undoing tags on 1,000 same-day records on a real mirror.
+    it(
+        "tags 1,000 rows in one local update and restores them with one undo",
+        { timeout: 15000 },
+        () => {
+            const { doc, mirror } = createVaultMirror();
+            const selected = Array.from({ length: 1000 }, (_, index) => location(String(index)));
+            mirror.setState((state: VaultState) => {
+                for (const row of selected) seed(state, row.transactionId);
+            });
+            const coordinator = new VaultUndoCoordinator(doc);
+            const hook = renderHook(useTransactionActions, {
+                wrapper: ({ children }) =>
+                    createElement(
+                        VaultStateProvider,
+                        { doc },
+                        // eslint-disable-next-line react/no-children-prop
+                        createElement(VaultUndoProvider, { coordinator, children })
+                    )
+            });
+            const updates = vi.fn();
+            const unsubscribe = doc.subscribeLocalUpdates(updates);
+            const tagged = () =>
+                mirror
+                    .getState()
+                    .transactions.account.years[0].months[0].days[0].transactions.filter(
+                        (transaction) => transaction.tagIds.includes("tag")
+                    );
+            act(() => hook.result.current.updateTransactions(selected, { tagIds: ["tag"] }));
+            expect(updates).toHaveBeenCalledTimes(1);
+            expect(tagged()).toHaveLength(1000);
+            act(() => {
+                expect(coordinator.undo()).toBe(true);
+            });
+            expect(tagged()).toHaveLength(0);
+            unsubscribe();
+            hook.unmount();
+            coordinator.dispose();
+        }
+    );
+
     it("returns typed results without replacement recipes and gives every operation one undo/redo step", async () => {
         const { doc, mirror } = createVaultMirror();
         const localUpdates: Uint8Array[] = [];
@@ -293,6 +334,25 @@ describe("production description alias actions", () => {
         await waitFor(() => expect(captured).toBeDefined());
         if (!captured) throw new Error("Actions were not captured");
         const { aliases, transactions } = captured;
+
+        const selected = [location("one"), location("two")];
+        for (const apply of [
+            () => transactions.updateTransactions(selected, { tagIds: ["tag"] }),
+            () => transactions.moveTransactionsToAccount(selected, "other"),
+            () => transactions.deleteTransactions(selected)
+        ]) {
+            coordinator.clear();
+            localUpdates.length = 0;
+            const before = snapshot(mirror.getState());
+            act(apply);
+            expect(localUpdates).toHaveLength(1);
+            expect(snapshot(mirror.getState())).not.toEqual(before);
+            act(() => {
+                expect(coordinator.undo()).toBe(true);
+            });
+            expect(snapshot(mirror.getState())).toEqual(before);
+            expect(coordinator.undo()).toBe(false);
+        }
 
         const operations: Array<() => DescriptionAliasMutationResult<string | undefined>> = [
             () =>

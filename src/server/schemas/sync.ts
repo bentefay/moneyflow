@@ -4,12 +4,19 @@
  * Input/output schemas for CRDT sync-related tRPC procedures.
  *
  * New architecture:
- * - vault_ops: stores ALL ops forever (server source of truth)
- * - vault_snapshots: latest shallow snapshot per vault (fast cold start)
+ * - vault_updates: stores encrypted Loro updates (server source of truth)
+ * - vault_snapshots: up to five encrypted snapshots per vault
  * - Version vectors used instead of integer versions
  */
 
 import { z } from "zod";
+
+import { PRIOR_SNAPSHOT_COUNT } from "@/lib/sync/snapshot-retention";
+
+import { keyVersionSchema } from "./vault";
+import { encryptedDataSchema, versionVectorSchema, vaultOpInput } from "./vault-op";
+
+export { encryptedDataSchema, versionVectorSchema } from "./vault-op";
 
 // ============================================================================
 // Base Schemas (reusable primitives)
@@ -19,34 +26,6 @@ import { z } from "zod";
  * UUID v4 format for vault IDs
  */
 export const vaultIdSchema = z.string().uuid("Must be a valid UUID");
-
-/**
- * Base64-encoded encrypted data blob
- */
-export const encryptedDataSchema = z
-    .string()
-    .min(1, "Encrypted data cannot be empty")
-    .max(10 * 1024 * 1024, "Encrypted data is too large")
-    .refine(
-        (val) => {
-            try {
-                atob(val);
-                return true;
-            } catch {
-                return false;
-            }
-        },
-        { message: "Must be valid base64" }
-    );
-
-/**
- * Version vector as JSON string
- * Loro's version vector serialized to JSON for server-side filtering
- */
-export const versionVectorSchema = z
-    .string()
-    .min(1, "Version vector required")
-    .max(1024 * 1024, "Version vector is too large");
 
 /**
  * HLC (Hybrid Logical Clock) timestamp string - DEPRECATED
@@ -67,6 +46,15 @@ export const versionSchema = z.number().int().nonnegative();
 
 export const getSnapshotInput = z.object({
     vaultId: vaultIdSchema
+});
+
+export const getRecoverySnapshotInput = getSnapshotInput.extend({
+    maxVersionVector: versionVectorSchema.optional(),
+    index: z
+        .number()
+        .int()
+        .min(0)
+        .max(PRIOR_SNAPSHOT_COUNT - 1)
 });
 
 export type GetSnapshotInput = z.infer<typeof getSnapshotInput>;
@@ -93,6 +81,7 @@ export type GetSnapshotOutput = z.infer<typeof getSnapshotOutput>;
 // ============================================================================
 
 export const pushSnapshotInput = z.object({
+    keyVersion: keyVersionSchema.default(1),
     vaultId: vaultIdSchema,
     encryptedData: encryptedDataSchema,
     versionVector: versionVectorSchema
@@ -111,6 +100,7 @@ export type PushSnapshotOutput = z.infer<typeof pushSnapshotOutput>;
 // ============================================================================
 
 export const saveSnapshotInput = z.object({
+    keyVersion: keyVersionSchema.default(1),
     vaultId: vaultIdSchema,
     encryptedData: encryptedDataSchema,
     version: z.number().int().positive(),
@@ -132,7 +122,7 @@ export type SaveSnapshotOutput = z.infer<typeof saveSnapshotOutput>;
 
 export const getUpdatesInput = z.object({
     vaultId: vaultIdSchema,
-    /** Client's current version vector (JSON string) */
+    /** Base64 of the imported Loro document's binary version vector */
     versionVector: versionVectorSchema,
     /** Whether client has unpushed local changes */
     hasUnpushed: z.boolean()
@@ -143,17 +133,15 @@ export type GetUpdatesInput = z.infer<typeof getUpdatesInput>;
 /** Response when server returns ops */
 export const opsResponseSchema = z.object({
     type: z.literal("ops"),
-    ops: z
-        .array(
-            z.object({
-                id: z.string().uuid(),
-                encryptedData: encryptedDataSchema,
-                versionVector: versionVectorSchema,
-                authorPubkeyHash: z.string(),
-                createdAt: z.string()
-            })
-        )
-        .max(1000, "Too many operations in one batch")
+    hasGenesis: z.boolean(),
+    ops: z.array(
+        z.object({
+            id: z.string().uuid(),
+            encryptedData: encryptedDataSchema,
+            authorPubkeyHash: z.string(),
+            createdAt: z.string()
+        })
+    )
 });
 
 /** Response when server tells client to use snapshot instead */
@@ -170,47 +158,23 @@ export const getUpdatesOutput = z.discriminatedUnion("type", [
 export type GetUpdatesOutput = z.infer<typeof getUpdatesOutput>;
 
 // ============================================================================
-// Push Ops (Batch insert ops to server)
+// Push Updates (batch of encrypted Loro updates)
 // ============================================================================
 
-export const pushOpsInput = z.object({
+export const pushUpdatesInput = z.object({
+    keyVersion: keyVersionSchema.default(1),
     vaultId: vaultIdSchema,
-    ops: z.array(
-        z.object({
-            id: z.string().uuid(),
-            encryptedData: encryptedDataSchema,
-            versionVector: versionVectorSchema
-        })
-    )
+    ops: z.array(vaultOpInput)
 });
 
-export type PushOpsInput = z.infer<typeof pushOpsInput>;
+export type PushUpdatesInput = z.infer<typeof pushUpdatesInput>;
 
-export const pushOpsOutput = z.object({
+export const pushUpdatesOutput = z.object({
     /** IDs of ops successfully inserted */
     insertedIds: z.array(z.string().uuid())
 });
 
-export type PushOpsOutput = z.infer<typeof pushOpsOutput>;
-
-// ============================================================================
-// Push Update (DEPRECATED - use pushOps for batch insert)
-// ============================================================================
-
-export const pushUpdateInput = z.object({
-    vaultId: vaultIdSchema,
-    encryptedData: encryptedDataSchema,
-    baseSnapshotVersion: versionSchema,
-    hlcTimestamp: hlcTimestampSchema
-});
-
-export type PushUpdateInput = z.infer<typeof pushUpdateInput>;
-
-export const pushUpdateOutput = z.object({
-    updateId: z.string().uuid()
-});
-
-export type PushUpdateOutput = z.infer<typeof pushUpdateOutput>;
+export type PushUpdatesOutput = z.infer<typeof pushUpdatesOutput>;
 
 // ============================================================================
 // Sync Status (Updated for new architecture)

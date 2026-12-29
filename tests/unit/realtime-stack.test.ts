@@ -302,10 +302,10 @@ describe("fixture SQL fails loudly and owns exactly its own rows", () => {
             helpers.cleanUpVaultFixtures([VAULT_ID]);
 
             const statement = emittedSql();
-            // `vault_ops` references `vaults` with ON DELETE RESTRICT: leaving it out is what made
+            // `vault_updates` references `vaults` with ON DELETE RESTRICT: leaving it out is what made
             // the whole cleanup fail, silently, for every run before this.
-            expect(statement.indexOf("public.vault_ops")).toBeGreaterThan(-1);
-            expect(statement.indexOf("public.vault_ops")).toBeLessThan(
+            expect(statement.indexOf("public.vault_updates")).toBeGreaterThan(-1);
+            expect(statement.indexOf("public.vault_updates")).toBeLessThan(
                 statement.indexOf("public.vaults WHERE id")
             );
             expect(statement).toContain(VAULT_ID);
@@ -318,7 +318,15 @@ describe("fixture SQL fails loudly and owns exactly its own rows", () => {
             const counts = helpers.countVaultFixtureRows([]);
 
             expect(processes.execFileSync).not.toHaveBeenCalled();
-            expect(counts).toEqual({ vaults: 0, operations: 0, grants: 0, memberships: 0 });
+            expect(counts).toEqual({
+                vaults: 0,
+                operations: 0,
+                ranges: 0,
+                peers: 0,
+                snapshotVersions: 0,
+                grants: 0,
+                memberships: 0
+            });
         });
     });
 });
@@ -366,7 +374,9 @@ describe("fixture writers carry the marker ciphertext that later proves a row sy
             expect(statement).toContain("public.append_vault_ops");
             expect(statement).toContain(authorHash);
             expect(statement).toContain('"encrypted_data":"aHMwMTUtZW5jcnlwdGVkLW9w"');
-            expect(statement).toContain('"version_vector":"e30="');
+            expect(statement).not.toContain("version_vector");
+            expect(operationId).toMatch(/68733031356f$/);
+            expect(statement).toMatch(/"ranges":\[\{"peerId":"\d+","start":0,"end":1\}\]/);
             // The caller cleans up and asserts against this id, so it has to be the one written.
             expect(statement).toContain(`"id":"${operationId}"`);
             expect(operationId).toMatch(
@@ -392,7 +402,7 @@ describe("fixture writers carry the marker ciphertext that later proves a row sy
 });
 
 describe("cleanup owns exactly the vault ids it was handed", () => {
-    it("deletes all seven tables once each, in foreign-key order, inside one transaction", async () => {
+    it("deletes all ten tables once each, in foreign-key order, inside one transaction", async () => {
         await withSetup({}, (helpers) => {
             helpers.cleanUpVaultFixtures([VAULT_ID]);
 
@@ -400,7 +410,10 @@ describe("cleanup owns exactly the vault ids it was handed", () => {
             const statement = emittedSql();
             const tables = [
                 "public.realtime_grants",
-                "public.vault_ops",
+                "public.vault_update_ranges",
+                "public.vault_snapshot_versions",
+                "public.vault_peers",
+                "public.vault_updates",
                 "public.vault_updates_legacy",
                 "public.vault_snapshots",
                 "public.vault_invites",
@@ -414,9 +427,6 @@ describe("cleanup owns exactly the vault ids it was handed", () => {
                 expect(statement.split(`DELETE FROM ${table} `)).toHaveLength(2);
             }
             expect(positions).toEqual([...positions].sort((a, b) => a - b));
-            // The snapshot delete already exists, between legacy updates and invites.
-            expect(positions[3]).toBeGreaterThan(positions[2]);
-            expect(positions[3]).toBeLessThan(positions[4]);
             // Suspending the append-only trigger has to be inside the transaction it applies to.
             expect(statement.indexOf("BEGIN;")).toBeLessThan(
                 statement.indexOf("SET LOCAL session_replication_role = replica")
@@ -442,12 +452,12 @@ describe("cleanup owns exactly the vault ids it was handed", () => {
             const distinct = emittedSql();
 
             // A repeated id is still only this suite's id: harmless, and not worth de-duplicating.
-            expect(repeated.split(`'${VAULT_ID}'::uuid`)).toHaveLength(15);
+            expect(repeated.split(`'${VAULT_ID}'::uuid`)).toHaveLength(21);
             for (const predicate of distinct.match(/IN \([^)]*\)/g) ?? []) {
                 expect(predicate).toContain(VAULT_ID);
                 expect(predicate).toContain(OTHER_VAULT_ID);
             }
-            expect(distinct.match(/IN \([^)]*\)/g)).toHaveLength(7);
+            expect(distinct.match(/IN \([^)]*\)/g)).toHaveLength(10);
         });
     });
 
@@ -463,20 +473,29 @@ describe("cleanup owns exactly the vault ids it was handed", () => {
     });
 });
 
-describe("fixture row counts stay the four tables a writer exists for", () => {
-    it("parses the four counts psql returns and scopes each subquery to the supplied ids", async () => {
-        await withSetup({ sql: "1|2|3|4\n" }, (helpers) => {
+describe("fixture row counts", () => {
+    it("parses the seven counts psql returns and scopes each subquery to the supplied ids", async () => {
+        await withSetup({ sql: "1|2|3|4|5|6|7\n" }, (helpers) => {
             const counts = helpers.countVaultFixtureRows([VAULT_ID, OTHER_VAULT_ID]);
 
             // Snapshots are absent on purpose: nothing writes them, so nothing counts them yet.
-            expect(counts).toEqual({ vaults: 1, operations: 2, grants: 3, memberships: 4 });
+            expect(counts).toEqual({
+                vaults: 1,
+                operations: 2,
+                ranges: 3,
+                peers: 4,
+                snapshotVersions: 5,
+                grants: 6,
+                memberships: 7
+            });
             const statement = emittedSql();
             expect(statement).not.toContain("vault_snapshots");
             for (const predicate of statement.match(/IN \([^)]*\)/g) ?? []) {
                 expect(predicate).toContain(VAULT_ID);
                 expect(predicate).toContain(OTHER_VAULT_ID);
             }
-            expect(statement.match(/IN \([^)]*\)/g)).toHaveLength(4);
+            expect(statement.match(/IN \([^)]*\)/g)).toHaveLength(7);
+            expect(statement).toContain("public.vault_snapshot_versions");
         });
     });
 
@@ -487,7 +506,7 @@ describe("fixture row counts stay the four tables a writer exists for", () => {
             );
         });
 
-        await withSetup({ sql: "1|2|3|not-a-number\n" }, (helpers) => {
+        await withSetup({ sql: "1|2|3|4|5|6|not-a-number\n" }, (helpers) => {
             expect(() => helpers.countVaultFixtureRows([VAULT_ID])).toThrow(
                 "Fixture row counts could not be read"
             );

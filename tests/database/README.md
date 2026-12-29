@@ -1,9 +1,9 @@
 # Database migration checks
 
-`supabase/migrations/001_initial_schema.sql` is the single pre-release baseline. It represents the
-final schema of migrations 005–011, including Realtime policies and publication membership outside
-the `public` schema. Historical migrations remain available in git at
-`df3f1fd2c5737c2a06b36978bc1913bdeccef30c`.
+`supabase/migrations/20261229123055_initial_schema.sql` installs the complete MoneyTag schema on a
+fresh Supabase project. It includes the Realtime policies and publication, explicit permissions and
+default privileges. Each `vault_updates` row holds one encrypted Loro update. Its peer and counter
+ranges live in `vault_update_ranges`.
 
 ## Authoring changes
 
@@ -21,7 +21,7 @@ with [pg-delta](https://supabase.com/docs/guides/local-development/diff-engines)
    local data are invisible to sync.
 3. Read the entire migration. Replace destructive drop/create pairs with appropriate renames, staged
    backfills or safe transitions. Review locks, grants, default privileges, security-definer search
-   paths, forced RLS, triggers, the archive/view and Realtime changes. Test upgrades with
+   paths, forced RLS, triggers, the quarantine table and Realtime changes. Test upgrades with
    representative data in a disposable project before shipping.
 4. Run `run db schema-check`. It runs the same sync in a temporary copy, prints pending SQL and
    exits nonzero on drift or failure. Commit declarations and reviewed migrations together. Never
@@ -42,39 +42,55 @@ manually. A clean sync alone cannot verify those changes.
 
 ## Historical parity
 
-With the local Supabase containers running and the pinned Git commit available, validate the
-baseline with:
+Run the following check with the local Supabase containers running and both Git revisions below
+available locally.
 
 ```sh
 python3 tests/database/check-baseline.py
 ```
 
-The check creates two uniquely named temporary databases in `supabase_db_moneyflow`. It copies only
-the local platform's Realtime schema, applies the historical chain in one database and the baseline
-in the other, and compares PostgreSQL schema dumps plus publication membership. Permissive Supabase
-default grants are installed before both paths so missing revocations cannot silently pass. The
-shared development database and its application rows are never changed. Temporary databases and
-container files are removed on completion or failure.
+The check creates three temporary databases in `supabase_db_moneyflow`. It copies only the local
+platform's Realtime schema and installs permissive Supabase defaults so missing revocations are
+visible. It uses synthetic fixtures, leaves the shared development database untouched and removes
+the temporary databases and container files on completion or failure.
 
-The historical path loads `legacy-upgrade-fixture.sql` after 005, then runs the unchanged
-`legacy-upgrade-audit.sql` after 009. That audit intentionally expects historical migration versions
-005–009. The fresh baseline runs `rls-audit.sql`, covering current access rules, nonce replay, grant
-rotation, append-only operations, passkey tables and the indexed Realtime policy. These audits write
-synthetic rows inside test transactions; never run them on production.
+1. The historical chain at `1c1f2e9ddedd50348defe5db0f2f5c83ea87d60c` loads
+   `legacy-upgrade-fixture.sql` after 005 and runs `legacy-upgrade-audit.sql` after 009. That audit
+   expects migration versions 005–009.
+2. The previous baseline at `0cc913a23049d52b6dfcd2f60b5b965b5ea193b9` must match 005–011. The check
+   runs `rls-audit.sql` on 001 before applying the other 15 migrations from that revision.
+3. The fresh baseline must match the resulting schema after accounting for the two table renames and
+   associated names and comments. The check compares public and Realtime schema dumps, including
+   grants and function bodies, and verifies publication ownership, settings and membership.
+
+The check then applies any newer migrations to the fresh database and runs the current tests.
+`operation-ranges.sql` verifies selective catch-up and index privileges. `session-access.sql` checks
+default privileges, delegation scope and expiry, channel permissions, grant removal, transactional
+rotation, encrypted history and stale writes. `invite-access.sql` checks invitation authority.
+`genesis-access.sql` checks atomic vault creation. `snapshot-history.sql` covers up to five
+encrypted snapshots per vault (latest plus four distinct predecessors), rollback, deletion and
+isolation. Increasing the limit cannot recover older snapshots already discarded. Keep historical
+assertions pinned to the schema they exercise.
+
+`vault-access.sql` and `runtime-defaults.sql` exercise the upgraded runtime privileges. The server
+can access public application data only through explicitly granted functions. The API authenticates
+the principal. Each vault read checks live membership and any supplied delegation. Browser sync
+grants retain their separate RLS path. Leaving revokes sessions and Realtime grants. Voluntary
+departure does not rotate the encryption key. Statement and row triggers reject truncation, changes
+and deletion of encrypted updates. Administrators can alter triggers.
+
+Confirm scheduled cleanup runs under postgres. The baseline revokes global PUBLIC execution for
+future routines created by `postgres`. Per-schema default privileges are additive. If a deployment
+uses a different migration role, review its defaults separately. Explicitly grant each routine to
+the intended callers and rerun the synthetic default-privilege test after migration changes.
 
 ## Existing databases
 
-The hosted project `jyzsetsvvhawrbmhzyas` recorded only 005 at handoff. The production coordinator
-owns reconciliation. Keep automated deployments disabled until schema and history are verified.
+Do not apply this baseline over an existing application schema. It includes no data conversion.
+Changing the migration history alone leaves the old tables, permissions and functions in place. Any
+reset requires separate authorization and discards existing data. Keep deployment coordinated with
+the new server and clients, including the Realtime table claim.
 
-Do not run the baseline over an existing application schema. A database recording 005 must first be
-checked for drift, upgraded with the original 006–011 from the pinned revision, and verified against
-the baseline before its migration history is repaired to 001. Migration 009 permanently drops the
-unused `user_data.encrypted_data` column; preserve a backup or explicitly approve discarding its
-contents before that upgrade. Vault keys, snapshots and operations remain in their own tables.
-
-Only after schema verification should the old 005–011 history entries be marked reverted and 001
-marked applied using Supabase migration repair. Those commands change history rather than running
-schema SQL. Verify the resulting remote migration list before enabling automatic GitHub production
-deployment. The same history reconciliation is needed for an existing local database; this check
-deliberately does not perform it on the shared development database.
+For historical 005 installations, migration 009 in the old 006–011 upgrade path permanently drops
+the unused `user_data.encrypted_data` column. Preserve a backup or explicitly approve discarding
+that data before any such upgrade. That path ends at the historical 001 schema.

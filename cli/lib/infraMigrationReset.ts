@@ -4,11 +4,12 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 
 import { production, readManagementJson } from "../../infra/production";
+import { programSecretReferences } from "../../infra/secrets";
 import { execCapture } from "./exec";
-import { resolveInfraSecrets } from "./infra";
+import { resolveDatabaseCredentials } from "./infra";
 import { migrationCliEnvironment, passwordlessPoolerUrl } from "./infraDatabase";
 import { catalogDifferences } from "./infraMigrations";
-const reviewedBaselineSha256 = "1b70d54bfee1720173b58982078e26c0e44d64d426e9363ccb8e367ae3870b2f";
+const reviewedBaselineSha256 = "02d5adee6013742a1764ea9cd0495a24eb0c606e29f34b524d75cb46117a4f57";
 import {
     historySchema,
     migrationCatalogQuery,
@@ -43,8 +44,10 @@ export const resetCatalogDifferences = (input: unknown): readonly string[] => {
 export const resetProductionMigrations = async (
     request: InfrastructureRequest
 ): Promise<number> => {
-    const resolution = await resolveInfraSecrets(request);
-    if (resolution.kind !== "resolved") return 1;
+    const secrets = await resolveDatabaseCredentials(request, async (resolve) => ({
+        supabaseDatabasePassword: await resolve(programSecretReferences.supabaseDatabasePassword)
+    }));
+    if (!secrets) return 1;
     const directory = await mkdtemp(path.join(tmpdir(), "moneyflow-remote-reset-"));
     try {
         const executable = path.join(repoRoot, "node_modules/.bin/supabase");
@@ -54,7 +57,6 @@ export const resetProductionMigrations = async (
         });
         if (version.code !== 0 || version.stdout.trim() !== "3.8.0")
             throw new Error("Unreviewed CLI version");
-        const secrets = resolution.secrets.program;
         const url = passwordlessPoolerUrl(
             await readManagementJson(
                 `https://api.supabase.com/v1/projects/${production.supabaseProjectRef}/config/database/pooler`,
@@ -69,10 +71,10 @@ export const resetProductionMigrations = async (
             'project_id="moneyflow-production-reset"\n'
         );
         await writeFile(
-            path.join(migrations, "001_initial_schema.sql"),
+            path.join(migrations, "20261229123055_initial_schema.sql"),
             verifiedResetBaseline(
                 await readFile(
-                    path.join(repoRoot, "supabase/migrations/001_initial_schema.sql"),
+                    path.join(repoRoot, "supabase/migrations/20261229123055_initial_schema.sql"),
                     "utf8"
                 )
             )
@@ -89,7 +91,11 @@ export const resetProductionMigrations = async (
                 secrets.supabaseAccessToken
             )
         );
-        if (!history.success || history.data.length !== 1 || history.data[0]?.version !== "001")
+        if (
+            !history.success ||
+            history.data.length !== 1 ||
+            history.data[0]?.version !== "20261229123055"
+        )
             throw new Error("Unexpected reset history");
         const differences = resetCatalogDifferences(
             await readMigrationQuery(secrets.supabaseAccessToken, migrationCatalogQuery)

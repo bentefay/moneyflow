@@ -1,7 +1,6 @@
 /**
  * CRDT-level wiring for the HS-007 (P17A) field-rule engine: reading rules out of vault state,
- * applying them at import and during explicit bulk operations, and the one-shot in-code migration
- * from the legacy generic-automation model.
+ * and applying them at import and during explicit bulk operations.
  *
  * This module is the seam between the pure engine (`src/lib/domain/automation/**`) and the vault
  * document. It stays faithful to those boundaries:
@@ -17,17 +16,13 @@
  */
 
 import { current, isDraft } from "immer";
-import { Temporal } from "temporal-polyfill";
+import type { Temporal } from "temporal-polyfill";
 
 import {
     applyRulePlans,
     planRuleApplications,
     type RuleApplicationTarget
 } from "@/lib/domain/automation/apply";
-import {
-    migrateLegacyAutomations,
-    type LegacyAutomationView
-} from "@/lib/domain/automation/migration";
 import { type RulePopulationTransaction } from "@/lib/domain/automation/population";
 import { hiddenRuleIds } from "@/lib/domain/automation/rule-garbage";
 import { buildRuleIndex, type RuleSource } from "@/lib/domain/automation/rule-index";
@@ -535,23 +530,6 @@ export function applyFieldRulesToNewerTransactions(
     return applyToTransactions(state, transactions);
 }
 
-// ============================================================================
-// One-shot legacy-automation -> field-rule migration (in-code CRDT migration)
-// ============================================================================
-
-/** Bumped when the migration logic changes in a way that should re-run once. */
-export const AUTOMATION_RULES_MIGRATION_VERSION = 1;
-
-/**
- * Migrated rules are stamped with epoch 0 so any user-created rule (later `createdAt`) always wins
- * a precedence tie, and so the marker below — not the timestamp — governs idempotency.
- */
-const MIGRATED_RULE_CREATED_AT = Temporal.Instant.fromEpochMilliseconds(0);
-
-function migratedRuleId(automationId: string, field: RuleField): string {
-    return `fieldrule:migrated:${automationId}:${field}`;
-}
-
 /**
  * Encode a domain rule with the engine's {@link encodeFieldRule} (the only wire writer) and fill
  * every optional wire key (present, possibly undefined) so the object satisfies the loro-mirror
@@ -580,77 +558,4 @@ export function toFieldRuleInput(rule: FieldRule): FieldRuleInput {
         createdAtEpochMs: wire.createdAtEpochMs,
         deletedAtEpochMs: wire.deletedAtEpochMs
     };
-}
-
-function readLegacyAutomationViews(state: VaultState): readonly LegacyAutomationView[] {
-    const views: LegacyAutomationView[] = [];
-    for (const [id, automation] of Object.entries(state.automations)) {
-        if (id === "$cid") continue;
-        if (typeof automation !== "object" || automation == null) continue;
-        views.push({
-            id: automation.id,
-            deletedAt: automation.deletedAt,
-            conditions: automation.conditions.map((condition) => ({
-                column: condition.column,
-                operator: condition.operator,
-                value: condition.value
-            })),
-            actions: automation.actions.map((action) => ({
-                type: action.type,
-                value: action.value
-            }))
-        });
-    }
-    return views;
-}
-
-export interface AutomationMigrationSummary {
-    readonly migrated: number;
-    readonly skipped: number;
-    /** True when the migration ran this call (false when the marker already recorded a prior run). */
-    readonly ran: boolean;
-}
-
-/**
- * Derive field rules from the legacy automation collection exactly once per vault, in place.
- *
- * Idempotency is twofold: a version marker in vault preferences short-circuits re-runs (so a rule
- * a user later deletes is never resurrected on re-hydration), and derived rule ids are deterministic
- * so concurrent first-migrations on different devices converge on the same entries. The legacy
- * `automations` collection is never mutated — no data is lost.
- */
-export function migrateVaultAutomationsToFieldRules(state: VaultState): AutomationMigrationSummary {
-    const currentVersion = state.preferences?.automationRulesMigrationVersion ?? 0;
-    if (currentVersion >= AUTOMATION_RULES_MIGRATION_VERSION) {
-        return { migrated: 0, skipped: 0, ran: false };
-    }
-
-    const legacy = readLegacyAutomationViews(state);
-    // No legacy automations means nothing to derive and nothing to resurrect later, so leave the
-    // marker unstamped and write nothing. This keeps hydration of a clean vault side-effect-free
-    // (no spurious vault op); the marker is only advanced once a vault actually has legacy data.
-    if (legacy.length === 0) {
-        return { migrated: 0, skipped: 0, ran: false };
-    }
-
-    const result = migrateLegacyAutomations(legacy, {
-        now: MIGRATED_RULE_CREATED_AT,
-        idFor: migratedRuleId
-    });
-
-    // Write through the input-typed view of the record so plain (unbranded) wire values slot in
-    // without unsafe casts.
-    const fieldRulesDraft: Record<string, FieldRuleInput> = state.fieldRules;
-    let migrated = 0;
-    for (const rule of result.rules) {
-        if (fieldRulesDraft[rule.id] != null) continue; // deterministic id already present -> converge
-        fieldRulesDraft[rule.id] = toFieldRuleInput(rule);
-        migrated += 1;
-    }
-
-    if (state.preferences != null) {
-        state.preferences.automationRulesMigrationVersion = AUTOMATION_RULES_MIGRATION_VERSION;
-    }
-
-    return { migrated, skipped: result.skipped.length, ran: true };
 }

@@ -14,9 +14,9 @@
 "use client";
 
 import { usePathname, useRouter } from "next/navigation";
-import { type ReactNode, useEffect } from "react";
+import { type ReactNode, useEffect, useState } from "react";
 
-import { getSession, hasSession } from "@/lib/crypto/session";
+import { getSession, hasSession, restoreSession } from "@/lib/crypto/session";
 
 // ============================================================================
 // Constants
@@ -46,7 +46,7 @@ export function isPublicRoute(path: string): boolean {
 
 /**
  * Synchronously check if user is authenticated.
- * Uses sessionStorage, so only works client-side.
+ * Uses browser session state, so only works client-side.
  */
 export function isAuthenticated(): boolean {
     if (typeof window === "undefined") return false;
@@ -90,26 +90,43 @@ export function useAuthGuard(options: UseAuthGuardOptions = {}): UseAuthGuardRet
     const router = useRouter();
     const pathname = usePathname();
 
-    // Check auth status
-    const authenticated = isAuthenticated();
-    const pubkeyHash = authenticated ? getCurrentPubkeyHash() : null;
+    // Hold the mounted identity through lock retries. SessionBoundary hides the app
+    // and reloads after durability succeeds. Each request independently checks authority.
+    const [identityHash, setIdentityHash] = useState<string | null>();
+    useEffect(() => {
+        let cancelled = false;
+        void restoreSession().then((session) => {
+            if (!cancelled) setIdentityHash(session?.pubkeyHash ?? null);
+        });
+        return () => {
+            cancelled = true;
+        };
+    }, []);
+    const hydrated = identityHash !== undefined;
+    const pubkeyHash = identityHash ?? null;
+    const authenticated = pubkeyHash !== null;
 
     // Handle redirect
     useEffect(() => {
-        if (!redirect) return;
+        if (!redirect || !hydrated) return;
 
         // Don't redirect on public routes
         if (isPublicRoute(pathname)) return;
 
         // Redirect if not authenticated
         if (!authenticated) {
-            router.replace(redirectTo);
+            const destination = pathname + window.location.search;
+            router.replace(
+                redirectTo === UNLOCK_ROUTE
+                    ? UNLOCK_ROUTE + "?returnTo=" + encodeURIComponent(destination)
+                    : redirectTo
+            );
         }
-    }, [authenticated, redirect, redirectTo, pathname, router]);
+    }, [authenticated, hydrated, redirect, redirectTo, pathname, router]);
 
     return {
         isAuthenticated: authenticated,
-        isLoading: false, // Synchronous check, no loading state
+        isLoading: !hydrated,
         pubkeyHash
     };
 }

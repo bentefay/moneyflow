@@ -16,11 +16,13 @@ import { Mirror } from "loro-mirror";
 import { DEFAULT_VAULT_NAME, getDefaultVaultState } from "@/lib/crdt/defaults";
 import { ensureMemberPerson } from "@/lib/crdt/person";
 import { type VaultState, vaultSchema } from "@/lib/crdt/schema";
+import { createEncryptedShallowSnapshot, createEncryptedUpdate } from "@/lib/crdt/snapshot";
 import { generateVaultKey } from "@/lib/crypto/encryption";
 import { initCrypto } from "@/lib/crypto/keypair";
 import { wrapKey } from "@/lib/crypto/keywrap";
 import { getSession } from "@/lib/crypto/session";
 import { detectDefaultCurrency } from "@/lib/domain/detect-currency";
+import type { OutgoingOperation } from "@/lib/sync/operation-ranges";
 
 /**
  * Result of vault creation
@@ -46,6 +48,7 @@ export interface VaultApiMethods {
     }>;
     /** Create a new vault */
     createVault: (input: {
+        genesis: OutgoingOperation;
         encryptedVaultKey: string;
         encPublicKey: string;
     }) => Promise<{ vaultId: string }>;
@@ -65,6 +68,8 @@ export interface VaultApiMethods {
 export interface EnsureDefaultVaultOptions {
     /** API methods for vault operations */
     api: VaultApiMethods;
+    /** Reopen this vault only if the identity still has access. */
+    preferredVaultId?: string;
     /** Force creation even if user has vaults (for testing) */
     force?: boolean;
     /** Optional initial contents, applied only to a newly created vault before encryption. */
@@ -91,9 +96,9 @@ function generateHlcTimestamp(): string {
  * 2. If vaults exist, returns the first one
  * 3. If no vaults exist:
  *    a. Generates a new vault encryption key
- *    b. Creates the vault on the server
- *    c. Initializes a LoroDoc with default state
- *    d. Saves the initial snapshot
+ *    b. Initializes the complete document locally
+ *    c. Creates the vault, owner and first encrypted operation together
+ *    d. Caches a replaceable snapshot
  *    e. Returns the new vault info
  *
  * @param options - Configuration options including API methods
@@ -117,7 +122,7 @@ export async function ensureDefaultVault(
         if (vaults.length > 0) {
             // User already has vaults, return the first one
             return {
-                vaultId: vaults[0].id,
+                vaultId: vaults.find((v) => v.id === options.preferredVaultId)?.id ?? vaults[0].id,
                 name: DEFAULT_VAULT_NAME, // We don't have the name from server
                 created: false
             };
@@ -131,15 +136,10 @@ export async function ensureDefaultVault(
     // 2. Wrap key for the user (wrap with own public key)
     const encPublicKey = sodium.from_base64(session.encPublicKey, sodium.base64_variants.ORIGINAL);
     const encSecretKey = sodium.from_base64(session.encSecretKey, sodium.base64_variants.ORIGINAL);
-    const wrappedKey = await wrapKey(vaultKey, encPublicKey, encSecretKey);
+    const wrappedKey = await wrapKey(vaultKey, encPublicKey, encSecretKey).finally(() =>
+        encSecretKey.fill(0)
+    );
 
-    // 3. Create vault on server
-    const { vaultId } = await api.createVault({
-        encryptedVaultKey: sodium.to_base64(wrappedKey, sodium.base64_variants.ORIGINAL),
-        encPublicKey: session.encPublicKey
-    });
-
-    // 4. Initialize LoroDoc with default state
     // Detect user's preferred currency from their time zone, falling back to locale.
     // This is only a default - it is shown in vault settings and can be changed there.
     const detectedCurrency = detectDefaultCurrency();
@@ -164,29 +164,31 @@ export async function ensureDefaultVault(
 
     if (options.initialize) mirror.setState(options.initialize);
 
-    // 5. Export snapshot and encrypt
-    const snapshot = doc.export({ mode: "snapshot" });
-
-    // Encrypt the snapshot
-    const nonce = sodium.randombytes_buf(sodium.crypto_secretbox_NONCEBYTES);
-    const ciphertext = sodium.crypto_secretbox_easy(snapshot, nonce, vaultKey);
-
-    // Combine nonce + ciphertext
-    const encryptedData = new Uint8Array(nonce.length + ciphertext.length);
-    encryptedData.set(nonce);
-    encryptedData.set(ciphertext, nonce.length);
-
-    // 6. Save initial snapshot
-    // Get version vector from doc for server-side filtering
-    const versionVector = JSON.stringify(doc.version().toJSON());
-
-    await api.saveSnapshot({
-        vaultId,
-        version: 1,
-        hlcTimestamp: generateHlcTimestamp(),
-        encryptedData: sodium.to_base64(encryptedData, sodium.base64_variants.ORIGINAL),
-        versionVector
+    // An update from the empty vector includes all Mirror initialization and seeded state.
+    const initial = await createEncryptedUpdate(doc, vaultKey, 0);
+    const { vaultId } = await api.createVault({
+        encryptedVaultKey: sodium.to_base64(wrappedKey, sodium.base64_variants.ORIGINAL),
+        encPublicKey: session.encPublicKey,
+        genesis: {
+            id: crypto.randomUUID(),
+            encryptedData: initial.encryptedData,
+            ranges: initial.ranges
+        }
     });
+
+    // The transaction above already committed. A cache failure must not trigger another creation.
+    try {
+        const snapshot = await createEncryptedShallowSnapshot(doc, vaultKey, 1);
+        await api.saveSnapshot({
+            vaultId,
+            version: 1,
+            hlcTimestamp: generateHlcTimestamp(),
+            encryptedData: snapshot.encryptedData,
+            versionVector: snapshot.metadata.versionVector
+        });
+    } catch {
+        console.warn("Initial snapshot unavailable. The vault can load from its operation log.");
+    }
 
     return {
         vaultId,

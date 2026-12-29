@@ -16,7 +16,7 @@
  */
 
 import { throttle } from "lodash-es";
-import type { LoroDoc } from "loro-crdt";
+import { decodeImportBlobMeta, LoroDoc } from "loro-crdt";
 
 import { repairHydratedVaultDocument } from "@/lib/crdt/mirror";
 import {
@@ -27,6 +27,7 @@ import {
 import { getVersionEncoded } from "@/lib/crdt/sync";
 import { createVaultRealtimeSync, type VaultRealtimeSync } from "@/lib/supabase/realtime";
 
+import { operationRanges, type OutgoingOperation } from "./operation-ranges";
 import {
     appendOp,
     countOpsSinceSnapshot,
@@ -34,8 +35,13 @@ import {
     hasUnpushedOps,
     loadLocalSnapshot,
     markOpsPushed,
+    type LocalUpdate,
+    replacePendingCiphertext,
     saveLocalSnapshot
 } from "./persistence";
+import { recoveryCeiling } from "./recovery-ceiling";
+import { PRIOR_SNAPSHOT_COUNT } from "./snapshot-retention";
+import { prepareTypingUploads } from "./typing";
 
 /** Ops count threshold for creating snapshot */
 const SNAPSHOT_OP_THRESHOLD = 500;
@@ -45,6 +51,27 @@ const SNAPSHOT_BYTE_THRESHOLD = 5 * 1024 * 1024;
 const SERVER_SYNC_THROTTLE_MS = 2000;
 const LOCAL_CACHE_GRACE_MS = 250;
 const BASE64_BYTE_CHUNK_SIZE = 0x8000;
+
+class UnreadableVaultData extends Error {}
+class TrimmedHistory extends Error {
+    constructor(
+        message: string,
+        readonly affectedUpdate?: string
+    ) {
+        super(message);
+    }
+}
+
+interface RecoveryUpdate {
+    encryptedData: string;
+    queuedCeiling?: string;
+}
+
+interface OperationPage {
+    type: "ops";
+    hasGenesis?: boolean;
+    ops: Array<{ id: string; encryptedData: string }>;
+}
 
 function encodeBytesAsBase64(bytes: Uint8Array): string {
     const chunks: string[] = [];
@@ -94,6 +121,10 @@ export interface SyncManagerOptions {
     pubkeyHash: string;
     /** The vault encryption key */
     vaultKey: Uint8Array;
+    /** New writes always use this version. Retired keys are newest first and read only. */
+    keyVersion?: number;
+    previousKeys?: readonly Uint8Array[];
+    onKeyVersionConflict?: () => void;
     /** The Loro document to sync */
     doc: LoroDoc;
     /** tRPC client for server communication */
@@ -106,28 +137,36 @@ export interface SyncManagerOptions {
                     version?: number;
                 } | null>;
             };
+            getRecoverySnapshot?: {
+                query: (input: {
+                    vaultId: string;
+                    index: number;
+                    maxVersionVector?: string;
+                }) => Promise<{
+                    encryptedData: string;
+                    versionVector: string;
+                } | null>;
+            };
             getUpdates: {
                 query: (input: {
                     vaultId: string;
                     versionVector: string;
                     hasUnpushed: boolean;
                 }) => Promise<
-                    | {
-                          type: "ops";
-                          ops: Array<{ id: string; encryptedData: string; versionVector: string }>;
-                      }
-                    | { type: "use_snapshot"; snapshotVersionVector: string }
+                    OperationPage | { type: "use_snapshot"; snapshotVersionVector: string }
                 >;
             };
-            pushOps: {
+            pushUpdates: {
                 mutate: (input: {
                     vaultId: string;
-                    ops: Array<{ id: string; encryptedData: string; versionVector: string }>;
+                    keyVersion: number;
+                    ops: OutgoingOperation[];
                 }) => Promise<{ insertedIds: string[] }>;
             };
             pushSnapshot: {
                 mutate: (input: {
                     vaultId: string;
+                    keyVersion: number;
                     encryptedData: string;
                     versionVector: string;
                 }) => Promise<{ success: boolean }>;
@@ -148,9 +187,9 @@ export interface SyncManagerOptions {
 export type SyncState = "idle" | "syncing" | "saving" | "error";
 
 interface PendingLocalUpdate {
+    readonly typingGroup?: string;
     readonly id: string;
     readonly update: Uint8Array;
-    readonly versionVector: string;
     attemptQueued: boolean;
     failure?: Error;
 }
@@ -166,7 +205,16 @@ interface EnqueuedLocalUpdate {
 export class SyncManager {
     private vaultId: string;
     private vaultKey: Uint8Array;
+    private readonly keyVersion: number;
+    private readonly previousKeys: readonly Uint8Array[];
+    private readonly onKeyVersionConflict?: () => void;
     private doc: LoroDoc;
+
+    /** Initial recovery may require a new document when the original history is shallow. */
+    get document(): LoroDoc {
+        return this.doc;
+    }
+
     private trpc: SyncManagerOptions["trpc"];
     private realtime: VaultRealtimeSync | null = null;
     private onRemoteUpdate: (() => void) | undefined;
@@ -183,6 +231,7 @@ export class SyncManager {
     private isSyncing = false;
     private isInitialized = false;
     private disconnectRequested = false;
+    private cancelRemoteRead?: () => void;
     private autoSyncEnabled = true;
     private unsubscribeLocalUpdates: (() => void) | null = null;
     private throttledServerSync: ReturnType<typeof throttle> | null = null;
@@ -190,21 +239,29 @@ export class SyncManager {
     private onlineHandler: (() => void) | null = null;
     private beforeUnloadHandler: ((e: BeforeUnloadEvent) => void) | null = null;
     private localPersistenceAvailable = true;
-    private memoryOps = new Map<
-        string,
-        { id: string; encryptedData: string; versionVector: string }
-    >();
+    private typingGroup?: string;
+    private inTypingUpdate = false;
+    private immediateFlush?: Promise<void>;
+    private memoryOps = new Map<string, OutgoingOperation>();
     private localPersistenceWorkQueue: Promise<void> = Promise.resolve();
     private pendingLocalUpdates = new Map<string, PendingLocalUpdate>();
     private pendingRemoteCompletionIds = new Set<string>();
     private remoteStagingDoc: LoroDoc | null = null;
+    private unresolvedOps = new Set<string>();
     private remoteOperationQueue: Promise<void> = Promise.resolve();
     private pushRequestedWhileSyncing = false;
     private syncState: SyncState = "idle";
+    private writeState: SyncState = "idle";
+    private readState: Exclude<SyncState, "saving"> = "idle";
 
     constructor(options: SyncManagerOptions) {
         this.vaultId = options.vaultId;
         this.vaultKey = options.vaultKey;
+        this.keyVersion = options.keyVersion ?? 1;
+        this.previousKeys = options.previousKeys ?? [];
+        if (this.previousKeys.length + 1 !== this.keyVersion)
+            throw new Error("Incomplete vault key history");
+        this.onKeyVersionConflict = options.onKeyVersionConflict;
         this.doc = options.doc;
         this.trpc = options.trpc;
         this.onRemoteUpdate = options.onRemoteUpdate;
@@ -233,7 +290,7 @@ export class SyncManager {
             return;
         }
 
-        this.setSyncState("syncing");
+        this.setReadState("syncing");
 
         try {
             // Install the void callback bridge before hydration so any system repair produced while
@@ -241,43 +298,56 @@ export class SyncManager {
             this.setupAutoSync();
 
             // Load initial state (IndexedDB first, then server)
-            await this.loadInitialState();
+            const hasSnapshot = await this.loadInitialState();
             if (this.disconnectRequested) return;
 
-            // Subscribe to realtime updates
-            this.realtime = createVaultRealtimeSync(this.vaultId, "sync");
-            await this.realtime.subscribe({
-                onUpdate: async (update) => {
-                    // Apply the update
-                    await this.enqueueRemoteOperation(() =>
-                        this.applyRemoteUpdate(update.encryptedData)
-                    );
-                },
-                onReconnect: () => this.enqueueRemoteOperation(() => this.catchUpFromServer())
-            });
-            if (this.disconnectRequested) {
-                await this.realtime.unsubscribe();
-                this.realtime = null;
+            if (hasSnapshot) {
+                // The document and pending local edits are usable before network catch-up.
+                this.setupBrowserHandlers();
+                this.isInitialized = true;
+                void this.startReplication(true).catch((error) => {
+                    if (this.disconnectRequested) return;
+                    this.setReadState("error");
+                    this.onError?.(error instanceof Error ? error : new Error("Catch-up failed"));
+                });
                 return;
             }
 
-            // Realtime is not a delivery guarantee. Pull once after the channel has joined to close
-            // the window between the initial server read and replication readiness.
-            await this.enqueueRemoteOperation(() => this.catchUpFromServer());
+            await this.startReplication(false);
             if (this.disconnectRequested) return;
-
-            // Set up visibility and beforeunload handlers
             this.setupBrowserHandlers();
-
             this.isInitialized = true;
-            this.setSyncState("idle");
         } catch (error) {
             if (this.disconnectRequested) return;
             this.unsubscribeLocalUpdates?.();
             this.unsubscribeLocalUpdates = null;
-            this.setSyncState("error");
+            this.setReadState("error");
             this.onError?.(error instanceof Error ? error : new Error(String(error)));
             throw error;
+        }
+    }
+
+    private async startReplication(hasSnapshot: boolean): Promise<void> {
+        const realtime = createVaultRealtimeSync(this.vaultId, "sync");
+        this.realtime = realtime;
+        try {
+            await realtime.subscribe({
+                onUpdate: (update) =>
+                    this.enqueueRemoteOperation(() =>
+                        this.applyRemoteUpdates([update], "realtime")
+                    ),
+                onReconnect: () => this.enqueueRemoteOperation(() => this.catchUpFromServer())
+            });
+        } catch (error) {
+            this.checkAuthorization(error);
+            throw error;
+        }
+        if (this.disconnectRequested) return;
+
+        // Pull after joining to close the window between the snapshot and replication readiness.
+        await this.enqueueRemoteOperation(() => this.catchUpFromServer(hasSnapshot));
+        if (hasSnapshot && !this.disconnectRequested && this.durableUnpushedOps) {
+            await this.pushAfterLocalPersistence();
         }
     }
 
@@ -294,12 +364,39 @@ export class SyncManager {
         });
     }
 
+    /** Mark synchronous typing commits without changing the document or its undo history. */
+    runTypingUpdate(edit: () => void): void {
+        const previous = this.inTypingUpdate;
+        this.inTypingUpdate = true;
+        try {
+            edit();
+        } finally {
+            this.inTypingUpdate = previous;
+        }
+    }
+
+    /** End a field's run and flush after encryption, even if blur preceded the throttle. */
+    flushPendingUpdates(): void {
+        this.typingGroup = undefined;
+        const queue = this.localPersistenceWorkQueue;
+        if (this.disconnectRequested || !this.hasPendingWorkSync() || this.immediateFlush === queue)
+            return;
+        this.immediateFlush = queue;
+        this.throttledServerSync?.cancel();
+        void this.pushAfterLocalPersistence(queue).finally(() => {
+            if (this.immediateFlush === queue) this.immediateFlush = undefined;
+        });
+    }
+
     /** Serialize encryption and crash-safe queue append behind an explicit awaitable barrier. */
     private enqueueLocalUpdatePersistence(update: Uint8Array): EnqueuedLocalUpdate {
+        this.typingGroup = this.inTypingUpdate
+            ? (this.typingGroup ?? crypto.randomUUID())
+            : undefined;
         const pending: PendingLocalUpdate = {
+            typingGroup: this.typingGroup,
             id: crypto.randomUUID(),
             update: update.slice(),
-            versionVector: this.getVersionVectorString(),
             attemptQueued: false
         };
         this.pendingLocalUpdates.set(pending.id, pending);
@@ -313,16 +410,22 @@ export class SyncManager {
 
         const attempt = this.localPersistenceWorkQueue.then(async () => {
             try {
+                const ranges = operationRanges(pending.update);
                 const encryptedData = await this.encryptUpdate(pending.update);
                 if (this.localPersistenceAvailable) {
                     try {
-                        await appendOp({
-                            id: pending.id,
-                            vault_id: this.vaultId,
-                            encrypted_data: encryptedData,
-                            version_vector: pending.versionVector,
-                            pushed: false
-                        });
+                        await appendOp(
+                            {
+                                id: pending.id,
+                                typing_group: pending.typingGroup,
+                                vault_id: this.vaultId,
+                                encrypted_data: encryptedData,
+                                key_version: this.keyVersion,
+                                ranges,
+                                pushed: false
+                            },
+                            () => recoveryCeiling(this.doc, pending.update)
+                        );
                         // A durable unpushed op now exists; `beforeunload` must see it without
                         // re-probing IndexedDB.
                         this.durableUnpushedOps = true;
@@ -335,7 +438,7 @@ export class SyncManager {
                     this.memoryOps.set(pending.id, {
                         id: pending.id,
                         encryptedData,
-                        versionVector: pending.versionVector
+                        ranges
                     });
                 }
 
@@ -351,7 +454,7 @@ export class SyncManager {
                 const failure = error instanceof Error ? error : new Error(String(error));
                 pending.failure = failure;
                 this.setSyncState("error");
-                console.error("Failed to save local update:", failure);
+                console.error("Failed to save local update");
                 this.onError?.(failure);
                 throw failure;
             } finally {
@@ -374,6 +477,51 @@ export class SyncManager {
         }
     }
 
+    /** Disconnect only once every local edit is durable, even with IndexedDB unavailable. */
+    async awaitDurableEdits(): Promise<void> {
+        await this.awaitLocalPersistence();
+        if (this.memoryOps.size > 0) throw new Error("Unsynced edits are still in memory");
+    }
+
+    /** Retry failed local encryption and, when IndexedDB is blocked, server delivery. */
+    async retryDurableEdits(): Promise<void> {
+        await this.retryPendingLocalUpdates();
+        if (this.memoryOps.size > 0) await this.pushToServer();
+        // Rotation can invalidate the server session while IndexedDB is temporarily blocked.
+        // A retry may now persist locally for the next authenticated manager to re-encrypt.
+        const retry = [...this.memoryOps.values()];
+        const ceiling = retry.length ? await this.readRecoveryCeiling(retry[0]) : undefined;
+        for (const op of retry) {
+            await appendOp(
+                {
+                    vault_id: this.vaultId,
+                    id: op.id,
+                    encrypted_data: op.encryptedData,
+                    ranges: op.ranges,
+                    key_version: this.keyVersion
+                },
+                op === retry[0] ? () => ceiling : undefined
+            );
+            this.memoryOps.delete(op.id);
+            this.durableUnpushedOps = true;
+            this.localPersistenceAvailable = true;
+        }
+        await this.awaitDurableEdits();
+    }
+
+    private checkAuthorization(error: unknown): void {
+        if (this.disconnectRequested || !(error instanceof Error) || !("data" in error)) return;
+        const data = error.data;
+        if (
+            data &&
+            typeof data === "object" &&
+            "code" in data &&
+            (data.code === "CONFLICT" || data.code === "FORBIDDEN" || data.code === "UNAUTHORIZED")
+        ) {
+            this.onKeyVersionConflict?.();
+        }
+    }
+
     /** Retry every failed raw update with its original id, then require a fully acknowledged queue. */
     private async retryPendingLocalUpdates(): Promise<void> {
         const attempts = [...this.pendingLocalUpdates.values()].map((pending) =>
@@ -383,12 +531,13 @@ export class SyncManager {
         await this.awaitLocalPersistence();
     }
 
-    private async pushAfterLocalPersistence(): Promise<void> {
+    private async pushAfterLocalPersistence(flushQueue?: Promise<void>): Promise<void> {
         try {
             await this.awaitLocalPersistence();
         } catch {
             return;
         }
+        if (flushQueue === this.localPersistenceWorkQueue) this.throttledServerSync?.cancel();
         await this.pushToServer();
     }
 
@@ -424,6 +573,9 @@ export class SyncManager {
             if (this.disconnectRequested) return;
             this.throttledServerSync?.cancel();
             void this.retryLocalPersistenceAndPush();
+            // A revoked socket may never rejoin. Also check the read grant on a
+            // quiet device that has no queued writes to expose a stale session.
+            void this.enqueueRemoteOperation(() => this.catchUpFromServer());
         };
         window.addEventListener("online", this.onlineHandler);
 
@@ -493,7 +645,7 @@ export class SyncManager {
     /**
      * Load initial state from IndexedDB and/or server.
      */
-    private async loadInitialState(): Promise<void> {
+    private async loadInitialState(): Promise<boolean> {
         // IndexedDB is an optional cache, while the server is authoritative. Start the local read
         // immediately, but do not let a request silently queued behind another tab hold the loading
         // screen open. A healthy local cache gets a short head start below; only then do we request
@@ -521,7 +673,7 @@ export class SyncManager {
 
         let prefetchedServerSnapshot: ServerSnapshot | undefined;
         let prefetchedServerSnapshotPromise: Promise<ServerSnapshotResult> | undefined;
-        let serverSnapshotWasApplied = false;
+        let needsRecovery = false;
 
         if (!this.trpc) {
             const localState = await localStatePromise;
@@ -597,121 +749,333 @@ export class SyncManager {
                 }
             }
 
-            if (!localSnapshot && prefetchedServerSnapshot) {
-                await this.applySnapshot(prefetchedServerSnapshot.encryptedData);
-                serverSnapshotWasApplied = true;
-                console.log("SyncManager: Loaded prefetched snapshot from server");
-            }
-        }
-
-        const hasLocal =
-            localSnapshot != null || localUnpushed.length > 0 || serverSnapshotWasApplied;
-
-        if (localSnapshot) {
-            // Load local snapshot
-            await this.applySnapshot(localSnapshot.encrypted_data);
-            console.log("SyncManager: Loaded snapshot from IndexedDB");
-        }
-
-        // Apply any locally cached unpushed ops
-        // These are ops created locally but not yet pushed to server
-        if (localUnpushed.length > 0) {
-            // Sort by created_at to apply in order
-            const sortedOps = [...localUnpushed].sort((a, b) => a.created_at - b.created_at);
-            this.autoSyncEnabled = false;
-            try {
-                for (const op of sortedOps) {
-                    const decryptedUpdate = await decryptUpdate(
-                        { encryptedData: op.encrypted_data },
-                        this.vaultKey
-                    );
-                    this.doc.import(decryptedUpdate);
+            if (localSnapshot) {
+                try {
+                    await this.applySnapshot(localSnapshot.encrypted_data);
+                } catch {
+                    // A damaged device cache must not prevent an intact legacy snapshot loading.
+                    localSnapshot = undefined;
+                    needsRecovery = true;
                 }
-                console.log(`SyncManager: Applied ${sortedOps.length} unpushed ops from IndexedDB`);
-            } finally {
-                this.autoSyncEnabled = true;
+            }
+            if (!localSnapshot && (needsRecovery || localUnpushed.length > 0)) {
+                const bootstrap = await startServerSnapshot();
+                if (bootstrap.ok) prefetchedServerSnapshot = bootstrap.snapshot;
+                needsRecovery = true;
             }
         }
 
-        if (!this.trpc) {
-            console.log("SyncManager: No tRPC client, using local state only");
-            return;
-        }
+        const pending = localUnpushed
+            .sort((a, b) => a.created_at - b.created_at)
+            .map((op) => ({
+                encryptedData: op.encrypted_data,
+                queuedCeiling: op.recovery_ceiling
+            }));
+        this.durableUnpushedOps = pending.length > 0;
+        if (!this.trpc && localSnapshot) await this.applySnapshot(localSnapshot.encrypted_data);
 
         try {
-            const hasUnpushed = localUnpushed.length > 0;
-            const versionVector = this.getVersionVectorString();
+            if (!localSnapshot && prefetchedServerSnapshot) {
+                needsRecovery = !(await this.restoreServerSnapshot(prefetchedServerSnapshot));
+            }
+            if (needsRecovery) {
+                await this.reconstruct(pending);
+                return true;
+            }
+            if (pending.length) {
+                this.autoSyncEnabled = false;
+                try {
+                    await this.importUpdates(this.doc, pending);
+                } catch (error) {
+                    if (!(error instanceof TrimmedHistory)) throw error;
+                    await this.reconstruct(pending, undefined, error.affectedUpdate);
+                } finally {
+                    this.autoSyncEnabled = true;
+                }
+            }
+            if (!this.trpc) return false;
+            if (localSnapshot || prefetchedServerSnapshot) return true;
 
-            // Get updates from server
+            const versionVector = this.getVersionVectorString();
             const response = await this.trpc.sync.getUpdates.query({
                 vaultId: this.vaultId,
                 versionVector,
-                hasUnpushed
+                hasUnpushed: false
             });
-
             if (response.type === "use_snapshot") {
-                // Server says to use snapshot (too many ops). Reuse the snapshot request started
-                // alongside IndexedDB, retrying only if that prefetch failed.
-                const prefetched = await prefetchedServerSnapshotPromise;
-                const snapshot = prefetched?.ok
-                    ? prefetched.snapshot
-                    : await this.trpc.sync.getSnapshot.query({ vaultId: this.vaultId });
-                if (snapshot) {
-                    if (!serverSnapshotWasApplied) {
-                        await this.applySnapshot(snapshot.encryptedData);
-                    }
-                    // The server is authoritative. Cache locally when available, but do not block
-                    // app startup when browser storage is unavailable.
-                    if (this.localPersistenceAvailable) {
-                        try {
-                            await saveLocalSnapshot({
-                                vault_id: this.vaultId,
-                                encrypted_data: snapshot.encryptedData,
-                                version_vector: snapshot.versionVector
-                            });
-                        } catch (error) {
-                            this.disableLocalPersistence(error);
-                        }
-                    }
-                    console.log("SyncManager: Loaded snapshot from server");
+                const snapshot = await this.trpc.sync.getSnapshot.query({ vaultId: this.vaultId });
+                if (!snapshot || !(await this.restoreServerSnapshot(snapshot))) {
+                    await this.reconstruct([]);
                 }
-            } else if (response.type === "ops") {
-                // Apply ops from server
-                for (const op of response.ops) {
-                    await this.applyRemoteUpdate(op.encryptedData);
-                }
-                console.log(`SyncManager: Applied ${response.ops.length} ops from server`);
+                return true;
             }
-
-            // Push any unpushed local ops to server
-            if (hasUnpushed) {
-                await this.pushToServer();
+            if (versionVector === "AA==") {
+                await this.reconstruct([], response);
+                return true;
             }
-
-            console.log("SyncManager: Initial state loaded successfully");
+            await this.applyRemoteUpdates(response.ops, "pull");
+            return false;
         } catch (error) {
-            console.error("Failed to load initial state from server:", error);
-            // Continue with local state if available
-            if (!hasLocal) {
-                throw error;
-            }
+            this.checkAuthorization(error);
+            throw error;
         }
     }
 
-    /**
-     * Apply an encrypted snapshot to the document.
-     */
-    private async applySnapshot(encryptedData: string): Promise<void> {
-        this.autoSyncEnabled = false;
+    private async restoreServerSnapshot(snapshot: {
+        encryptedData: string;
+        versionVector: string;
+    }): Promise<boolean> {
         try {
-            const decryptedDoc = await loadEncryptedSnapshot(
+            await this.applySnapshot(snapshot.encryptedData);
+        } catch {
+            return false;
+        }
+        await this.cacheSnapshot(snapshot.encryptedData, snapshot.versionVector);
+        return true;
+    }
+
+    private async cacheSnapshot(encryptedData: string, versionVector: string): Promise<void> {
+        if (!this.localPersistenceAvailable || this.disconnectRequested) return;
+        try {
+            await saveLocalSnapshot({
+                vault_id: this.vaultId,
+                encrypted_data: encryptedData,
+                version_vector: versionVector
+            });
+        } catch (error) {
+            this.disableLocalPersistence(error);
+        }
+    }
+
+    /** Reconstruct off-screen. Never expose an incomplete lineage to the subscribed document. */
+    private async reconstruct(
+        pending: readonly RecoveryUpdate[],
+        complete?: OperationPage,
+        affectedUpdate?: string
+    ): Promise<void> {
+        if (!this.trpc) throw new UnreadableVaultData("A complete vault history is unavailable");
+        await this.awaitDurableEdits();
+        if (this.disconnectRequested) return;
+        const history = this.trpc.sync.getRecoverySnapshot;
+        if (history) {
+            const affected = affectedUpdate
+                ? (pending.find((op) => op.encryptedData === affectedUpdate) ?? {
+                      encryptedData: affectedUpdate
+                  })
+                : pending[0];
+            const bound = affected && (await this.readRecoveryCeiling(affected));
+            // The server ranks matching snapshots first, then includes the remaining candidates.
+            const ranking = bound ? { maxVersionVector: bound } : {};
+            for (let index = 0; index < PRIOR_SNAPSHOT_COUNT; index++) {
+                if (this.disconnectRequested) return;
+                const snapshot = await this.readUntilDisconnect(
+                    history.query({ vaultId: this.vaultId, index, ...ranking })
+                );
+                if (this.disconnectRequested) return;
+                if (!snapshot) break;
+                const candidate = await this.recoverySnapshot(snapshot.encryptedData);
+                if (!candidate) continue;
+                try {
+                    if (this.disconnectRequested) return;
+                    // Only authenticated, imported bytes establish which operations are missing.
+                    const missing = await this.readUntilDisconnect(
+                        this.trpc.sync.getUpdates.query({
+                            vaultId: this.vaultId,
+                            versionVector: encodeBytesAsBase64(getVersionEncoded(candidate)),
+                            hasUnpushed: true
+                        })
+                    );
+                    if (this.disconnectRequested) return;
+                    if (missing?.type !== "ops") continue;
+                    try {
+                        await this.mergeRecoveryUpdates(candidate, missing, pending);
+                    } catch {
+                        // A shallower root may lack dependencies of a concurrent offline edit.
+                        if (this.disconnectRequested) return;
+                        continue;
+                    }
+                    await this.installRecovery(candidate);
+                    return;
+                } finally {
+                    if (this.doc !== candidate) candidate.free();
+                }
+            }
+        }
+
+        if (this.disconnectRequested) return;
+        const log =
+            complete ??
+            (await this.readUntilDisconnect(
+                this.trpc.sync.getUpdates.query({
+                    vaultId: this.vaultId,
+                    versionVector: "AA==",
+                    hasUnpushed: true
+                })
+            ));
+        if (this.disconnectRequested) return;
+        if (log?.type !== "ops" || !log.hasGenesis || !log.ops.length) {
+            throw new UnreadableVaultData("A complete vault history is unavailable");
+        }
+        const restored = new LoroDoc();
+        try {
+            await this.mergeRecoveryUpdates(restored, log, pending);
+            if (restored.isShallow()) throw new UnreadableVaultData("Incomplete vault history");
+            await this.installRecovery(restored);
+        } finally {
+            if (this.doc !== restored) restored.free();
+        }
+    }
+
+    private async readRecoveryCeiling(op: RecoveryUpdate): Promise<string | undefined> {
+        try {
+            const bytes = await this.readWithHistory((key) => decryptUpdate(op, key));
+            try {
+                return recoveryCeiling(this.doc, bytes, op.queuedCeiling);
+            } finally {
+                bytes.fill(0);
+            }
+        } catch {
+            // This optional lookup hint never replaces authenticated merge checks.
+            return undefined;
+        }
+    }
+
+    private async recoverySnapshot(encryptedData: string): Promise<LoroDoc | null> {
+        const candidate = new LoroDoc();
+        try {
+            const bytes = await this.readWithHistory((key) =>
+                decryptUpdate({ encryptedData }, key)
+            );
+            try {
+                const { mode } = decodeImportBlobMeta(bytes, true);
+                if (mode !== "snapshot" && mode !== "shallow-snapshot")
+                    throw new UnreadableVaultData("Expected a snapshot");
+                const imported = candidate.import(bytes);
+                if (imported.pending?.size || !candidate.version().length())
+                    throw new UnreadableVaultData("Incomplete snapshot");
+                return candidate;
+            } finally {
+                bytes.fill(0);
+            }
+        } catch {
+            candidate.free();
+            return null;
+        }
+    }
+
+    private async mergeRecoveryUpdates(
+        restored: LoroDoc,
+        page: OperationPage,
+        pending: readonly { encryptedData: string }[]
+    ): Promise<void> {
+        const unresolved = new Set(this.unresolvedOps);
+        await this.importUpdates(restored, [...page.ops, ...pending], unresolved);
+        if (this.disconnectRequested) return;
+        if (!restored.version().length() || unresolved.size) {
+            throw new UnreadableVaultData("Incomplete vault history");
+        }
+        // Merge edits committed in flight only when the candidate covers the live shallow root.
+        const coverage = restored.version().compare(this.doc.shallowSinceVV());
+        if (coverage == null || coverage < 0)
+            throw new UnreadableVaultData("Incomplete vault history");
+        const changes = this.doc.export({ mode: "update", from: restored.version() });
+        const merged = restored.import(changes);
+        const comparison = restored.version().compare(this.doc.version());
+        if (merged.pending?.size || comparison == null || comparison < 0) {
+            throw new UnreadableVaultData("Missing local dependencies");
+        }
+    }
+
+    private async installRecovery(restored: LoroDoc): Promise<void> {
+        if (this.disconnectRequested) return;
+        await this.awaitDurableEdits();
+        if (this.disconnectRequested) return;
+        const snapshot = await createEncryptedShallowSnapshot(
+            restored,
+            this.vaultKey,
+            this.snapshotVersion
+        );
+        if (this.disconnectRequested) return;
+        const finalCoverage = restored.version().compare(this.doc.version());
+        if (
+            this.pendingLocalUpdates.size ||
+            this.memoryOps.size ||
+            finalCoverage == null ||
+            finalCoverage < 0
+        ) {
+            throw new UnreadableVaultData("Vault changed during recovery");
+        }
+        if (this.isInitialized) {
+            await this.cacheSnapshot(snapshot.encryptedData, snapshot.metadata.versionVector);
+            this.setReadState("error");
+            throw new TrimmedHistory("Reload required for recovered vault");
+        }
+        this.unsubscribeLocalUpdates?.();
+        this.remoteStagingDoc?.free();
+        this.remoteStagingDoc = null;
+        this.unresolvedOps.clear();
+        this.doc = restored;
+        this.setupAutoSync();
+        await this.cacheSnapshot(snapshot.encryptedData, snapshot.metadata.versionVector);
+    }
+
+    /** Existing snapshots and immutable ops predate key-version metadata. */
+    private async readWithHistory<T>(read: (key: Uint8Array) => Promise<T>): Promise<T> {
+        for (const key of [this.vaultKey, ...this.previousKeys]) {
+            try {
+                return await read(key);
+            } catch (error) {
+                if (!(error instanceof Error) || !error.message.startsWith("Decryption failed"))
+                    throw error;
+            }
+        }
+        throw new UnreadableVaultData("Vault data could not be authenticated");
+    }
+
+    private async migratePendingOps(ops: LocalUpdate[]): Promise<LocalUpdate[]> {
+        const current: LocalUpdate[] = [];
+        for (const op of ops) {
+            const version = op.key_version ?? 1;
+            if (version === this.keyVersion) {
+                current.push(op);
+                continue;
+            }
+            const oldKey = this.previousKeys[this.keyVersion - version - 1];
+            if (!oldKey) {
+                this.onKeyVersionConflict?.();
+                throw new Error("Vault key changed on another device");
+            }
+            const plaintext = await decryptUpdate({ encryptedData: op.encrypted_data }, oldKey);
+            try {
+                const replacement = await replacePendingCiphertext(
+                    op,
+                    await this.encryptUpdate(plaintext),
+                    this.keyVersion
+                );
+                if (replacement) current.push(replacement);
+            } finally {
+                plaintext.fill(0);
+            }
+        }
+        return current;
+    }
+
+    /** Apply an encrypted snapshot to the document. */
+    private async applySnapshot(encryptedData: string): Promise<void> {
+        const decryptedDoc = await this.readWithHistory((key) =>
+            loadEncryptedSnapshot(
                 {
                     encryptedData,
                     metadata: { version: 0, versionVector: "", createdAt: 0 }
                 },
-                this.vaultKey
-            );
-            const snapshotBytes = decryptedDoc.export({ mode: "snapshot" });
+                key
+            )
+        );
+        if (this.disconnectRequested) return;
+        const snapshotBytes = decryptedDoc.export({ mode: "snapshot" });
+        // Keep capturing local edits while asynchronous decryption is in progress.
+        this.autoSyncEnabled = false;
+        try {
             this.doc.import(snapshotBytes);
             this.remoteStagingDoc?.free();
             this.remoteStagingDoc = null;
@@ -735,21 +1099,63 @@ export class SyncManager {
         return this.remoteStagingDoc;
     }
 
-    /**
-     * Apply a remote update to the local document.
-     */
-    private async applyRemoteUpdate(encryptedData: string): Promise<void> {
-        if (this.disconnectRequested) return;
+    /** A fork excludes pending changes. Re-stage their ciphertext until dependencies resolve. */
+    private async importUpdates(
+        target: LoroDoc,
+        updates: readonly { encryptedData: string }[],
+        unresolved = this.unresolvedOps
+    ): Promise<void> {
+        const batch = [...new Set([...updates.map((op) => op.encryptedData), ...unresolved])];
+        const decrypted: Uint8Array[] = [];
         try {
-            const decryptedUpdate = await decryptUpdate({ encryptedData }, this.vaultKey);
-            if (this.disconnectRequested) return;
+            for (const encryptedData of batch) {
+                decrypted.push(
+                    await this.readWithHistory((key) => decryptUpdate({ encryptedData }, key))
+                );
+                if (this.disconnectRequested) return;
+            }
+            const result = target.importBatchDetailed(decrypted);
+            if (target.isShallow()) {
+                const trimmed = result.blobs.findIndex(
+                    (blob) =>
+                        blob.type === "failed" &&
+                        blob.error.includes("Required history was trimmed")
+                );
+                if (trimmed >= 0)
+                    throw new TrimmedHistory("Required history was trimmed", batch[trimmed]);
+            }
+            if (result.blobs.some((blob) => blob.type !== "imported")) {
+                throw new UnreadableVaultData("Failed to import encrypted updates");
+            }
+            unresolved.clear();
+            if (result.status.pending?.size) {
+                result.blobs.forEach((blob, index) => {
+                    if (blob.type === "imported" && blob.status.pending?.size) {
+                        unresolved.add(batch[index]);
+                    }
+                });
+            }
+        } finally {
+            for (const update of decrypted) update.fill(0);
+        }
+    }
 
+    /** Publish a pull as one canonical change so observers never act on partial history. */
+    private async applyRemoteUpdates(
+        updates: readonly { encryptedData: string }[],
+        source: "pull" | "realtime"
+    ): Promise<void> {
+        if (this.disconnectRequested || !updates.length) return;
+        try {
             // Merge and repair away from the subscribed application document. The single exported
             // delta below is therefore legal at the only live Mirror notification boundary.
-            const liveVersion = this.doc.version();
             const staged = this.getRemoteStagingDoc();
+            await this.importUpdates(staged, updates);
+            if (this.disconnectRequested) return;
+            // Include edits made while decrypting before computing derived alias repairs.
+            this.getRemoteStagingDoc();
+            const liveVersion = this.doc.version();
             let repairUpdate: Uint8Array | undefined;
-            staged.import(decryptedUpdate);
             const remoteVersion = staged.version();
             if (hasAliasInvariantChange(this.doc, staged) && repairHydratedVaultDocument(staged)) {
                 repairUpdate = staged.export({ mode: "update", from: remoteVersion });
@@ -763,6 +1169,7 @@ export class SyncManager {
                 this.autoSyncEnabled = true;
             }
 
+            this.publishState();
             if (repairUpdate) {
                 const repairPersistence = this.enqueueLocalUpdatePersistence(repairUpdate);
                 this.pendingRemoteCompletionIds.add(repairPersistence.id);
@@ -776,7 +1183,30 @@ export class SyncManager {
             this.autoSyncEnabled = true;
             this.remoteStagingDoc?.free();
             this.remoteStagingDoc = null;
-            console.error("Failed to apply remote update:", error);
+            if (error instanceof TrimmedHistory) {
+                const pending = this.localPersistenceAvailable
+                    ? await getUnpushedOps(this.vaultId)
+                    : [];
+                await this.reconstruct(
+                    [
+                        ...updates,
+                        ...pending.map((op) => ({
+                            encryptedData: op.encrypted_data,
+                            queuedCeiling: op.recovery_ceiling
+                        }))
+                    ],
+                    undefined,
+                    error.affectedUpdate
+                );
+                return;
+            }
+            if (error instanceof UnreadableVaultData) {
+                if (!this.isInitialized) throw error;
+                this.onKeyVersionConflict?.();
+            }
+            // Realtime can recover on a later pull. A failed pull must never report Saved.
+            if (source === "pull") throw new UnreadableVaultData("Cannot apply pulled operation");
+            console.error("Failed to apply remote update");
             this.onError?.(error instanceof Error ? error : new Error(String(error)));
         }
     }
@@ -788,35 +1218,75 @@ export class SyncManager {
             .then(async () => {
                 if (!this.disconnectRequested) await operation();
             });
+        void queued.catch((error) => this.checkAuthorization(error));
         this.remoteOperationQueue = queued;
         return queued;
     }
 
     /** Pull the durable source after joins/foregrounding because Realtime delivery is best effort. */
-    private async catchUpFromServer(): Promise<void> {
-        if (!this.trpc || this.disconnectRequested) return;
+    private async catchUpFromServer(hasSnapshot = false): Promise<void> {
+        if (this.disconnectRequested) return;
+        this.setReadState("syncing");
+        try {
+            await this.pullMissingOps(hasSnapshot);
+            this.setReadState("idle");
+        } catch (error) {
+            this.setReadState("error");
+            throw error;
+        }
+    }
 
-        const hasUnpushed = this.memoryOps.size > 0 || (await this.refreshDurableUnpushedFlag());
-
-        const response = await this.trpc.sync.getUpdates.query({
-            vaultId: this.vaultId,
-            versionVector: this.getVersionVectorString(),
-            hasUnpushed
+    /** The serialized pull may be waiting on an offline transport when the vault locks. */
+    private async readUntilDisconnect<T>(read: Promise<T>): Promise<T | undefined> {
+        const cancelled = new Promise<undefined>((resolve) => {
+            this.cancelRemoteRead = () => resolve(undefined);
         });
-        if (response.type === "ops") {
-            for (const op of response.ops) {
-                if (this.disconnectRequested) return;
-                await this.applyRemoteUpdate(op.encryptedData);
-            }
-            return;
+        try {
+            return await Promise.race([read, cancelled]);
+        } finally {
+            this.cancelRemoteRead = undefined;
         }
+    }
 
-        if (!hasUnpushed) {
-            const snapshot = await this.trpc.sync.getSnapshot.query({ vaultId: this.vaultId });
-            if (snapshot && !this.disconnectRequested) {
-                await this.applySnapshot(snapshot.encryptedData);
+    private async pullMissingOps(hasSnapshot: boolean): Promise<void> {
+        if (!this.trpc) return;
+        const hasUnpushed = this.memoryOps.size > 0 || (await this.refreshDurableUnpushedFlag());
+        if (this.disconnectRequested) return;
+        const getUpdates = this.trpc.sync.getUpdates;
+        // Derive coverage from imported bytes. Snapshot metadata can be stale. An empty
+        // snapshot still encodes AA==, so use the merge-only path to avoid requesting it again.
+        const request = (alreadyLoaded: boolean) => {
+            const versionVector = this.getVersionVectorString();
+            return getUpdates.query({
+                vaultId: this.vaultId,
+                versionVector,
+                hasUnpushed: hasUnpushed || (alreadyLoaded && versionVector === "AA==")
+            });
+        };
+        let response = await this.readUntilDisconnect(request(hasSnapshot));
+        if (!response || this.disconnectRequested) return;
+        if (response.type === "use_snapshot") {
+            if (!hasUnpushed && !hasSnapshot) {
+                const snapshot = await this.readUntilDisconnect(
+                    this.trpc.sync.getSnapshot.query({ vaultId: this.vaultId })
+                );
+                if (snapshot && !this.disconnectRequested)
+                    await this.applySnapshot(snapshot.encryptedData);
             }
+            if (this.disconnectRequested) return;
+            response = await this.readUntilDisconnect(request(true));
+            if (!response || this.disconnectRequested) return;
+            if (response.type !== "ops") throw new Error("Expected operations after snapshot");
         }
+        await this.applyRemoteUpdates(response.ops, "pull");
+    }
+
+    private async finishUpload(): Promise<void> {
+        // IndexedDB is shared. Another tab can queue an edit during this upload
+        // and finish it later without triggering a local change in this tab.
+        if (this.durableUnpushedOps && (await this.refreshDurableUnpushedFlag()))
+            this.throttledServerSync?.();
+        this.setSyncState(this.hasPendingWorkSync() ? "saving" : "idle");
     }
 
     /**
@@ -832,7 +1302,7 @@ export class SyncManager {
         }
 
         this.isSyncing = true;
-        this.setSyncState("syncing");
+        this.setSyncState(this.hasPendingWorkSync() ? "saving" : "syncing");
 
         try {
             let localOps: Awaited<ReturnType<typeof getUnpushedOps>> = [];
@@ -844,12 +1314,21 @@ export class SyncManager {
                 }
             }
 
+            localOps = await this.migratePendingOps(localOps);
+            localOps = await prepareTypingUploads(
+                this.doc,
+                this.vaultId,
+                this.vaultKey,
+                this.keyVersion,
+                localOps
+            );
+            if (this.disconnectRequested) return false;
             const memoryOps = [...this.memoryOps.values()];
             const unpushedOps = [
                 ...localOps.map((op) => ({
                     id: op.id,
                     encryptedData: op.encrypted_data,
-                    versionVector: op.version_vector
+                    ranges: op.ranges
                 })),
                 ...memoryOps
             ].filter(
@@ -857,12 +1336,13 @@ export class SyncManager {
             );
 
             if (unpushedOps.length === 0) {
-                this.setSyncState("idle");
+                await this.finishUpload();
                 return true;
             }
 
-            // Push to server
-            await this.trpc.sync.pushOps.mutate({
+            this.setSyncState("saving");
+            await this.trpc.sync.pushUpdates.mutate({
+                keyVersion: this.keyVersion,
                 vaultId: this.vaultId,
                 ops: unpushedOps
             });
@@ -882,17 +1362,15 @@ export class SyncManager {
             // Check if we should create a snapshot
             if (this.localPersistenceAvailable) await this.maybeCreateSnapshot();
 
-            // Every attempted op is now on the server, so the durable queue is drained.
-            this.durableUnpushedOps = false;
-
-            this.setSyncState("idle");
+            await this.finishUpload();
             this.completePendingRemoteUpdates(pushedIds);
             return true;
         } catch (error) {
             this.setSyncState("error");
             this.onError?.(error instanceof Error ? error : new Error(String(error)));
+            this.checkAuthorization(error);
             // Keep durable operations unpushed. A later local change or browser online event retries.
-            console.error("Failed to push to server:", error);
+            console.error("Failed to push to server");
             return false;
         } finally {
             this.isSyncing = false;
@@ -919,7 +1397,8 @@ export class SyncManager {
      * Check if we should create a snapshot and do so if thresholds exceeded.
      */
     private async maybeCreateSnapshot(): Promise<void> {
-        if (!this.trpc) return;
+        // Never publish a partial boot state over another device's fresher snapshot.
+        if (!this.trpc || this.readState !== "idle" || this.disconnectRequested) return;
 
         const { count, bytes } = await countOpsSinceSnapshot(this.vaultId);
 
@@ -943,10 +1422,11 @@ export class SyncManager {
                 this.snapshotVersion
             );
 
-            const versionVector = this.getVersionVectorString();
+            const versionVector = encryptedSnapshot.metadata.versionVector;
 
             // Push to server
             await this.trpc.sync.pushSnapshot.mutate({
+                keyVersion: this.keyVersion,
                 vaultId: this.vaultId,
                 encryptedData: encryptedSnapshot.encryptedData,
                 versionVector
@@ -967,8 +1447,9 @@ export class SyncManager {
 
             console.log("SyncManager: Snapshot created and pushed");
         } catch (error) {
+            this.checkAuthorization(error);
             this.snapshotVersion--; // Rollback
-            console.error("Failed to create snapshot:", error);
+            console.error("Failed to create snapshot");
             // Don't throw - snapshots are optimization, not critical
         }
     }
@@ -1000,13 +1481,10 @@ export class SyncManager {
         await this.enqueueRemoteOperation(() => this.catchUpFromServer());
     }
 
-    private disableLocalPersistence(error: unknown): void {
+    private disableLocalPersistence(_error: unknown): void {
         if (!this.localPersistenceAvailable) return;
         this.localPersistenceAvailable = false;
-        console.warn(
-            "Local vault cache unavailable; continuing with direct server sync:",
-            error instanceof Error ? error.message : String(error)
-        );
+        console.warn("Local vault cache unavailable. Continuing with direct server sync.");
     }
 
     /**
@@ -1027,6 +1505,7 @@ export class SyncManager {
      */
     async disconnect(): Promise<void> {
         this.disconnectRequested = true;
+        this.cancelRemoteRead?.();
 
         // Cancel throttled sync
         this.throttledServerSync?.cancel();
@@ -1063,6 +1542,7 @@ export class SyncManager {
         ]);
         this.remoteStagingDoc?.free();
         this.remoteStagingDoc = null;
+        this.unresolvedOps.clear();
 
         this.isInitialized = false;
         this.autoSyncEnabled = false;
@@ -1072,6 +1552,24 @@ export class SyncManager {
      * Set sync state and notify listeners.
      */
     private setSyncState(state: SyncState): void {
+        this.writeState = state;
+        this.publishState();
+    }
+
+    private setReadState(state: Exclude<SyncState, "saving">): void {
+        this.readState = state;
+        this.publishState();
+    }
+
+    private publishState(): void {
+        if (this.disconnectRequested) return;
+        const state =
+            this.readState === "error" || (this.readState === "idle" && this.unresolvedOps.size > 0)
+                ? "error"
+                : this.writeState !== "idle"
+                  ? this.writeState
+                  : this.readState;
+        if (this.syncState === state) return;
         this.syncState = state;
         this.onSyncStateChange?.(state);
     }

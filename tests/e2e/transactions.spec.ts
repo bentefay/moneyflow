@@ -28,7 +28,9 @@ import {
     stableTransactionRow,
     transactionGridCell
 } from "./helpers";
+import { unlockFixture } from "./helpers/auth";
 import { E2E_BASE_URL } from "./helpers/base-url";
+import { createAdminClient, readActiveVaultId, readBrowserIdentity } from "./helpers/realtime";
 import { addEmptyTransaction, newlyAddedRow, readSelectedRowIds } from "./helpers/settlement";
 
 // ============================================================================
@@ -997,12 +999,13 @@ test.describe("Transactions", () => {
             window.open(window.location.href, "_blank");
         });
         const duplicate = await duplicatePagePromise;
+        await unlockFixture(duplicate, page);
 
         try {
             await expect(duplicate.getByTestId("transaction-row")).toHaveCount(1);
 
             const failedPush = page.waitForEvent("requestfailed", {
-                predicate: (request) => request.url().includes("/api/trpc/sync.pushOps")
+                predicate: (request) => request.url().includes("/api/trpc/sync.pushUpdates")
             });
             await context.setOffline(true);
             await addButton.click();
@@ -1241,6 +1244,7 @@ test.describe("Transactions", () => {
                 duplicateWarnings.push(`pageerror: ${error.message}`)
             );
 
+            await unlockFixture(duplicatePage, page);
             await expect(duplicatePage.getByText("500 transactions", { exact: true })).toBeVisible({
                 timeout: 15_000
             });
@@ -2584,6 +2588,9 @@ test.describe("Transactions", () => {
                 await dateCell.focus();
                 await dateCell.press("Enter");
                 await expect(dateInput).toBeFocused();
+                // The year dropdown ends in December of the current year. Leave room
+                // for the typed step and the calendar step even on December 30 and 31.
+                await dateInput.fill("6/15/2025");
                 const original = await dateInput.inputValue();
 
                 await page.keyboard.press("ControlOrMeta+ArrowUp");
@@ -3205,6 +3212,15 @@ test.describe("Transactions", () => {
                 await button("Apply").click();
                 for (const index of [0, 1, 2]) await expect(tags(index)).toHaveText("");
             });
+
+            await test.step("one undo removes the tag from the entire selection", async () => {
+                await page.keyboard.press("Escape");
+                await page.getByTestId("add-transaction-button").focus();
+                await page.keyboard.press("ControlOrMeta+z");
+                const rows = page.getByTestId("transaction-row");
+                await expect(rows).toHaveCount(3);
+                await expect(rows.getByText("BulkTestTag")).toHaveCount(0);
+            });
         });
 
         test("T027: bulk edit notes applies to all selected transactions", async ({ page }) => {
@@ -3419,8 +3435,35 @@ test.describe("Transactions", () => {
                 await expect(notesInput).toHaveAttribute("placeholder", /add notes/i);
                 await expect(notesInput).toHaveValue("");
 
-                await notesInput.fill("UniqueNotesText");
+                const db = createAdminClient();
+                const vaultId = await readActiveVaultId(page);
+                const { pubkeyHash } = await readBrowserIdentity(page);
+                const countUpdates = async () => {
+                    const { data, error } = await db
+                        .rpc("read_sync_totals", {
+                            p_pubkey_hash: pubkeyHash,
+                            p_vault_id: vaultId
+                        })
+                        .single();
+                    if (
+                        error ||
+                        !data ||
+                        typeof data !== "object" ||
+                        !("op_count" in data) ||
+                        typeof data.op_count !== "number"
+                    )
+                        throw new Error("Could not count synthetic updates");
+                    return data.op_count;
+                };
+                const saved = page.getByRole("status", { name: "Saved" });
+                await expect(saved).toBeVisible();
+                const before = await countUpdates();
+                await notesInput.pressSequentially("UniqueNotesText");
                 await expect(notesInput).toHaveValue("UniqueNotesText");
+                await notesInput.blur();
+                await expect.poll(countUpdates).toBe(before + 1);
+                await expect(saved).toBeVisible();
+                expect(await countUpdates()).toBe(before + 1);
             });
 
             await test.step("retain notes after closing and reopening the inspector", async () => {

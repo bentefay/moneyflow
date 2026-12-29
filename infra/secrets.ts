@@ -11,11 +11,17 @@ export const engineSecretReferences = {
     pulumiPassphrase: "op://MoneyTag/MoneyTag Pulumi Passphrase/password"
 } as const;
 
+/** The database administration token stays out of the Pulumi program's secret file. */
+export const administrationItem = "MoneyTag Supabase Database Administration";
+export const administrationTokenReference = `op://MoneyTag/${administrationItem}/credential`;
+
+export const pulumiSupabaseItem = "MoneyTag Supabase for Pulumi";
+
 /** Secrets only the program uses. Each provider receives just its own token. */
 export const programSecretReferences = {
     githubToken: "op://MoneyTag/MoneyTag GitHub/credential",
     vercelApiToken: "op://MoneyTag/MoneyTag Vercel/credential",
-    supabaseAccessToken: "op://MoneyTag/MoneyTag Supabase/credential",
+    supabaseAccessToken: `op://MoneyTag/${pulumiSupabaseItem}/credential`,
     supabaseDatabasePassword: "op://MoneyTag/MoneyTag Supabase DB password/password"
 } as const;
 

@@ -13,6 +13,7 @@ import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 
+import { AppEntryLink } from "./AppEntryLink";
 import { BrandLink } from "./BrandLink";
 
 import styles from "./Fold.module.css";
@@ -53,13 +54,13 @@ export function Header() {
 
                     <div className="flex items-center gap-1 lg:hidden">
                         <Button asChild variant="ghost" className="min-h-[44px] px-2">
-                            <Link href="/unlock">Unlock</Link>
+                            <AppEntryLink href="/unlock">Unlock</AppEntryLink>
                         </Button>
                         <Button
                             asChild
                             className="min-h-[44px] rounded-full px-3 dark:bg-violet-600 dark:text-white dark:hover:bg-violet-700"
                         >
-                            <Link href="/new-user">Create</Link>
+                            <AppEntryLink href="/new-user">Create</AppEntryLink>
                         </Button>
                         <Popover open={menuOpen} onOpenChange={setMenuOpen}>
                             <PopoverTrigger asChild>
@@ -114,14 +115,14 @@ export function Header() {
                     {/* Desktop CTA buttons */}
                     <div className="hidden lg:flex lg:flex-1 lg:justify-end lg:gap-x-4">
                         <Button asChild variant="ghost" size="sm">
-                            <Link href="/unlock">Unlock</Link>
+                            <AppEntryLink href="/unlock">Unlock</AppEntryLink>
                         </Button>
                         <Button
                             asChild
                             size="sm"
                             className="rounded-full dark:bg-violet-600 dark:text-white dark:hover:bg-violet-700"
                         >
-                            <Link href="/new-user">Create a vault</Link>
+                            <AppEntryLink href="/new-user">Create a vault</AppEntryLink>
                         </Button>
                     </div>
                 </nav>

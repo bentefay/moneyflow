@@ -14,6 +14,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { SyncManager, type SyncManagerOptions } from "@/lib/sync/manager";
 import { closeDB } from "@/lib/sync/persistence";
 
+import { seedEmptyVault } from "./empty-vault";
+
 vi.mock("@/lib/supabase/realtime", () => ({
     createVaultRealtimeSync: () => ({
         subscribe: vi.fn(async () => undefined),
@@ -34,7 +36,7 @@ function createTrpc(): NonNullable<SyncManagerOptions["trpc"]> {
             getSnapshot: { query: vi.fn(async () => null) },
             getUpdates: { query: vi.fn(async () => ({ type: "ops" as const, ops: [] })) },
             // Never resolves: keeps ops queued so the manager still has pending work.
-            pushOps: { mutate: vi.fn(() => new Promise<never>(() => undefined)) },
+            pushUpdates: { mutate: vi.fn(() => new Promise<never>(() => undefined)) },
             pushSnapshot: { mutate: vi.fn(async () => ({ success: true })) }
         }
     };
@@ -77,8 +79,10 @@ afterEach(async () => {
 describe("SyncManager beforeunload handler", () => {
     it("is a synchronous function, not an async one", async () => {
         const captured = captureBeforeUnload();
+        const vaultId = uniqueVaultId();
+        await seedEmptyVault(vaultId);
         const manager = new SyncManager({
-            vaultId: uniqueVaultId(),
+            vaultId,
             pubkeyHash: "unload-user",
             vaultKey: new Uint8Array(32),
             doc: new LoroDoc(),
@@ -97,8 +101,10 @@ describe("SyncManager beforeunload handler", () => {
     it("sets returnValue synchronously when local updates are pending", async () => {
         const captured = captureBeforeUnload();
         const doc = new LoroDoc();
+        const vaultId = uniqueVaultId();
+        await seedEmptyVault(vaultId);
         const manager = new SyncManager({
-            vaultId: uniqueVaultId(),
+            vaultId,
             pubkeyHash: "unload-user",
             vaultKey: new Uint8Array(32),
             doc,
@@ -106,7 +112,7 @@ describe("SyncManager beforeunload handler", () => {
         });
         await manager.initialize();
 
-        // Produce an unpushed local change. pushOps never resolves, so it stays unpushed.
+        // Produce an unpushed local change. pushUpdates never resolves, so it stays unpushed.
         doc.getMap("accounts").set("a1", "pending");
         doc.commit();
         await vi.waitFor(() => expect(manager.pendingWork).toBe(true));
@@ -123,8 +129,10 @@ describe("SyncManager beforeunload handler", () => {
 
     it("does not warn when there is no pending work", async () => {
         const captured = captureBeforeUnload();
+        const vaultId = uniqueVaultId();
+        await seedEmptyVault(vaultId);
         const manager = new SyncManager({
-            vaultId: uniqueVaultId(),
+            vaultId,
             pubkeyHash: "unload-user",
             vaultKey: new Uint8Array(32),
             doc: new LoroDoc(),

@@ -30,6 +30,8 @@ import {
 } from "@/lib/sync/persistence";
 
 // Reset database between tests
+const ranges = [{ peerId: "1", start: 0, end: 1 }];
+
 beforeEach(async () => {
     await deleteDB();
 });
@@ -64,13 +66,36 @@ describe("getDB", () => {
 // ============================================
 
 describe("appendOp", () => {
+    it("keeps one local recovery clock per pending queue and drops it on partial acknowledgement", async () => {
+        const vault_id = crypto.randomUUID();
+        const hint = vi.fn(() => "queue-base");
+        const enqueue = (id: string) =>
+            appendOp({ id, vault_id, ranges, encrypted_data: id }, hint);
+        await Promise.all([enqueue("a"), enqueue("b")]);
+        expect(hint).toHaveBeenCalledOnce();
+        const queued = await getUnpushedOps(vault_id);
+        const first = queued.find((op) => op.recovery_ceiling === "queue-base");
+        if (!first) throw new Error("Missing queue hint");
+        await markOpsPushed([first.id]);
+        expect((await getUnpushedOps(vault_id)).map((op) => op.id)).toEqual([
+            first.id === "a" ? "b" : "a"
+        ]);
+        for (const op of await getAllOps(vault_id)) {
+            expect(op).not.toHaveProperty("recovery_ceiling");
+            expect(op).not.toHaveProperty("version_vector");
+        }
+        await markOpsPushed(["a", "b"]);
+        await enqueue("c");
+        expect(hint).toHaveBeenCalledTimes(2);
+    });
+
     it("stores op with auto-generated fields", async () => {
         const vaultId = "vault-123";
 
         await appendOp({
+            ranges,
             id: "op-1",
             vault_id: vaultId,
-            version_vector: '{"peer1": 1}',
             encrypted_data: "base64encodeddata"
         });
 
@@ -79,7 +104,7 @@ describe("appendOp", () => {
         expect(ops[0]).toMatchObject({
             id: "op-1",
             vault_id: vaultId,
-            version_vector: '{"peer1": 1}',
+            ranges,
             encrypted_data: "base64encodeddata",
             pushed: 0 // 0 = false
         });
@@ -88,9 +113,9 @@ describe("appendOp", () => {
 
     it("respects explicit pushed flag", async () => {
         await appendOp({
+            ranges,
             id: "op-1",
             vault_id: "vault-123",
-            version_vector: "{}",
             encrypted_data: "data",
             pushed: true
         });
@@ -105,25 +130,25 @@ describe("getUnpushedOps", () => {
         const vaultId = "vault-123";
 
         await appendOp({
+            ranges,
             id: "op-1",
             vault_id: vaultId,
-            version_vector: "{}",
             encrypted_data: "data1",
             pushed: false
         });
 
         await appendOp({
+            ranges,
             id: "op-2",
             vault_id: vaultId,
-            version_vector: "{}",
             encrypted_data: "data2",
             pushed: true
         });
 
         await appendOp({
+            ranges,
             id: "op-3",
             vault_id: vaultId,
-            version_vector: "{}",
             encrypted_data: "data3",
             pushed: false
         });
@@ -135,9 +160,9 @@ describe("getUnpushedOps", () => {
 
     it("returns empty array for different vault", async () => {
         await appendOp({
+            ranges,
             id: "op-1",
             vault_id: "vault-123",
-            version_vector: "{}",
             encrypted_data: "data"
         });
 
@@ -149,9 +174,9 @@ describe("getUnpushedOps", () => {
 describe("hasUnpushedOps", () => {
     it("returns true when unpushed ops exist", async () => {
         await appendOp({
+            ranges,
             id: "op-1",
             vault_id: "vault-123",
-            version_vector: "{}",
             encrypted_data: "data"
         });
 
@@ -160,9 +185,9 @@ describe("hasUnpushedOps", () => {
 
     it("returns false when all ops are pushed", async () => {
         await appendOp({
+            ranges,
             id: "op-1",
             vault_id: "vault-123",
-            version_vector: "{}",
             encrypted_data: "data",
             pushed: true
         });
@@ -180,16 +205,16 @@ describe("markOpsPushed", () => {
         const vaultId = "vault-123";
 
         await appendOp({
+            ranges,
             id: "op-1",
             vault_id: vaultId,
-            version_vector: "{}",
             encrypted_data: "data1"
         });
 
         await appendOp({
+            ranges,
             id: "op-2",
             vault_id: vaultId,
-            version_vector: "{}",
             encrypted_data: "data2"
         });
 
@@ -205,9 +230,9 @@ describe("markOpsPushed", () => {
 
     it("handles non-existent op IDs gracefully", async () => {
         await appendOp({
+            ranges,
             id: "op-1",
             vault_id: "vault-123",
-            version_vector: "{}",
             encrypted_data: "data"
         });
 
@@ -228,18 +253,18 @@ describe("getOpsSince", () => {
         vi.setSystemTime(now - 1000);
 
         await appendOp({
+            ranges,
             id: "op-old",
             vault_id: vaultId,
-            version_vector: "{}",
             encrypted_data: "old"
         });
 
         vi.setSystemTime(now);
 
         await appendOp({
+            ranges,
             id: "op-new",
             vault_id: vaultId,
-            version_vector: "{}",
             encrypted_data: "new"
         });
 
@@ -256,16 +281,16 @@ describe("countOpsSinceSnapshot", () => {
         const vaultId = "vault-123";
 
         await appendOp({
+            ranges,
             id: "op-1",
             vault_id: vaultId,
-            version_vector: "{}",
             encrypted_data: "12345678"
         });
 
         await appendOp({
+            ranges,
             id: "op-2",
             vault_id: vaultId,
-            version_vector: "{}",
             encrypted_data: "123456789012"
         });
 
@@ -288,9 +313,9 @@ describe("countOpsSinceSnapshot", () => {
         await new Promise((resolve) => setTimeout(resolve, 10));
 
         await appendOp({
+            ranges,
             id: "op-1",
             vault_id: vaultId,
-            version_vector: "{}",
             encrypted_data: "after-snapshot"
         });
 
@@ -304,16 +329,16 @@ describe("clearOps", () => {
         const vaultId = "vault-123";
 
         await appendOp({
+            ranges,
             id: "op-1",
             vault_id: vaultId,
-            version_vector: "{}",
             encrypted_data: "data"
         });
 
         await appendOp({
+            ranges,
             id: "op-2",
             vault_id: vaultId,
-            version_vector: "{}",
             encrypted_data: "data"
         });
 
@@ -325,16 +350,16 @@ describe("clearOps", () => {
 
     it("does not affect other vaults", async () => {
         await appendOp({
+            ranges,
             id: "op-1",
             vault_id: "vault-123",
-            version_vector: "{}",
             encrypted_data: "data"
         });
 
         await appendOp({
+            ranges,
             id: "op-2",
             vault_id: "vault-456",
-            version_vector: "{}",
             encrypted_data: "data"
         });
 
@@ -480,9 +505,9 @@ describe("clearVaultData", () => {
 
         // Set up data
         await appendOp({
+            ranges,
             id: "op-1",
             vault_id: vaultId,
-            version_vector: "{}",
             encrypted_data: "data"
         });
 

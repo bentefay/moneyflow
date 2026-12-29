@@ -84,12 +84,12 @@ export function ActiveVaultProvider({ children, initialVault }: ActiveVaultProvi
 
         try {
             if (vault) {
-                localStorage.setItem(ACTIVE_VAULT_STORAGE_KEY, JSON.stringify(vault));
+                localStorage.setItem(ACTIVE_VAULT_STORAGE_KEY, JSON.stringify({ id: vault.id }));
             } else {
                 localStorage.removeItem(ACTIVE_VAULT_STORAGE_KEY);
             }
-        } catch (error) {
-            console.error("Failed to persist active vault:", error);
+        } catch {
+            console.error("Failed to persist active vault");
         }
     }, []);
 
@@ -145,12 +145,12 @@ export function setActiveVaultStorage(vault: { id: string; name?: string } | nul
 
     try {
         if (vault) {
-            localStorage.setItem(ACTIVE_VAULT_STORAGE_KEY, JSON.stringify(vault));
+            localStorage.setItem(ACTIVE_VAULT_STORAGE_KEY, JSON.stringify({ id: vault.id }));
         } else {
             localStorage.removeItem(ACTIVE_VAULT_STORAGE_KEY);
         }
-    } catch (error) {
-        console.error("Failed to persist active vault:", error);
+    } catch {
+        console.error("Failed to persist active vault");
     }
 }
 
@@ -169,12 +169,12 @@ export function getActiveVaultStorage(): ActiveVault | null {
 
         const parsed = ActiveVaultSchema.safeParse(JSON.parse(stored));
         if (!parsed.success) {
-            console.error("Discarding malformed active vault in storage:", parsed.error.message);
+            console.error("Discarding malformed active vault in storage");
             return null;
         }
         return parsed.data;
-    } catch (error) {
-        console.error("Failed to read active vault from storage:", error);
+    } catch {
+        console.error("Failed to read active vault from storage");
     }
 
     return null;

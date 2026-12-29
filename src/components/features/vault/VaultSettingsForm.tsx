@@ -14,6 +14,7 @@
 import { useDateFormatPreference } from "@/components/providers/date-locale-provider";
 import { Input } from "@/components/ui/input";
 import { usePubkeyHash } from "@/hooks/use-identity";
+import { useTypingSync } from "@/hooks/use-sync-status";
 import {
     usePersistDateFormat,
     useVaultAction,
@@ -36,6 +37,7 @@ export interface VaultSettingsFormProps {
  * Changes are automatically persisted to the vault's CRDT document.
  */
 export function VaultSettingsForm({ className }: VaultSettingsFormProps) {
+    const typing = useTypingSync();
     const preferences = useVaultPreferences();
     const vaultName = preferences?.name ?? DEFAULT_VAULT_NAME;
     const defaultCurrency = preferences?.defaultCurrency ?? DEFAULT_CURRENCY;
@@ -74,8 +76,14 @@ export function VaultSettingsForm({ className }: VaultSettingsFormProps) {
                         id="vault-name"
                         value={vaultName}
                         onFocus={vaultNameEdit.begin}
-                        onChange={(e) => vaultNameEdit.update(e.target.value)}
-                        onBlur={vaultNameEdit.commit}
+                        onChange={(event) => {
+                            const name = event.currentTarget.value;
+                            typing.update(() => vaultNameEdit.update(name));
+                        }}
+                        onBlur={() => {
+                            vaultNameEdit.commit();
+                            typing.flush();
+                        }}
                         onKeyDown={(event) => {
                             if (event.key === "Enter") {
                                 vaultNameEdit.commit();

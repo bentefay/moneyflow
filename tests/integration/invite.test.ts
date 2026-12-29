@@ -29,6 +29,7 @@ describe("Invite Schemas", () => {
     describe("inviteCreateInput", () => {
         it("accepts valid input", () => {
             const input = {
+                redemptionPubkey: btoa("a".repeat(32)),
                 vaultId: "550e8400-e29b-41d4-a716-446655440000",
                 invitePubkey: btoa("test-public-key-32bytes-padding"),
                 encryptedVaultKey: btoa("encrypted-vault-key-data"),
@@ -42,6 +43,7 @@ describe("Invite Schemas", () => {
 
         it("rejects invalid vault ID", () => {
             const input = {
+                redemptionPubkey: btoa("a".repeat(32)),
                 vaultId: "not-a-uuid",
                 invitePubkey: btoa("test-public-key"),
                 encryptedVaultKey: btoa("encrypted-vault-key")
@@ -53,6 +55,7 @@ describe("Invite Schemas", () => {
 
         it("rejects empty invite pubkey", () => {
             const input = {
+                redemptionPubkey: btoa("a".repeat(32)),
                 vaultId: "550e8400-e29b-41d4-a716-446655440000",
                 invitePubkey: "",
                 encryptedVaultKey: btoa("encrypted-vault-key")
@@ -64,6 +67,7 @@ describe("Invite Schemas", () => {
 
         it("rejects invalid base64 for pubkey", () => {
             const input = {
+                redemptionPubkey: btoa("a".repeat(32)),
                 vaultId: "550e8400-e29b-41d4-a716-446655440000",
                 invitePubkey: "not-valid-base64!!!",
                 encryptedVaultKey: btoa("encrypted-vault-key")
@@ -75,6 +79,7 @@ describe("Invite Schemas", () => {
 
         it("defaults role to member", () => {
             const input = {
+                redemptionPubkey: btoa("a".repeat(32)),
                 vaultId: "550e8400-e29b-41d4-a716-446655440000",
                 invitePubkey: btoa("test-public-key"),
                 encryptedVaultKey: btoa("encrypted-vault-key")
@@ -86,6 +91,7 @@ describe("Invite Schemas", () => {
 
         it("defaults expiresInHours to 48", () => {
             const input = {
+                redemptionPubkey: btoa("a".repeat(32)),
                 vaultId: "550e8400-e29b-41d4-a716-446655440000",
                 invitePubkey: btoa("test-public-key"),
                 encryptedVaultKey: btoa("encrypted-vault-key")
@@ -97,6 +103,7 @@ describe("Invite Schemas", () => {
 
         it("rejects expiry hours below 1", () => {
             const input = {
+                redemptionPubkey: btoa("a".repeat(32)),
                 vaultId: "550e8400-e29b-41d4-a716-446655440000",
                 invitePubkey: btoa("test-public-key"),
                 encryptedVaultKey: btoa("encrypted-vault-key"),
@@ -109,6 +116,7 @@ describe("Invite Schemas", () => {
 
         it("rejects expiry hours above 168", () => {
             const input = {
+                redemptionPubkey: btoa("a".repeat(32)),
                 vaultId: "550e8400-e29b-41d4-a716-446655440000",
                 invitePubkey: btoa("test-public-key"),
                 encryptedVaultKey: btoa("encrypted-vault-key"),
@@ -123,6 +131,11 @@ describe("Invite Schemas", () => {
     describe("inviteAcceptInput", () => {
         it("accepts valid input", () => {
             const input = {
+                redemptionPubkey: btoa("a".repeat(32)),
+                proof: btoa("b".repeat(64)),
+                inviteId: "550e8400-e29b-41d4-a716-446655440011",
+                vaultId: "550e8400-e29b-41d4-a716-446655440000",
+                role: "member",
                 invitePubkey: btoa("test-public-key"),
                 encryptedVaultKey: btoa("encrypted-vault-key"),
                 encPublicKey: btoa("user-encryption-public-key")
@@ -134,6 +147,11 @@ describe("Invite Schemas", () => {
 
         it("requires encPublicKey", () => {
             const input = {
+                redemptionPubkey: btoa("a".repeat(32)),
+                proof: btoa("b".repeat(64)),
+                inviteId: "550e8400-e29b-41d4-a716-446655440011",
+                vaultId: "550e8400-e29b-41d4-a716-446655440000",
+                role: "member",
                 invitePubkey: btoa("test-public-key"),
                 encryptedVaultKey: btoa("encrypted-vault-key")
             };
@@ -211,6 +229,9 @@ describe("Membership Schemas", () => {
         it("accepts valid input", () => {
             const input = {
                 vaultId: "550e8400-e29b-41d4-a716-446655440000",
+                expectedKeyVersion: 1,
+                encryptedPreviousVaultKey: "d3JhcHBlZA==",
+                memberKeys: [{ pubkeyHash: "b".repeat(64), encryptedVaultKey: "d3JhcHBlZA==" }],
                 pubkeyHash: "a".repeat(64)
             };
 

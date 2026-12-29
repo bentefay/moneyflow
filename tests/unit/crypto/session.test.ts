@@ -24,6 +24,7 @@ const validSession = {
 };
 
 beforeEach(() => {
+    clearSession();
     sessionStorage.clear();
 });
 
@@ -72,13 +73,14 @@ describe("getSession", () => {
         expect(hasSession()).toBe(false);
     });
 
-    it("ignores unknown extra fields from a newer writer", () => {
+    it("discards pre-upgrade private identity keys even with extra fields", () => {
         sessionStorage.setItem(
             SESSION_KEY,
             JSON.stringify({ ...validSession, futureField: "ignored" })
         );
 
-        expect(getSession()).toMatchObject(validSession);
+        expect(getSession()).toBeNull();
+        expect(sessionStorage.getItem(SESSION_KEY)).toBeNull();
     });
 });
 

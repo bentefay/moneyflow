@@ -1,0 +1,16 @@
+Supabase Management API token for MoneyTag database administration.
+
+How to create or rotate:
+1. Open https://supabase.com/dashboard/account/tokens and create a Scoped token named moneytag-database-admin.
+2. Select only production project jyzsetsvvhawrbmhzyas. Choose an expiry date.
+3. Grant these three permissions when creating the token.
+   - Database: Read only
+   - Migrations: Read only
+   - Connection pooling: Read only
+4. Leave all other permissions at No access, including Database config.
+5. Replace the placeholder in this item's credential field with the token. Record its expiry date.
+6. Check access with run infra inspect-migrations. When rotating, revoke the previous token after the check succeeds.
+
+MoneyTag infrastructure — access and usage
+The token reads migration history, database metadata and connection details. Database read access can also expose application data. Keep this credential private.
+An explicitly authorized run infra reset-migrations uses the separate database administrator password to delete application data and install the schema. Creating this token does not run a reset.

@@ -454,15 +454,7 @@ export const vaultPreferencesSchema = schema.LoroMap({
         defaultValue: DEFAULT_AUTOMATION_CREATION_PREFERENCE
     }),
     /** Default currency for new accounts and imports (ISO 4217 code) */
-    defaultCurrency: richSchema.CurrencyCode({ defaultValue: DEFAULT_CURRENCY }),
-    /**
-     * In-code CRDT migration version for the HS-007 (P17A) legacy-automation -> field-rule
-     * migration. Absent/0 = not yet migrated; 1 = the migration has run. This marker makes the
-     * migration run exactly once so re-hydration never re-derives (and never resurrects a
-     * user-deleted) rule. The server never sees rule plaintext; this is purely in-code versioning.
-     * Defaults to 0 (not yet migrated) on vaults that predate this field.
-     */
-    automationRulesMigrationVersion: schema.Number({ defaultValue: 0 })
+    defaultCurrency: richSchema.CurrencyCode({ defaultValue: DEFAULT_CURRENCY })
 });
 
 // ============================================

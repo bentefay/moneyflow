@@ -16,7 +16,7 @@
  *
  * Gating the write on this acceptance marker is what keeps an ordinary re-open
  * (an already-linked member, or a member added out-of-band by a test fixture)
- * from emitting a redundant synced `vault_ops` op that would perturb live-sync
+ * from emitting a redundant synced `vault_updates` op that would perturb live-sync
  * timing for every already-linked member.
  */
 

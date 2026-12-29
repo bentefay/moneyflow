@@ -124,31 +124,11 @@ function logError(path: string | undefined, error: TRPCError) {
     const { level, category, isOperational } = categorizeError(error);
     const timestamp = Temporal.Now.instant().toString();
 
-    const logData = {
-        timestamp,
-        path: path ?? "<no-path>",
-        code: error.code,
-        category,
-        message: error.message,
-        isOperational,
-        ...(process.env.NODE_ENV === "development" && {
-            stack: error.stack,
-            cause: error.cause instanceof Error ? error.cause.message : undefined
-        })
-    };
-
-    // Always log errors, adjust format based on environment
-    if (process.env.NODE_ENV === "production") {
-        // Structured JSON for log aggregation
-        console[level](JSON.stringify(logData));
-    } else {
-        // Human-readable for development
-        const emoji = level === "error" ? "❌" : level === "warn" ? "⚠️" : "ℹ️";
-        console[level](`${emoji} tRPC failed on ${path ?? "<no-path>"}: ${error.message}`);
-        if (error.cause instanceof Error) {
-            console[level](`   Cause: ${error.cause.message}`);
-        }
-    }
+    // Neither error messages nor unknown paths are safe log fields. Both can contain client data.
+    const procedure = path && Object.hasOwn(appRouter._def.procedures, path) ? path : "unknown";
+    console[level](
+        JSON.stringify({ timestamp, procedure, code: error.code, category, isOperational })
+    );
 }
 
 /**

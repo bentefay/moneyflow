@@ -6,7 +6,7 @@ CREATE TABLE "public"."vault_updates_legacy" (
   "encrypted_data"        text                     NOT NULL,
   "author_pubkey_hash"    text                     NOT NULL,
   "created_at"            timestamp with time zone DEFAULT now(),
-  CONSTRAINT "vault_updates_pkey" PRIMARY KEY (id),
+  CONSTRAINT "vault_updates_legacy_pkey" PRIMARY KEY (id),
   CONSTRAINT "vault_updates_legacy_vault_id_fkey" FOREIGN KEY (vault_id) REFERENCES public.vaults(id) ON DELETE RESTRICT
 );
 
@@ -24,7 +24,7 @@ CREATE POLICY "Direct API access denied" ON "public"."vault_updates_legacy"
 
 COMMENT ON COLUMN "public"."vault_updates_legacy"."encrypted_data" IS 'XChaCha20-Poly1305 encrypted Loro update bytes (base64)';
 
-COMMENT ON TABLE "public"."vault_updates_legacy" IS 'Read-only rollback quarantine. Every row is preserved in append-only vault_ops.';
+COMMENT ON TABLE "public"."vault_updates_legacy" IS 'Read-only rollback quarantine. Every row is preserved in append-only vault_updates.';
 
 REVOKE ALL ON TABLE "public"."vault_updates_legacy" FROM "postgres";
 

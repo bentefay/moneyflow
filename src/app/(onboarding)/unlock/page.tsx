@@ -1,5 +1,6 @@
 "use client";
 
+import { useQueryClient } from "@tanstack/react-query";
 import { Loader2 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
@@ -17,9 +18,25 @@ import { usePasskey } from "@/hooks/use-passkey";
 // Component
 // ============================================================================
 
+function unlockDestination() {
+    const fallback = "/transactions";
+    const path = new URLSearchParams(window.location.search).get("returnTo");
+    if (!path || !/^\/(?![/\\])/.test(path)) return fallback;
+    const destination = new URL(path, window.location.origin);
+    if (
+        destination.origin !== window.location.origin ||
+        destination.pathname.startsWith("//") ||
+        destination.pathname === "/unlock"
+    )
+        return fallback;
+    const fragment = destination.pathname.startsWith("/invite/") ? window.location.hash : "";
+    return destination.pathname + destination.search + fragment;
+}
+
 export default function UnlockPage() {
     const router = useRouter();
-    const { status, unlock, lock, error, clearError } = useIdentity();
+    const queryClient = useQueryClient();
+    const { status, unlock, error, clearError } = useIdentity();
     const { capability, error: passkeyError, unlockWithPasskey } = usePasskey();
 
     const [unlocking, setUnlocking] = useState<"phrase" | "passkey" | null>(null);
@@ -33,7 +50,7 @@ export default function UnlockPage() {
     useEffect(() => {
         // An in-flight unlock owns its navigation.
         if (restoringSession) {
-            router.replace("/transactions");
+            router.replace(unlockDestination());
         }
     }, [restoringSession, router]);
 
@@ -44,7 +61,7 @@ export default function UnlockPage() {
             clearError();
             try {
                 await unlock(phrase);
-                router.replace("/transactions");
+                router.replace(unlockDestination());
             } catch {
                 setPhase("closing");
                 setUnlocking(null);
@@ -57,16 +74,16 @@ export default function UnlockPage() {
         setUnlocking("passkey");
         setPhase("pending");
         try {
-            // Discard the previous session, active vault and React Query cache before
-            // the passkey installs a different identity. Keep WebAuthn in the click task.
-            lock();
+            // Start WebAuthn in the click task. Preserve the preferred vault ID for
+            // reconciliation against the newly authenticated identity's memberships.
             await unlockWithPasskey();
-            router.replace("/transactions");
+            queryClient.clear();
+            router.replace(unlockDestination());
         } catch {
             setPhase("closing");
             setUnlocking(null);
         }
-    }, [lock, router, setPhase, unlockWithPasskey]);
+    }, [queryClient, router, setPhase, unlockWithPasskey]);
 
     return (
         <AuroraBackground stars intensity={0.6}>

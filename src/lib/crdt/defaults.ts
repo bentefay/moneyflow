@@ -166,8 +166,7 @@ export function getDefaultVaultState(options?: DefaultVaultStateOptions): VaultI
             name: DEFAULT_VAULT_NAME,
             automationCreationPreference: DEFAULT_AUTOMATION_CREATION_PREFERENCE,
             defaultCurrency: currency,
-            lastPaste: undefined,
-            automationRulesMigrationVersion: 0
+            lastPaste: undefined
         }
     };
 }
@@ -215,8 +214,7 @@ export function initializeVaultDefaults(
             name: DEFAULT_VAULT_NAME,
             automationCreationPreference: DEFAULT_AUTOMATION_CREATION_PREFERENCE,
             defaultCurrency: currency,
-            lastPaste: undefined,
-            automationRulesMigrationVersion: 0
+            lastPaste: undefined
         };
     }
 }

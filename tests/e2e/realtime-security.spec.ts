@@ -2,7 +2,7 @@ import { expect, test } from "@playwright/test";
 
 import {
     activateTransactionEditor,
-    awaitVaultPersistence,
+    goToTags,
     createNewIdentity,
     expectTransactionCellDisplay,
     goToImportNew,
@@ -23,7 +23,7 @@ import {
 const importedDescription = "Realtime encrypted import";
 const editedDescription = "Realtime encrypted edit";
 
-test("private vault_ops push synchronizes import, edit and delete and stops after removal", async ({
+test("private vault_updates push synchronizes import, edit and delete and stops after removal", async ({
     browser
 }, testInfo) => {
     test.setTimeout(120_000);
@@ -66,9 +66,7 @@ test("private vault_ops push synchronizes import, edit and delete and stops afte
 
         await test.step("join the same encrypted vault in two real browser contexts", async () => {
             await goToTransactions(owner);
-            // The member's own vault creation may still be queued for encryption here.
-            await awaitVaultPersistence(member);
-            await member.goto("/transactions");
+            await goToTransactions(member);
             await expect(member.getByTestId("transaction-table-toolbar")).toBeVisible({
                 timeout: 15_000
             });
@@ -182,10 +180,7 @@ test("private vault_ops push synchronizes import, edit and delete and stops afte
 
         await test.step("remove membership and deny future payloads safely", async () => {
             await removeFixtureMember(fixture.memberHash, fixture.vaultId);
-            // The owner has been writing transactions in this document; do not tear it down while
-            // any of those writes are still queued for encryption.
-            await awaitVaultPersistence(owner);
-            await owner.goto("/tags");
+            await goToTags(owner);
             await expect(owner.getByRole("button", { name: /add tag/i })).toBeVisible();
             await owner.getByRole("button", { name: /add tag/i }).click();
             await owner.getByPlaceholder("Enter tag name").fill("Removed member must not receive");

@@ -1,11 +1,23 @@
 import { execFileSync } from "node:child_process";
+import { randomBytes } from "node:crypto";
 import { readFileSync } from "node:fs";
 
 import type { Page, Request, WebSocket } from "@playwright/test";
 import { createClient } from "@supabase/supabase-js";
 
-import { base64ToPrivateKey } from "@/lib/crypto/keypair";
+import { computePubkeyHash } from "@/lib/crypto/identity";
+import {
+    base64ToPrivateKey,
+    deriveKeysFromSeed,
+    initCrypto,
+    publicKeyToBase64
+} from "@/lib/crypto/keypair";
 import { unwrapKeyFromBase64, wrapKeyToBase64 } from "@/lib/crypto/keywrap";
+import { mnemonicToMasterSeed } from "@/lib/crypto/seed";
+
+import { localDatabaseContainer } from "../../local-project";
+import { fixturePhrase } from "./auth";
+import { reloadPage } from "./persistence";
 
 interface BrowserIdentitySession {
     pubkeyHash: string;
@@ -58,7 +70,7 @@ export interface RealtimeCatchUpCounts {
 }
 
 export interface LivePushSuppression {
-    /** Starts dropping server-to-page `vault_ops` pushes while leaving the channel joined. */
+    /** Starts dropping server-to-page `vault_updates` pushes while leaving the channel joined. */
     start(): void;
     /** Number of pushes withheld so far, proving the update really was missed. */
     suppressedCount(): number;
@@ -268,7 +280,7 @@ export function observeRealtimeRuntimeProblems(page: Page): {
 }
 
 /**
- * Routes Realtime before navigation so selected live `vault_ops` pushes can be withheld on demand.
+ * Routes Realtime before navigation so selected live `vault_updates` pushes can be withheld on demand.
  * Frame bodies are never returned to callers; suppression tests must disable Playwright tracing so
  * the browser runner cannot retain them in retry artifacts.
  */
@@ -282,7 +294,7 @@ export async function suppressLiveVaultOpsPushes(page: Page): Promise<LivePushSu
         server.onMessage((message) => {
             const text = typeof message === "string" ? message : message.toString("utf8");
             const isVaultOpsPush =
-                text.includes('"postgres_changes"') && text.includes('"table":"vault_ops"');
+                text.includes('"postgres_changes"') && text.includes('"table":"vault_updates"');
             if (suppressing && isVaultOpsPush) {
                 suppressed += 1;
                 return;
@@ -307,23 +319,6 @@ function isUnknownRecord(value: unknown): value is Record<string, unknown> {
     return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-function parseIdentitySession(value: string | null): BrowserIdentitySession {
-    const parsed: unknown = value ? JSON.parse(value) : null;
-    if (
-        !isUnknownRecord(parsed) ||
-        typeof parsed.pubkeyHash !== "string" ||
-        typeof parsed.encPublicKey !== "string" ||
-        typeof parsed.encSecretKey !== "string"
-    ) {
-        throw new Error("Browser identity session is unavailable");
-    }
-    return {
-        pubkeyHash: parsed.pubkeyHash,
-        encPublicKey: parsed.encPublicKey,
-        encSecretKey: parsed.encSecretKey
-    };
-}
-
 function localEnvironment(): Readonly<Record<string, string>> {
     const entries = readFileSync(".env.local", "utf8")
         .split(/\r?\n/)
@@ -345,10 +340,52 @@ export function createAdminClient() {
     });
 }
 
+/** Service fixtures must use the same identity-scoped reads as the application. */
+export async function readFixtureMembership(
+    admin: ReturnType<typeof createAdminClient>,
+    pubkeyHash: string,
+    vaultId: string
+) {
+    const { data, error } = await admin
+        .rpc("read_vault_memberships", {
+            p_pubkey_hash: pubkeyHash,
+            p_vault_id: vaultId
+        })
+        .single();
+    if (
+        error ||
+        !isUnknownRecord(data) ||
+        data.vault_id !== vaultId ||
+        typeof data.encrypted_vault_key !== "string" ||
+        typeof data.key_version !== "number"
+    ) {
+        throw new Error("Membership row is unavailable for the requested identity");
+    }
+    return {
+        encryptedVaultKey: data.encrypted_vault_key,
+        keyVersion: data.key_version,
+        genesisOpId: typeof data.genesis_op_id === "string" ? data.genesis_op_id : null
+    };
+}
+
 export async function readBrowserIdentity(page: Page): Promise<BrowserIdentitySession> {
-    return parseIdentitySession(
-        await page.evaluate(() => sessionStorage.getItem("moneyflow_session"))
-    );
+    await initCrypto();
+    const seed = await mnemonicToMasterSeed(fixturePhrase(page));
+    try {
+        const keys = deriveKeysFromSeed(seed);
+        try {
+            return {
+                pubkeyHash: computePubkeyHash(keys.signing.publicKey),
+                encPublicKey: publicKeyToBase64(keys.encryption.publicKey),
+                encSecretKey: Buffer.from(keys.encryption.privateKey).toString("base64")
+            };
+        } finally {
+            keys.signing.privateKey.fill(0);
+            keys.encryption.privateKey.fill(0);
+        }
+    } finally {
+        seed.fill(0);
+    }
 }
 
 export async function readActiveVaultId(page: Page): Promise<string> {
@@ -377,16 +414,9 @@ export async function shareActiveVaultWithMember(
     const vaultId = await readActiveVaultId(owner);
     const admin = createAdminClient();
 
-    const { data: ownerMembership, error: membershipError } = await admin
-        .from("vault_memberships")
-        .select("encrypted_vault_key")
-        .eq("vault_id", vaultId)
-        .eq("pubkey_hash", ownerIdentity.pubkeyHash)
-        .single();
-    if (membershipError || !ownerMembership) throw new Error("Owner fixture membership missing");
-
+    const ownerMembership = await readFixtureMembership(admin, ownerIdentity.pubkeyHash, vaultId);
     const vaultKey = await unwrapKeyFromBase64(
-        ownerMembership.encrypted_vault_key,
+        ownerMembership.encryptedVaultKey,
         ownerIdentity.encPublicKey,
         base64ToPrivateKey(ownerIdentity.encSecretKey)
     );
@@ -395,14 +425,36 @@ export async function shareActiveVaultWithMember(
         memberIdentity.encPublicKey,
         base64ToPrivateKey(memberIdentity.encSecretKey)
     );
-    const { error: insertError } = await admin.from("vault_memberships").insert({
-        vault_id: vaultId,
-        pubkey_hash: memberIdentity.pubkeyHash,
-        encrypted_vault_key: memberWrappedKey,
-        role: "member",
-        enc_public_key: memberIdentity.encPublicKey
-    });
-    if (insertError) throw new Error("Member transport fixture could not be created");
+    // Transport fixtures use fresh, unrotated vaults. Exercise the scoped membership
+    // RPCs with one-use synthetic identifiers without issuing a redeemable browser link.
+    const invite = {
+        p_vault_id: vaultId,
+        p_role: "member",
+        p_invite_pubkey: randomBytes(32).toString("base64"),
+        p_redemption_pubkey: randomBytes(32).toString("base64"),
+        p_encrypted_vault_key: memberWrappedKey
+    };
+    const { data: created, error: createError } = await admin
+        .rpc("create_vault_invite", {
+            ...invite,
+            p_owner_pubkey_hash: ownerIdentity.pubkeyHash,
+            p_expiry_hours: 1,
+            p_confirm_owner: false,
+            p_key_version: ownerMembership.keyVersion
+        })
+        .single();
+    if (createError || !isUnknownRecord(created) || typeof created.id !== "string") {
+        throw new Error("Member transport invitation could not be created");
+    }
+    const { error: acceptError } = await admin
+        .rpc("accept_vault_invite", {
+            ...invite,
+            p_invite_id: created.id,
+            p_pubkey_hash: memberIdentity.pubkeyHash,
+            p_enc_public_key: memberIdentity.encPublicKey
+        })
+        .single();
+    if (acceptError) throw new Error("Member transport fixture could not be created");
 
     await member.evaluate((selectedVaultId) => {
         localStorage.setItem(
@@ -410,6 +462,9 @@ export async function shareActiveVaultWithMember(
             JSON.stringify({ id: selectedVaultId, name: "Shared Vault" })
         );
     }, vaultId);
+    await reloadPage(member);
+    if ((await readActiveVaultId(member)) !== vaultId)
+        throw new Error("Shared vault was not selected");
 
     return {
         vaultId,
@@ -419,15 +474,7 @@ export async function shareActiveVaultWithMember(
 }
 
 export async function countRealtimeGrants(pubkeyHash: string, vaultId: string): Promise<number> {
-    const admin = createAdminClient();
-    const { count, error } = await admin
-        .from("realtime_grants")
-        .select("id", { count: "exact", head: true })
-        .eq("pubkey_hash", pubkeyHash)
-        .eq("vault_id", vaultId)
-        .eq("purpose", "sync");
-    if (error) throw new Error("Realtime grant fixture query failed");
-    return count ?? 0;
+    return (await getRealtimeGrantAggregates(pubkeyHash, vaultId)).sync.total;
 }
 
 /** Returns sanitized lifecycle aggregates without grant, identity or vault identifiers. */
@@ -461,7 +508,7 @@ export async function getRealtimeGrantAggregates(
             [
                 "exec",
                 "-i",
-                "supabase_db_moneyflow",
+                localDatabaseContainer,
                 "psql",
                 "-U",
                 "postgres",
@@ -518,13 +565,13 @@ export function getRealtimeSubscriptionCounts(vaultId: string): RealtimeSubscrip
                      AND grant_row.expires_at > clock_timestamp()
                      AND vault.deleted_at IS NULL
                      AND subscription.claims ->> 'role' = 'authenticated'
-                     AND subscription.claims ->> 'realtime_table' = 'vault_ops'
+                     AND subscription.claims ->> 'realtime_table' = 'vault_updates'
                      AND subscription.claims ->> 'realtime_purpose' = 'sync'
                      AND subscription.claims ->> 'realtime_topic' =
                          'vault:' || grant_row.vault_id::text || ':sync'
                ))::integer
         FROM realtime.subscription subscription
-        WHERE subscription.entity = 'public.vault_ops'::regclass
+        WHERE subscription.entity = 'public.vault_updates'::regclass
           AND subscription.claims ->> 'vault_id' = '${vaultId}'
     ) TO STDOUT WITH (FORMAT csv);`;
     let output: string;
@@ -534,7 +581,7 @@ export function getRealtimeSubscriptionCounts(vaultId: string): RealtimeSubscrip
             [
                 "exec",
                 "-i",
-                "supabase_db_moneyflow",
+                localDatabaseContainer,
                 "psql",
                 "-U",
                 "postgres",
@@ -565,10 +612,9 @@ export async function removeFixtureMember(
     vaultId: string
 ): Promise<void> {
     const admin = createAdminClient();
-    const { error } = await admin
-        .from("vault_memberships")
-        .delete()
-        .eq("pubkey_hash", memberPubkeyHash)
-        .eq("vault_id", vaultId);
-    if (error) throw new Error("Realtime member fixture removal failed");
+    const { data, error } = await admin.rpc("leave_vault", {
+        p_pubkey_hash: memberPubkeyHash,
+        p_vault_id: vaultId
+    });
+    if (error || data !== true) throw new Error("Realtime member fixture removal failed");
 }

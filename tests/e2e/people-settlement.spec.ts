@@ -31,6 +31,7 @@ import {
     goToTransactions,
     reloadPage
 } from "./helpers";
+import { unlockFixture } from "./helpers/auth";
 import {
     addAccount,
     addEmptyTransaction,
@@ -69,7 +70,7 @@ test.use({ timezoneId: "America/New_York" });
 /**
  * Pre-existing local-stack transport noise, not attributable to the settlement surface.
  *
- * The dev `webServer` intermittently rejects `sync.pushOps` with "Request authentication failed",
+ * The dev `webServer` intermittently rejects `sync.pushUpdates` with "Request authentication failed",
  * which the sync manager reports through `console.error`. It originates in
  * `src/lib/sync/manager.ts` and `src/components/providers/vault-provider.tsx`, is unrelated to any
  * People/settlement code path, and reproduces on the pre-existing suite. Everything else is fatal.
@@ -862,6 +863,7 @@ test.describe("View transaction deep link", () => {
         // behind have to be durable before it fires.
         await awaitVaultPersistence(page);
         await page.goto(`/transactions?transaction=${encodeURIComponent(transactionId)}`);
+        await unlockFixture(page);
         await expect(rowById(page, transactionId)).toHaveAttribute("aria-selected", "true");
     }
 

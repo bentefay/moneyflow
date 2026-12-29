@@ -118,7 +118,7 @@ export function storedTransactionDescriptionAliasId(transactionId: string): stri
 /** Description aliases exposed to the real page by the fake vault context. */
 export const vaultDescriptionAliases = { current: {} as Record<string, unknown> };
 
-/** Every `updateTransaction` the page issued, so a bulk action's true reach can be measured. */
+/** Every status change the page issued, so a bulk action's true reach can be measured. */
 export const statusUpdates: Array<{ id: string; statusId: string }> = [];
 export const notesUpdates: Array<{ id: string; notes: string }> = [];
 
@@ -244,6 +244,23 @@ export async function createCrdtContextMock() {
         vault.revision += 1;
         for (const listener of vault.listeners) listener();
     };
+    const applyUpdates = (
+        locations: readonly UpdateTransactionInput["location"][],
+        updates: UpdateTransactionInput["updates"]
+    ) => {
+        for (const location of locations) {
+            if (updates.statusId != null) {
+                statusUpdates.push({ id: location.transactionId, statusId: updates.statusId });
+            }
+            if (updates.notes != null) {
+                notesUpdates.push({ id: location.transactionId, notes: updates.notes });
+            }
+            updateStoredTransaction(vault.store, { location, updates });
+        }
+        publishStore(vault.store);
+    };
+    const applyUpdate = (input: UpdateTransactionInput) =>
+        applyUpdates([input.location], input.updates);
     const useVaultActionMock =
         (
             updater: (
@@ -389,25 +406,8 @@ export async function createCrdtContextMock() {
         useRulePopulation: () => noRules,
         useTransactionActions: () => ({
             insertTransaction: noop,
-            updateTransaction: useCallback((input: UpdateTransactionInput) => {
-                if (input.updates.statusId != null) {
-                    statusUpdates.push({
-                        id: input.location.transactionId,
-                        statusId: input.updates.statusId
-                    });
-                }
-                if (input.updates.notes != null) {
-                    notesUpdates.push({
-                        id: input.location.transactionId,
-                        notes: input.updates.notes
-                    });
-                }
-                const store = vault.store;
-                updateStoredTransaction(store, input);
-                vault.store = { ...store };
-                vault.revision += 1;
-                for (const listener of vault.listeners) listener();
-            }, []),
+            updateTransaction: applyUpdate,
+            updateTransactions: applyUpdates,
             setTransactionAllocation: useCallback(
                 (input: SetTransactionAllocationInput): AllocationBoundaryResult => {
                     transactionAllocationCalls.push(input);

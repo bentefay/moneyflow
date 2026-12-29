@@ -15,6 +15,7 @@ import {
     encPublicKeySchema,
     encryptedVaultKeySchema,
     vaultIdSchema,
+    keyVersionSchema,
     vaultRoleSchema
 } from "./vault";
 
@@ -61,50 +62,6 @@ export type MembershipListOutput = z.infer<typeof membershipListOutput>;
 // Membership Remove
 // ============================================================================
 
-/**
- * Remove a member from a vault (owner only).
- *
- * After removal, the vault must be re-keyed to prevent the removed
- * member from accessing future updates:
- * 1. Generate new vault key
- * 2. Re-encrypt vault snapshot with new key
- * 3. Wrap new key for all remaining members using their enc_public_key
- * 4. Push re-key update to server
- */
-export const membershipRemoveInput = z.object({
-    vaultId: vaultIdSchema,
-    /** pubkey_hash of the member to remove */
-    pubkeyHash: z.string().regex(/^[a-f0-9]{64}$/, "pubkeyHash is invalid")
-});
-
-export type MembershipRemoveInput = z.infer<typeof membershipRemoveInput>;
-
-export const membershipRemoveOutput = z.object({
-    success: z.boolean(),
-    /** Remaining members who need new vault keys */
-    remainingMembers: z.array(
-        z.object({
-            pubkeyHash: z.string().regex(/^[a-f0-9]{64}$/),
-            encPublicKey: z.string()
-        })
-    )
-});
-
-export type MembershipRemoveOutput = z.infer<typeof membershipRemoveOutput>;
-
-// ============================================================================
-// Membership Re-key
-// ============================================================================
-
-/**
- * Update vault keys after re-keying.
- *
- * After removing a member, the client must:
- * 1. Generate new vault key
- * 2. Re-encrypt CRDT snapshot with new key
- * 3. Wrap new key for each remaining member
- * 4. Submit wrapped keys via this procedure
- */
 export const membershipRekeyInput = z.object({
     vaultId: vaultIdSchema,
     /** New wrapped vault keys for each remaining member */
@@ -126,8 +83,15 @@ export const membershipRekeyInput = z.object({
 
 export type MembershipRekeyInput = z.infer<typeof membershipRekeyInput>;
 
-export const membershipRekeyOutput = z.object({
-    success: z.boolean()
+/** A removal must carry the complete replacement roster and encrypted history link. */
+export const membershipRemoveInput = membershipRekeyInput.extend({
+    pubkeyHash: z.string().regex(/^[a-f0-9]{64}$/),
+    expectedKeyVersion: keyVersionSchema,
+    encryptedPreviousVaultKey: encryptedVaultKeySchema
 });
-
-export type MembershipRekeyOutput = z.infer<typeof membershipRekeyOutput>;
+export type MembershipRemoveInput = z.infer<typeof membershipRemoveInput>;
+export const membershipRemoveOutput = z.object({
+    success: z.boolean(),
+    keyVersion: keyVersionSchema
+});
+export type MembershipRemoveOutput = z.infer<typeof membershipRemoveOutput>;

@@ -1,0 +1,11 @@
+Pulumi Cloud access token read through the 1Password SDK by run infra; Pulumi login uses a private temporary runtime directory rather than the user's normal credentials file.
+
+How to create or rotate:
+1. Go to https://app.pulumi.com (avatar > Personal access tokens) and create a token.
+2. Description: see the token name field above. Expiry: 90 days.
+3. Paste the token into the credential field of this item and set this item's expires date.
+4. Do not run pulumi login. If you did, run pulumi logout to delete the saved token.
+5. When rotating: confirm Pulumi still works, then delete the old token in Pulumi Cloud.
+
+MoneyTag infrastructure — access and usage
+Used by: run infra to authenticate to Pulumi Cloud and read/update the production Pulumi stack. This token does not decrypt stack secrets; the separate Pulumi Passphrase does.

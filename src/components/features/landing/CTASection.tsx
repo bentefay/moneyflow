@@ -7,9 +7,10 @@
  */
 
 import { ArrowRight } from "lucide-react";
-import Link from "next/link";
 
 import { Button } from "@/components/ui/button";
+
+import { AppEntryLink } from "./AppEntryLink";
 
 export function CTASection() {
     return (
@@ -30,10 +31,10 @@ export function CTASection() {
                                 size="lg"
                                 className="h-12 rounded-full bg-white px-8 text-violet-600 hover:bg-violet-50"
                             >
-                                <Link href="/new-user">
+                                <AppEntryLink href="/new-user">
                                     Create a vault
                                     <ArrowRight className="ml-2 h-4 w-4" aria-hidden="true" />
-                                </Link>
+                                </AppEntryLink>
                             </Button>
                         </div>
                         <p className="mt-6 text-sm text-white">

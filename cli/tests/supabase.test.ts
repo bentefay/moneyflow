@@ -69,11 +69,15 @@ describe("declarative schema", () => {
                     throw new Error("Expected a private project");
                 const project = path.join(directory, "supabase");
                 expect(
-                    existsSync(path.join(project, "schemas", "public", "tables", "vault_ops.sql"))
+                    existsSync(
+                        path.join(project, "schemas", "public", "tables", "vault_updates.sql")
+                    )
                 ).toBe(true);
-                expect(existsSync(path.join(project, "migrations", "001_initial_schema.sql"))).toBe(
-                    true
-                );
+                expect(
+                    existsSync(
+                        path.join(project, "migrations", "20261229123055_initial_schema.sql")
+                    )
+                ).toBe(true);
                 if (drift)
                     await writeFile(
                         path.join(project, "migrations", "20260101000000_schema_check.sql"),

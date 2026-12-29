@@ -7,12 +7,10 @@ CREATE OR REPLACE FUNCTION public.cleanup_expired_invites()
     DELETE FROM public.vault_invites WHERE expires_at < clock_timestamp();
 $function$;
 
-GRANT EXECUTE ON FUNCTION "public"."cleanup_expired_invites"() TO "service_role";
-
-COMMENT ON FUNCTION "public"."cleanup_expired_invites"() IS 'Deletes expired vault invites. Run periodically via pg_cron or Edge Function.';
+COMMENT ON FUNCTION "public"."cleanup_expired_invites"() IS 'Deletes expired vault invites. Run as postgres via pg_cron.';
 
 REVOKE ALL ON FUNCTION "public"."cleanup_expired_invites"() FROM "postgres";
 
 GRANT EXECUTE ON FUNCTION "public"."cleanup_expired_invites"() TO "postgres";
 
-REVOKE ALL ON FUNCTION "public"."cleanup_expired_invites"() FROM PUBLIC, "anon", "authenticated";
+REVOKE ALL ON FUNCTION "public"."cleanup_expired_invites"() FROM PUBLIC, "anon", "authenticated", "service_role";

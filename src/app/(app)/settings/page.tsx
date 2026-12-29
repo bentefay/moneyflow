@@ -8,6 +8,7 @@
 import { KeyRound, SlidersHorizontal } from "lucide-react";
 
 import { PasskeyManager } from "@/components/features/identity";
+import { SessionSettings } from "@/components/features/identity/SessionSettings";
 import { AccessMembersSection } from "@/components/features/vault/AccessMembersSection";
 import { VaultSettingsForm } from "@/components/features/vault/VaultSettingsForm";
 import { VaultPageHeader } from "@/components/features/VaultPageHeader";
@@ -53,20 +54,22 @@ export default function SettingsPage() {
                         </p>
                         <VaultSettingsForm />
                     </section>
-                    <div id="access" className="py-6">
-                        <AccessMembersSection />
-                    </div>
-                    <section id="recovery" className="space-y-4 py-6">
-                        <h2 className="flex items-center gap-2 text-lg font-semibold">
-                            <KeyRound aria-hidden="true" className="size-5" />
-                            Recovery and passkeys
-                        </h2>
-                        <p className="text-muted-foreground text-sm">
-                            Keep your 12 recovery words somewhere safe. You’ll need them if you lose
-                            access to your passkeys.
-                        </p>
-                        <PasskeyManager />
-                    </section>
+                    <SessionSettings>
+                        <div id="access" className="py-6">
+                            <AccessMembersSection />
+                        </div>
+                        <section id="recovery" className="space-y-4 py-6">
+                            <h2 className="flex items-center gap-2 text-lg font-semibold">
+                                <KeyRound aria-hidden="true" className="size-5" />
+                                Recovery and passkeys
+                            </h2>
+                            <p className="text-muted-foreground text-sm">
+                                Keep your 12 recovery words somewhere safe. You’ll need them if you
+                                lose access to your passkeys.
+                            </p>
+                            <PasskeyManager />
+                        </section>
+                    </SessionSettings>
                 </div>
             </div>
         </div>

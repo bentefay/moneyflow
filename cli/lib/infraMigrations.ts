@@ -2,7 +2,7 @@ import { z } from "zod";
 
 import { production, readManagementJson } from "../../infra/production";
 import type { ExitCode } from "./exec";
-import { resolveInfraSecrets } from "./infra";
+import { resolveDatabaseCredentials } from "./infra";
 import type { InfrastructureRequest } from "./infraRequest";
 
 // Fingerprint catalog definitions rather than printing function bodies or column defaults.
@@ -16,7 +16,13 @@ SELECT category, identity, md5(definition) AS fingerprint FROM (
  WHERE n.nspname='public' AND c.relkind IN ('r','p','v','m','S')
  UNION ALL
  SELECT 'column', table_name||'.'||column_name,
-   jsonb_build_array(data_type,udt_schema,udt_name,is_nullable,column_default,
+   jsonb_build_array(data_type,udt_schema,udt_name,is_nullable,
+     -- PostgreSQL omits the schema for visible functions. Only qualify the exact
+     -- extension function when the bare name resolves to that same function.
+     CASE WHEN column_default = 'uuid_generate_v4()'
+            AND pg_catalog.to_regprocedure('uuid_generate_v4()') =
+                pg_catalog.to_regprocedure('extensions.uuid_generate_v4()')
+          THEN 'extensions.uuid_generate_v4()' ELSE column_default END,
      ordinal_position,character_maximum_length)::text
  FROM information_schema.columns WHERE table_schema='public'
  UNION ALL
@@ -165,12 +171,9 @@ export const canReadLegacyCounts = (catalog: z.infer<typeof migrationCatalogSche
     catalog.some((row) => row.category === "column" && row.identity === "user_data.encrypted_data");
 
 export const inspectMigrations = async (request: InfrastructureRequest): Promise<ExitCode> => {
-    const resolution = await resolveInfraSecrets(request);
-    if (resolution.kind !== "resolved") {
-        console.error("Migration inspection: could not obtain infrastructure credentials.");
-        return 1;
-    }
-    const token = resolution.secrets.program.supabaseAccessToken;
+    const secrets = await resolveDatabaseCredentials(request, async () => ({}));
+    if (!secrets) return 1;
+    const token = secrets.supabaseAccessToken;
     try {
         const history = historySchema.safeParse(
             await readManagementJson(
@@ -193,13 +196,18 @@ export const inspectMigrations = async (request: InfrastructureRequest): Promise
             })
         );
         const isLegacy = canReadLegacyCounts(catalog.data);
+        const updateTable = catalog.data.some(
+            (row) => row.category === "table" && row.identity === "vault_update_ranges"
+        )
+            ? "vault_updates"
+            : "vault_ops";
         const modernCountsQuery = `SELECT
           (SELECT count(*) FROM public.user_data) AS identities,
           0 AS nonempty_legacy_user_blobs, 0 AS legacy_user_blob_bytes,
           (SELECT count(*) FROM public.vaults) AS vaults,
           (SELECT count(*) FROM public.vault_memberships) AS memberships,
           (SELECT count(*) FROM public.vault_invites) AS invites,
-          (SELECT count(*) FROM public.vault_ops) AS ops,
+          (SELECT count(*) FROM public.${updateTable}) AS ops,
           (SELECT count(*) FROM public.vault_updates_legacy) AS legacy_updates,
           (SELECT count(*) FROM public.vault_snapshots) AS snapshots,
           0 AS deterministic_fallback_collisions;`;

@@ -1,0 +1,20 @@
+Supabase access token read by run infra through the 1Password SDK; scoped children receive credentials through private temporary files under the runtime directory when available, removed after use.
+
+How to create or rotate:
+1. Open https://supabase.com/dashboard/account/tokens and create a Scoped token named moneytag-pulumi.
+2. Select only production project jyzsetsvvhawrbmhzyas. Set expiry to 90 days. Start all permissions at No access.
+
+3. For Pulumi, set these seven permissions.
+   - Project settings: Read and write
+   - Database config: Read and write
+   - API keys: Read and write
+   - API key secrets: Read only
+   - Data API config: Read only
+   - Data API JWT secret: Read only
+   - Add-ons: Read only
+
+4. Leave all other permissions at No access.
+5. Generate the token, then save it in this item's existing credential field and update its expiry field.
+
+MoneyTag infrastructure — access and usage
+Used by: the explicit Pulumi Supabase provider to manage production project jyzsetsvvhawrbmhzyas, including its database password, and planned API keys/settings. This is not the application's Supabase secret key or the database password.

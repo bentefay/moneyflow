@@ -272,11 +272,9 @@ export const passkeyRouter = router({
             const { rpId } = resolveRelyingParty();
             const supabase = await createSupabaseClient();
 
-            const { data: existing, error } = await supabase
-                .from("passkey_credentials")
-                .select("credential_id, transports")
-                .eq("pubkey_hash", ctx.pubkeyHash)
-                .order("created_at", { ascending: true });
+            const { data: existing, error } = await supabase.rpc("read_passkey_credentials", {
+                p_pubkey_hash: ctx.pubkeyHash
+            });
 
             if (error) {
                 handleDatabaseError("passkey.startRegistration:list");
@@ -399,13 +397,10 @@ export const passkeyRouter = router({
             const claimed = await claimChallenge(input.challengeId, "authentication");
 
             const supabase = await createSupabaseClient();
-            const { data: stored, error } = await supabase
-                .from("passkey_credentials")
-                .select(
-                    "credential_id, public_key, counter, transports, wrapped_secret, wrap_version, pubkey_hash"
-                )
-                .eq("credential_id", input.response.id)
-                .maybeSingle();
+            const { data, error } = await supabase.rpc("read_passkey_for_authentication", {
+                p_credential_id: input.response.id
+            });
+            const stored = data?.[0];
 
             if (error) {
                 handleDatabaseError("passkey.finishAuthentication:lookup");
@@ -432,14 +427,20 @@ export const passkeyRouter = router({
                 rejectCeremony();
             }
 
-            const { error: recordError } = await supabase.rpc("record_passkey_authentication", {
-                p_credential_id: stored.credential_id,
-                p_counter: verification.authenticationInfo.newCounter
-            });
+            const { data: recorded, error: recordError } = await supabase.rpc(
+                "record_passkey_authentication",
+                {
+                    p_credential_id: stored.credential_id,
+                    p_counter: verification.authenticationInfo.newCounter
+                }
+            );
 
             if (recordError) {
                 handleDatabaseError("passkey.finishAuthentication:record");
             }
+
+            // Revocation can win the race between credential lookup and assertion verification.
+            if (recorded !== true) rejectCeremony();
 
             return {
                 wrappedSecret: stored.wrapped_secret,
@@ -455,11 +456,9 @@ export const passkeyRouter = router({
         .output(passkeyCredentialSummarySchema.array())
         .query(async ({ ctx }) => {
             const supabase = await createSupabaseClient();
-            const { data, error } = await supabase
-                .from("passkey_credentials")
-                .select("credential_id, label, created_at, last_used_at, transports, backed_up")
-                .eq("pubkey_hash", ctx.pubkeyHash)
-                .order("created_at", { ascending: true });
+            const { data, error } = await supabase.rpc("read_passkey_credentials", {
+                p_pubkey_hash: ctx.pubkeyHash
+            });
 
             if (error) {
                 handleDatabaseError("passkey.listCredentials:query");

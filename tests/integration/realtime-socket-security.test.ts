@@ -60,7 +60,7 @@ afterAll(() => {
     cleanUpVaultFixtures(createdVaultIds);
 });
 
-/** Subscribes with `token` and reports whether the server authorized the vault_ops stream. */
+/** Subscribes with `token` and reports whether the server authorized the vault_updates stream. */
 async function subscriptionIsAuthorized(
     targetVaultId: string,
     token: string,
@@ -77,13 +77,13 @@ async function subscriptionIsAuthorized(
 }
 
 describe("publication and table scope", () => {
-    it("publishes only the authoritative vault_ops table, never the legacy duplicate", () => {
+    it("publishes only the authoritative vault_updates table, never the legacy duplicate", () => {
         const published = runSql(
             "SELECT string_agg(tablename, ',' ORDER BY tablename) FROM pg_publication_tables WHERE pubname = 'supabase_realtime';"
         ).trim();
 
-        expect(published).toBe("vault_ops");
-        expect(published).not.toContain("vault_updates");
+        expect(published).toBe("vault_updates");
+        expect(published).not.toContain("vault_updates_legacy");
     });
 
     it("keeps the browser role unable to enumerate grants or memberships in SQL", () => {
@@ -153,7 +153,7 @@ describe("public-key-hash vault access controls minting", () => {
 });
 
 describe("live socket authorization", () => {
-    it("delivers a real encrypted vault_ops insert to an authorized owner socket", async () => {
+    it("delivers a real encrypted vault_updates insert to an authorized owner socket", async () => {
         const grant = rotateGrant(ownerHash, vaultId);
         const socket = openVaultOpsSocket(
             stack,
@@ -323,7 +323,7 @@ describe("live socket authorization", () => {
         ).resolves.toBe(false);
     }, 20_000);
 
-    it("rejects a table claim widened away from vault_ops", async () => {
+    it("rejects a table claim widened away from vault_updates", async () => {
         const grant = rotateGrant(ownerHash, vaultId);
 
         await expect(
@@ -370,7 +370,7 @@ describe("live socket authorization", () => {
 });
 
 describe("membership removal fails safe on a live socket", () => {
-    it("stops delivering vault_ops once membership is revoked, even with an unexpired token", async () => {
+    it("stops delivering vault_updates once membership is revoked, even with an unexpired token", async () => {
         const departingHash = testIdentityHash("departing-member");
         addVaultMember(vaultId, departingHash);
         const grant = rotateGrant(departingHash, vaultId);
@@ -406,15 +406,15 @@ describe("membership removal fails safe on a live socket", () => {
 });
 
 describe("the realtime grant is a read capability only", () => {
-    it("does not let the browser role write vault_ops in SQL", () => {
+    it("does not let the browser role write vault_updates in SQL", () => {
         const insertable = runSql(
-            "SELECT has_table_privilege('authenticated', 'public.vault_ops', 'INSERT');"
+            "SELECT has_table_privilege('authenticated', 'public.vault_updates', 'INSERT');"
         ).trim();
         const updatable = runSql(
-            "SELECT has_table_privilege('authenticated', 'public.vault_ops', 'UPDATE');"
+            "SELECT has_table_privilege('authenticated', 'public.vault_updates', 'UPDATE');"
         ).trim();
         const deletable = runSql(
-            "SELECT has_table_privilege('authenticated', 'public.vault_ops', 'DELETE');"
+            "SELECT has_table_privilege('authenticated', 'public.vault_updates', 'DELETE');"
         ).trim();
 
         expect([insertable, updatable, deletable]).toEqual(["f", "f", "f"]);
@@ -426,7 +426,7 @@ describe("the realtime grant is a read capability only", () => {
 
         const denial = runSqlExpectingDenial(
             `SELECT public.append_vault_ops('${vaultId}'::uuid, '${outsiderHash}',
-             '[{"id":"10000000-0000-4000-8000-0000000000aa","encrypted_data":"c3Bvb2Y=","version_vector":"e30="}]'::jsonb);`
+             '[{"id":"10000000-0000-4000-8000-0000000000aa","encrypted_data":"c3Bvb2Y=","ranges":[{"peerId":"1","start":0,"end":1}]}]'::jsonb);`
         );
 
         expect(denial).toBe("42501");

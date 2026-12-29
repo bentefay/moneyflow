@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 
 import {
+    administrationTokenReference,
     engineSecretReferences,
     programSecretReferences,
     programSecretsFileVariable
@@ -37,16 +38,16 @@ type ResolvedSecrets = {
     readonly program: Readonly<Record<keyof typeof programSecretReferences, string>>;
 };
 
-type Resolution =
-    | { readonly kind: "resolved"; readonly secrets: ResolvedSecrets }
+type Resolution<T> =
+    | { readonly kind: "resolved"; readonly secrets: T }
     | { readonly kind: "stopped"; readonly reason: string };
 
-/**
- * Gets the MoneyFlow service account token from the environment or a desktop dialog, and uses it
- * to resolve every secret. The token never leaves this function, so it is unreachable before
- * Pulumi starts.
- */
-export const resolveInfraSecrets = async (request: InfrastructureRequest): Promise<Resolution> => {
+type SecretResolver = (reference: string) => Promise<string>;
+
+const resolveWithServiceAccount = async <T>(
+    request: InfrastructureRequest,
+    read: (resolve: SecretResolver) => Promise<T>
+): Promise<Resolution<T>> => {
     const answer = await obtainInfrastructureToken(request);
     if (answer.kind === "cancelled") return { kind: "stopped", reason: "the prompt was cancelled" };
     if (answer.kind === "failed") {
@@ -69,33 +70,7 @@ export const resolveInfraSecrets = async (request: InfrastructureRequest): Promi
         });
         phase = "secret resolution";
         const resolve = (reference: string): Promise<string> => client.secrets.resolve(reference);
-        const [
-            pulumiAccessToken,
-            pulumiPassphrase,
-            githubToken,
-            vercelApiToken,
-            supabaseAccessToken,
-            supabaseDatabasePassword
-        ] = await Promise.all([
-            resolve(engineSecretReferences.pulumiAccessToken),
-            resolve(engineSecretReferences.pulumiPassphrase),
-            resolve(programSecretReferences.githubToken),
-            resolve(programSecretReferences.vercelApiToken),
-            resolve(programSecretReferences.supabaseAccessToken),
-            resolve(programSecretReferences.supabaseDatabasePassword)
-        ]);
-        return {
-            kind: "resolved",
-            secrets: {
-                engine: { pulumiAccessToken, pulumiPassphrase },
-                program: {
-                    githubToken,
-                    vercelApiToken,
-                    supabaseAccessToken,
-                    supabaseDatabasePassword
-                }
-            }
-        };
+        return { kind: "resolved", secrets: await read(resolve) };
     } catch (error) {
         // This SDK preserves only these three typed errors; all other codes become plain Error.
         // Never infer permission/network failures by parsing messages that may contain secrets.
@@ -113,6 +88,59 @@ export const resolveInfraSecrets = async (request: InfrastructureRequest): Promi
         };
     }
 };
+
+export const resolveInfraSecrets = (
+    request: InfrastructureRequest
+): Promise<Resolution<ResolvedSecrets>> =>
+    resolveWithServiceAccount(request, async (resolve) => {
+        const [
+            pulumiAccessToken,
+            pulumiPassphrase,
+            githubToken,
+            vercelApiToken,
+            supabaseAccessToken,
+            supabaseDatabasePassword
+        ] = await Promise.all([
+            resolve(engineSecretReferences.pulumiAccessToken),
+            resolve(engineSecretReferences.pulumiPassphrase),
+            resolve(programSecretReferences.githubToken),
+            resolve(programSecretReferences.vercelApiToken),
+            resolve(programSecretReferences.supabaseAccessToken),
+            resolve(programSecretReferences.supabaseDatabasePassword)
+        ]);
+        return {
+            engine: { pulumiAccessToken, pulumiPassphrase },
+            program: { githubToken, vercelApiToken, supabaseAccessToken, supabaseDatabasePassword }
+        };
+    });
+
+/** Resolve just the token for inspection. Only a reset needs the administrator password. */
+export const resolveDatabaseCredentials = async <T>(
+    request: InfrastructureRequest,
+    additional: (resolve: SecretResolver) => Promise<T>
+) => {
+    const result = await resolveWithServiceAccount(request, async (resolve) => {
+        const supabaseAccessToken = await resolve(administrationTokenReference);
+        if (
+            !supabaseAccessToken.trim() ||
+            supabaseAccessToken.trim() === "PLACEHOLDER_REPLACE_BEFORE_USE"
+        )
+            return undefined;
+        return { ...(await additional(resolve)), supabaseAccessToken };
+    });
+    if (result.kind !== "resolved" || !result.secrets) {
+        console.error(
+            "Database administration credentials unavailable. Check the MoneyTag Supabase Database Administration item."
+        );
+        return undefined;
+    }
+    return result.secrets;
+};
+
+export const resolveDeploymentInspection = (request: InfrastructureRequest) =>
+    resolveDatabaseCredentials(request, async (resolve) => ({
+        vercelApiToken: await resolve(programSecretReferences.vercelApiToken)
+    }));
 
 /**
  * A private directory for files Pulumi reads during one run. `XDG_RUNTIME_DIR` is RAM-backed and

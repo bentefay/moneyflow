@@ -13,13 +13,7 @@ export type VaultUserActionKind =
     | "import"
     | "mutation";
 
-export type VaultSystemOriginKind =
-    | "gc"
-    | "hydration"
-    | "maintenance"
-    | "migration"
-    | "remote"
-    | "sync";
+export type VaultSystemOriginKind = "gc" | "hydration" | "maintenance" | "remote" | "sync";
 
 export type VaultUserOrigin = `user:${VaultUserActionKind}`;
 export type VaultSystemOrigin = `system:${VaultSystemOriginKind}`;
@@ -28,7 +22,6 @@ const EXCLUDED_ORIGIN_PREFIXES: VaultSystemOrigin[] = [
     "system:gc",
     "system:hydration",
     "system:maintenance",
-    "system:migration",
     "system:remote",
     "system:sync"
 ];

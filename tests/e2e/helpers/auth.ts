@@ -6,6 +6,55 @@
 
 import { expect, type Page } from "@playwright/test";
 
+import { computePubkeyHash } from "@/lib/crypto/identity";
+import { base64ToPublicKey, initCrypto } from "@/lib/crypto/keypair";
+
+// Observe only the public signing header of the current document. A delegated
+// request has a temporary signer and is never proof of the permanent identity.
+const publicKeys = new WeakMap<Page, string>();
+
+export async function readSessionPubkeyHash(page: Page): Promise<string> {
+    await expect.poll(() => publicKeys.has(page)).toBe(true);
+    const publicKey = publicKeys.get(page);
+    if (!publicKey) throw new Error("No identity-signed request");
+    await initCrypto();
+    return computePubkeyHash(base64ToPublicKey(publicKey));
+}
+
+export function observeIdentityRequests(page: Page): void {
+    page.on("request", (request) => {
+        if (request.isNavigationRequest() && request.frame() === page.mainFrame()) {
+            publicKeys.delete(page);
+        }
+        const headers = request.headers();
+        if (
+            request.url().includes("/api/trpc/") &&
+            headers["x-pubkey"] &&
+            !headers["x-delegation-id"]
+        ) {
+            publicKeys.set(page, headers["x-pubkey"]);
+        }
+    });
+}
+
+// Only the test runner retains the generated synthetic phrase, never storage in the browser.
+// Each new document unlocks through the same signed flow as a returning user.
+const fixturePhrases = new WeakMap<Page, string>();
+
+export function fixturePhrase(page: Page): string {
+    const phrase = fixturePhrases.get(page);
+    if (!phrase) throw new Error("Missing synthetic onboarding fixture");
+    return phrase;
+}
+
+export async function unlockFixture(page: Page, source = page): Promise<void> {
+    const phrase = fixturePhrase(source);
+    await fillRecoveryPhraseCredential(page, phrase);
+    await page.getByTestId("unlock-button").click();
+    await page.waitForURL((url) => url.pathname !== "/unlock");
+    fixturePhrases.set(page, phrase);
+}
+
 /**
  * Complete the new user flow: generate seed phrase, confirm, and create account.
  * Returns the seed phrase words for potential later use (e.g., unlock tests).
@@ -65,6 +114,7 @@ export async function createNewIdentity(page: Page): Promise<string[]> {
         { timeout: 20000 }
     );
 
+    fixturePhrases.set(page, words.join(" "));
     return words;
 }
 
@@ -178,8 +228,10 @@ export async function enterSeedPhrase(
  * Clear session storage and local storage for a fresh start.
  */
 export async function clearSession(page: Page): Promise<void> {
+    fixturePhrases.delete(page);
     await page.evaluate(() => {
         sessionStorage.clear();
         localStorage.clear();
     });
+    await page.goto("/unlock");
 }

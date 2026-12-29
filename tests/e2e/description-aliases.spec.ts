@@ -11,7 +11,6 @@ import { expect, test } from "@playwright/test";
 import {
     activateTransactionEditor,
     transactionGridCell,
-    awaitVaultPersistence,
     createNewIdentity,
     expectTransactionCellDisplay,
     goToImportNew,
@@ -22,6 +21,7 @@ import {
     rowsWithDisplayedDescription,
     stableTransactionRow
 } from "./helpers";
+import { unlockFixture } from "./helpers/auth";
 import { addEmptyTransaction } from "./helpers/settlement";
 
 // ============================================================================
@@ -370,7 +370,7 @@ test.describe("Description Aliases", () => {
             await test.step("manual Add and alias edit retain distinct undo boundaries", async () => {
                 const pushedBodies: string[] = [];
                 page.on("request", (request) => {
-                    if (request.url().includes("sync.pushOps"))
+                    if (request.url().includes("sync.pushUpdates"))
                         pushedBodies.push(request.postData() ?? "");
                 });
                 const addedRowId = await addEmptyTransaction(page);
@@ -665,6 +665,7 @@ test.describe("Description Aliases", () => {
         const duplicatePagePromise = context.waitForEvent("page");
         await page.evaluate(() => window.open(window.location.href, "_blank"));
         const duplicate = await duplicatePagePromise;
+        await unlockFixture(duplicate, page);
         await expect(duplicate.getByTestId("transaction-table-toolbar")).toBeVisible({
             timeout: 15_000
         });
@@ -736,10 +737,7 @@ test.describe("Description Aliases", () => {
                 timeout: 15_000
             });
 
-            // The duplicate tab holds the same vault and has been merging the remote renames; its
-            // own local writes must be durable before this raw teardown.
-            await awaitVaultPersistence(duplicate);
-            await duplicate.goto("/transactions");
+            await goToTransactions(duplicate);
             await expectTransactionCellDisplay(duplicateFirstRow, "description", "Offline novel");
             await page.getByRole("button", { name: "Undo" }).click();
             await expectTransactionCellDisplay(firstRow, "description", "Concurrent original A");

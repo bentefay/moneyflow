@@ -7,6 +7,7 @@
 
 import { AlertTriangle, ArrowRight, CheckCircle2, KeyRound, Loader2, Sparkles } from "lucide-react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { type FormEvent, useCallback, useRef, useState } from "react";
 
 import {
@@ -46,6 +47,7 @@ type Step =
 // ============================================================================
 
 export default function NewUserPage() {
+    const router = useRouter();
     const { generateNew, registerIdentity, error } = useIdentity();
     const {
         capability,
@@ -151,8 +153,7 @@ export default function NewUserPage() {
         pendingIdentity.current = null;
         setMnemonic(null);
         setStep("complete");
-        // eslint-disable-next-line @next/next/no-location-assign-relative-destination -- a full document navigation clears the previous identity's in-memory state and React Query cache.
-        window.location.assign("/settings");
+        router.replace("/settings");
     };
 
     // -------------------------------------------------------------------------

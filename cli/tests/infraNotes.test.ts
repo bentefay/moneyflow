@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from "vitest";
 
 import {
     appendInfrastructureNotes,
+    databaseAdministrationNote,
     cleanAuditedNotes,
     sameItemExceptTitleNotesAndRevision,
     infrastructureNotes,
@@ -118,6 +119,39 @@ describe("infrastructure notes", () => {
         expect(access.put).not.toHaveBeenCalled();
     });
 
+    it("leaves all six current notes intact, including their setup instructions", async () => {
+        const access = fixture();
+        expect(infrastructureNotes).toHaveLength(6);
+        for (const [index, note] of infrastructureNotes.entries()) {
+            const id = String(index);
+            const target = access.values.get(id);
+            if (!target) throw new Error("missing fixture");
+            access.values.set(id, {
+                ...target,
+                title: note.title,
+                notes: note.template,
+                fields: target.fields.map((field) =>
+                    field.title === "token name" ? { ...field, value: "moneytag-pulumi" } : field
+                )
+            });
+        }
+        expect(await migrateInfrastructureItems(access, "vault")).toBe(0);
+        expect(await updateSupabaseInstructions(access, "vault")).toBe(0);
+        expect(access.put).not.toHaveBeenCalled();
+    });
+
+    it("leaves the separate administration item out of the six-item migration", async () => {
+        const access = fixture();
+        access.values.set("admin", {
+            ...item,
+            id: "admin",
+            title: "MoneyTag Supabase Database Administration"
+        });
+        expect(await migrateInfrastructureItems(access, "vault")).toBe(0);
+        expect(access.get).not.toHaveBeenCalledWith("vault", "admin");
+        expect(access.put).toHaveBeenCalledTimes(6);
+    });
+
     it("rejects collisions and unexpected active items before writing", async () => {
         const access = fixture();
         access.values.set("extra", { ...item, id: "extra", title: "MoneyTag GitHub" });
@@ -203,13 +237,19 @@ describe("infrastructure notes", () => {
         if (target == null) throw new Error("missing fixture");
         const notes =
             "User introduction.\nHow to create or rotate:\nOld steps.\n\nMoneyTag infrastructure — access and usage\nUsed for production.";
-        access.values.set("4", { ...target, title: "MoneyTag Supabase", notes });
+        access.values.set("4", { ...target, title: "MoneyTag Supabase for Pulumi", notes });
         expect(await updateSupabaseInstructions(access, "vault")).toBe(0);
         expect(access.put).toHaveBeenCalledTimes(1);
         expect(access.get.mock.calls.every((args) => args[1] === "4")).toBe(true);
         expect(access.values.get("4")?.fields).toEqual(target.fields);
         expect(access.values.get("4")?.notes).toContain("User introduction.");
         expect(access.values.get("4")?.notes).toContain("Add-ons: Read only");
+        for (const permission of ["Database", "Migrations", "Connection pooling"]) {
+            const entry = `\n   - ${permission}: Read only\n`;
+            expect(access.values.get("4")?.notes).not.toContain(entry);
+            expect(databaseAdministrationNote).toContain(entry);
+        }
+        expect(databaseAdministrationNote).toContain("separate database administrator password");
         expect(access.values.get("4")?.notes).toContain("Used for production.");
         access.put.mockClear();
         expect(await updateSupabaseInstructions(access, "vault")).toBe(0);

@@ -16,6 +16,7 @@ import {
 } from "@/lib/crypto/identity";
 import { deriveKeysFromSeed, initCrypto } from "@/lib/crypto/keypair";
 import { generateSeedPhrase, mnemonicToMasterSeed, validateSeedPhrase } from "@/lib/crypto/seed";
+import { clearSession, getSession } from "@/lib/crypto/session";
 
 // Mock sessionStorage for Node environment
 const mockSessionStorage = new Map<string, string>();
@@ -34,6 +35,7 @@ beforeAll(async () => {
 });
 
 beforeEach(() => {
+    clearSession();
     mockSessionStorage.clear();
 });
 
@@ -119,9 +121,9 @@ describe("createIdentity", () => {
         storeIdentitySession(identity);
 
         const stored = mockSessionStorage.get("moneyflow_session");
-        expect(stored).toBeDefined();
-
-        const session = JSON.parse(stored!);
+        expect(stored).toBeUndefined();
+        const session = getSession();
+        if (!session) throw new Error("Expected unlocked identity");
         expect(session.publicKey).toBeDefined();
         expect(session.secretKey).toBeDefined();
         expect(session.encPublicKey).toBeDefined();
@@ -168,9 +170,9 @@ describe("unlockWithSeed", () => {
         await unlockWithSeed(original.mnemonic);
 
         const stored = mockSessionStorage.get("moneyflow_session");
-        expect(stored).toBeDefined();
-
-        const session = JSON.parse(stored!);
+        expect(stored).toBeUndefined();
+        const session = getSession();
+        if (!session) throw new Error("Expected unlocked identity");
         expect(session.pubkeyHash).toBe(original.pubkeyHash);
     });
 

@@ -2,7 +2,7 @@
 // with a single install site, and re-exporting it invites application code to depend on it.
 export type { SyncManagerOptions, SyncState } from "./manager";
 export { createSyncManager, SyncManager } from "./manager";
-export type { LocalOp, LocalSnapshot, SyncMeta } from "./persistence";
+export type { LocalUpdate, LocalSnapshot, SyncMeta } from "./persistence";
 // Persistence layer for IndexedDB
 export {
     appendOp,

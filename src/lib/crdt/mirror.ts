@@ -5,7 +5,7 @@
  * The Mirror provides bidirectional sync between app state and the underlying LoroDoc.
  */
 
-import { LoroDoc, LoroMap } from "loro-crdt";
+import { LoroDoc } from "loro-crdt";
 import { Mirror } from "loro-mirror";
 
 import {
@@ -13,24 +13,10 @@ import {
     DEFAULT_CURRENCY,
     DEFAULT_VAULT_NAME
 } from "./defaults";
-import { migrateVaultAutomationsToFieldRules } from "./field-rules";
-import { migrateVaultSentinels } from "./migration";
+import { repairDescriptionAliases } from "./description-alias-repair";
 import { ensureMemberPerson } from "./person";
 import { type VaultState, vaultSchema } from "./schema";
 import { getVaultSystemOrigin } from "./undo";
-
-const LEGACY_MAINTENANCE_METADATA_ACCOUNT_KEY = "__moneyflow_gc_metadata__";
-
-/** Remove the revision-04 account-shaped marker before Mirror can enumerate transactions. */
-function cleanupLegacyVaultMaintenanceMetadata(doc: LoroDoc): boolean {
-    const transactions = doc.getMap("transactions");
-    if (!(transactions.get(LEGACY_MAINTENANCE_METADATA_ACCOUNT_KEY) instanceof LoroMap)) {
-        return false;
-    }
-    transactions.delete(LEGACY_MAINTENANCE_METADATA_ACCOUNT_KEY);
-    doc.commit({ origin: "system:gc", message: "__moneyflow_gc_commit_v1__" });
-    return true;
-}
 
 /**
  * Options for creating a vault mirror
@@ -67,8 +53,7 @@ export const DEFAULT_VAULT_STATE = {
         name: DEFAULT_VAULT_NAME,
         automationCreationPreference: DEFAULT_AUTOMATION_CREATION_PREFERENCE,
         defaultCurrency: DEFAULT_CURRENCY,
-        lastPaste: undefined,
-        automationRulesMigrationVersion: 0
+        lastPaste: undefined
     }
 } as const;
 
@@ -112,7 +97,6 @@ export function createVaultMirror(options: CreateVaultMirrorOptions = {}): {
     // Enable timestamp recording for version vectors
     // This allows server-side filtering of ops by timestamp
     doc.setRecordTimestamp(true);
-    cleanupLegacyVaultMaintenanceMetadata(doc);
 
     const mirror = new Mirror({
         doc,
@@ -124,8 +108,7 @@ export function createVaultMirror(options: CreateVaultMirrorOptions = {}): {
         checkStateConsistency
     });
 
-    migrateVaultSentinels(mirror);
-    migrateVaultAutomations(mirror);
+    mirror.setState(repairDescriptionAliases, { origin: getVaultSystemOrigin("hydration") });
 
     return { mirror, doc };
 }
@@ -144,7 +127,6 @@ export function createVaultMirrorFromSnapshot(
 ): { mirror: Mirror<typeof vaultSchema>; doc: LoroDoc } {
     const doc = new LoroDoc();
     doc.import(snapshot);
-    cleanupLegacyVaultMaintenanceMetadata(doc);
 
     // Enable timestamp recording for version vectors
     // This allows server-side filtering of ops by timestamp
@@ -159,28 +141,9 @@ export function createVaultMirrorFromSnapshot(
         checkStateConsistency: options.checkStateConsistency ?? false
     });
 
-    // Migrate legacy sentinel values (deletedAt: 0, behavior: "", currency: "")
-    // to undefined before any consumers read state
-    migrateVaultSentinels(mirror);
-    migrateVaultAutomations(mirror);
+    mirror.setState(repairDescriptionAliases, { origin: getVaultSystemOrigin("hydration") });
 
     return { mirror, doc };
-}
-
-/**
- * Run the one-shot legacy-automation -> field-rule migration (HS-007 / P17A) at hydration.
- *
- * Idempotent (guarded by a version marker in vault preferences) and deterministic (derived rule
- * ids converge across devices), so it is safe to invoke on every vault open. Runs under a
- * system:migration origin so it is excluded from the user undo history, matching sentinel repair.
- */
-export function migrateVaultAutomations(mirror: VaultMirror): void {
-    mirror.setState(
-        (draft: VaultState) => {
-            migrateVaultAutomationsToFieldRules(draft);
-        },
-        { origin: getVaultSystemOrigin("migration") }
-    );
 }
 
 function bytesEqual(left: Uint8Array, right: Uint8Array): boolean {
@@ -193,7 +156,6 @@ function bytesEqual(left: Uint8Array, right: Uint8Array): boolean {
  */
 export function repairHydratedVaultDocument(doc: LoroDoc): boolean {
     const before = doc.version().encode();
-    cleanupLegacyVaultMaintenanceMetadata(doc);
     const mirror = new Mirror({
         doc,
         schema: vaultSchema,
@@ -201,8 +163,7 @@ export function repairHydratedVaultDocument(doc: LoroDoc): boolean {
         validateUpdates: true
     });
     try {
-        migrateVaultSentinels(mirror);
-        migrateVaultAutomations(mirror);
+        mirror.setState(repairDescriptionAliases, { origin: getVaultSystemOrigin("hydration") });
     } finally {
         mirror.dispose();
     }

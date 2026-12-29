@@ -43,7 +43,7 @@ describe("isSignedTRPCOperationList", () => {
         [
             "a batch of operations",
             [
-                { path: "sync.pushOps", input: { json: { ops: [] } } },
+                { path: "sync.pushUpdates", input: { json: { ops: [] } } },
                 { path: "sync.getUpdates", input: [] }
             ]
         ],
@@ -290,7 +290,9 @@ describe("verifyRequest", () => {
 
     it("rejects a tampered nonce", async () => {
         const user = await createTestUser();
-        const body = [{ path: "sync.pushOps", input: { vaultId: crypto.randomUUID(), ops: [] } }];
+        const body = [
+            { path: "sync.pushUpdates", input: { vaultId: crypto.randomUUID(), ops: [] } }
+        ];
         const { headers } = await createSignedRequest(
             "POST",
             "/api/trpc",

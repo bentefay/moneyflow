@@ -17,6 +17,7 @@ declare global {
         moneyTagSeed?: {
             register(): Promise<{ phrase: string; hash: string }>;
             create(id: string, hashes: string[]): Promise<string>;
+            openInvite(link: string): void;
         };
     }
 }

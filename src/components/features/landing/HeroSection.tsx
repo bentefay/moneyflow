@@ -5,6 +5,7 @@ import Link from "next/link";
 
 import { Button } from "@/components/ui/button";
 
+import { AppEntryLink } from "./AppEntryLink";
 import { HouseholdPreview } from "./HouseholdPreview";
 
 import styles from "./Fold.module.css";
@@ -36,9 +37,9 @@ export function HeroSection() {
                             size="lg"
                             className="h-12 rounded-full bg-violet-700 px-6 text-white hover:bg-violet-800 dark:bg-violet-600 dark:hover:bg-violet-700"
                         >
-                            <Link href="/new-user">
+                            <AppEntryLink href="/new-user">
                                 Create a vault <ArrowRight aria-hidden="true" />
-                            </Link>
+                            </AppEntryLink>
                         </Button>
                         <Link
                             className="py-3 text-sm font-semibold underline underline-offset-4"

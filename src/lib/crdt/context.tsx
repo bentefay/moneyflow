@@ -1015,6 +1015,7 @@ import {
     swapDuplicate as swapDup,
     type DuplicateGroup,
     resolveDuplicateGroups,
+    type TransactionLocation,
     type UnnestDuplicateInput,
     type UpdateTransactionInput,
     unnestDuplicate as unnestDup
@@ -1037,6 +1038,45 @@ export function useTransactionActions() {
         (state, input: UpdateTransactionInput) => updateDescriptionAliasedTransaction(state, input),
         [],
         "edit"
+    );
+
+    // Keep the entire selection inside one mirror commit and one undo boundary.
+    const updateTransactions = useInternalVaultAction(
+        (
+            state,
+            locations: readonly TransactionLocation[],
+            updates: Pick<
+                UpdateTransactionInput["updates"],
+                "tagIds" | "notes" | "statusId" | "amount"
+            >
+        ) => {
+            for (const location of locations) {
+                updateDescriptionAliasedTransaction(state, { location, updates });
+            }
+        },
+        [],
+        "edit"
+    );
+
+    const moveTransactionsToAccount = useInternalVaultAction(
+        (state, locations: readonly TransactionLocation[], newAccountId: string) => {
+            for (const location of locations) {
+                if (location.accountId === newAccountId) continue;
+                moveTx(state.transactions, { location, newAccountId, newDate: location.date });
+            }
+        },
+        [],
+        "edit"
+    );
+
+    const deleteTransactions = useInternalVaultAction(
+        (state, locations: readonly TransactionLocation[]) => {
+            for (const location of locations) {
+                deleteDescriptionAliasedTransaction(state, { location });
+            }
+        },
+        [],
+        "delete"
     );
 
     const setTransactionAllocation = useInternalVaultAction(
@@ -1099,6 +1139,9 @@ export function useTransactionActions() {
         replaceTransactionAllocations,
         setTransactionAllocation,
         updateTransaction,
+        updateTransactions,
+        moveTransactionsToAccount,
+        deleteTransactions,
         moveTransaction,
         deleteTransaction,
         resolveDuplicates,

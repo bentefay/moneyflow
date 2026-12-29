@@ -8,7 +8,7 @@ import { httpBatchLink } from "@trpc/client";
 import { createTRPCReact } from "@trpc/react-query";
 import superjson from "superjson";
 
-import { getSession } from "@/lib/crypto/session";
+import { currentDelegation, getSession, type SessionData } from "@/lib/crypto/session";
 import { signRequest } from "@/lib/crypto/signing";
 import type { AppRouter } from "@/server/routers/_app";
 
@@ -36,7 +36,7 @@ function getBaseUrl() {
 /**
  * Create tRPC client with signature authentication.
  */
-export function createTRPCClient() {
+export function createTRPCClient(fixedSession?: SessionData) {
     return trpc.createClient({
         links: [
             httpBatchLink({
@@ -46,14 +46,26 @@ export function createTRPCClient() {
                 // operation also gives client and server one exact signed wire representation.
                 methodOverride: "POST",
                 async headers({ opList }) {
-                    const session = getSession();
+                    const active = fixedSession ?? getSession();
+                    const grant =
+                        active &&
+                        !active.delegationId &&
+                        !fixedSession &&
+                        opList.every(
+                            (op) => op.path.startsWith("sync.") || op.path.startsWith("realtime.")
+                        )
+                            ? currentDelegation()
+                            : null;
+                    const session = grant ?? active;
 
                     // If no session, return empty headers (unauthenticated request)
                     if (!session) {
                         return {};
                     }
 
-                    const path = "/api/trpc";
+                    const path = session.delegationId
+                        ? "/api/trpc#" + session.delegationId
+                        : "/api/trpc";
 
                     // Bind exactly the ordered procedure list and the same SuperJSON wire inputs
                     // that httpBatchLink writes into its POST body.
@@ -62,10 +74,11 @@ export function createTRPCClient() {
                         input: superjson.serialize(op.input)
                     }));
 
-                    // signRequest returns headers directly and gets session internally
-                    const signedHeaders = await signRequest("POST", path, body);
+                    const signedHeaders = await signRequest("POST", path, body, session);
 
-                    return signedHeaders;
+                    return session.delegationId
+                        ? { ...signedHeaders, "x-delegation-id": session.delegationId }
+                        : signedHeaders;
                 }
             })
         ]

@@ -9,6 +9,7 @@ import type { LoroDoc, VersionVector } from "loro-crdt";
 import { Temporal } from "temporal-polyfill";
 
 import { decryptFromStorage, encryptForStorage } from "../crypto/encryption";
+import { operationRanges, type OperationRange } from "../sync/operation-ranges";
 import { exportShallowSnapshot, exportSnapshot, exportUpdates, getVersionEncoded } from "./sync";
 
 /**
@@ -83,11 +84,9 @@ export async function createEncryptedSnapshot(
     // Export full snapshot
     const snapshot = exportSnapshot(doc);
 
-    // Encrypt snapshot bytes
-    const encrypted = await encryptForStorage(snapshot, vaultKey);
-
-    // Get version vector for metadata (encoded as bytes for storage)
+    // Capture coverage before encryption yields to concurrent edits.
     const versionVectorBytes = getVersionEncoded(doc);
+    const encrypted = await encryptForStorage(snapshot, vaultKey);
 
     // Convert to base64 for JSON storage
     const encryptedData = bytesToBase64(encrypted);
@@ -123,11 +122,9 @@ export async function createEncryptedShallowSnapshot(
     // Export shallow snapshot (current state only, no history)
     const snapshot = exportShallowSnapshot(doc);
 
-    // Encrypt snapshot bytes
-    const encrypted = await encryptForStorage(snapshot, vaultKey);
-
-    // Get version vector for metadata
+    // Capture coverage before encryption yields to concurrent edits.
     const versionVectorBytes = getVersionEncoded(doc);
+    const encrypted = await encryptForStorage(snapshot, vaultKey);
 
     // Convert to base64 for JSON storage
     const encryptedData = bytesToBase64(encrypted);
@@ -183,9 +180,10 @@ export async function createEncryptedUpdate(
     vaultKey: Uint8Array,
     baseSnapshotVersion: number,
     since?: VersionVector
-): Promise<EncryptedUpdate> {
+): Promise<EncryptedUpdate & { ranges: OperationRange[] }> {
     // Export updates
     const updates = exportUpdates(doc, since);
+    const ranges = operationRanges(updates);
 
     // Encrypt
     const encrypted = await encryptForStorage(updates, vaultKey);
@@ -196,6 +194,7 @@ export async function createEncryptedUpdate(
 
     return {
         encryptedData,
+        ranges,
         baseSnapshotVersion,
         hlcTimestamp
     };

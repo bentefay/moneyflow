@@ -113,8 +113,8 @@ Vault sync uses a tiered persistence model for reliability and performance:
 1. **IndexedDB (Immediate)**: Every local change is immediately encrypted and stored in IndexedDB
    with `pushed: 0`. This provides crash safety.
 
-2. **Server Sync (Throttled)**: A 2-second throttled sync pushes unpushed ops to `vault_ops` table.
-   Uses `lodash-es` throttle with `{ leading: false, trailing: true }`.
+2. **Server Sync (Throttled)**: A 2-second throttled sync sends pending updates via
+   `sync.pushUpdates`. Uses `lodash-es` throttle with `{ leading: false, trailing: true }`.
 
 3. **Shallow Snapshots**: When op count exceeds 500 or bytes exceed 5MB, a shallow snapshot is
    created and pushed. Shallow snapshots contain only current state (no history) for fast cold
@@ -131,8 +131,9 @@ Key files:
 
 Database tables:
 
-- `vault_ops` - Encrypted ops stored forever (immutable append-only)
-- `vault_snapshots` - Latest shallow snapshot per vault
+- `vault_updates` - Append-only encrypted Loro updates
+- `vault_update_ranges` - Peer and counter ranges for selective catch-up
+- `vault_snapshots` - Latest five shallow snapshots per vault
 
 See: `specs/001-core-mvp/plan.md` Phase 6a
 

@@ -16,10 +16,8 @@ BEGIN
     IF claimed_vault_id IS NULL
         OR claimed_vault_id !~ '^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$'
         OR p_topic <> claims ->> 'realtime_topic'
-        OR NOT (
-            (claimed_purpose = 'sync' AND p_extension = 'broadcast')
-            OR (claimed_purpose = 'presence' AND p_extension = 'presence')
-        )
+        OR claimed_purpose IS DISTINCT FROM 'presence'
+        OR p_extension IS DISTINCT FROM 'presence'
     THEN
         RETURN false;
     END IF;

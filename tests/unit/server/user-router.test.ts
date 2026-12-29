@@ -4,11 +4,6 @@ const mocks = vi.hoisted(() => ({
     verifyRequest: vi.fn(),
     createSupabaseClient: vi.fn(),
     rpc: vi.fn(),
-    from: vi.fn(),
-    select: vi.fn(),
-    eq: vi.fn(),
-    maybeSingle: vi.fn(),
-    insert: vi.fn(),
     single: vi.fn()
 }));
 
@@ -51,26 +46,14 @@ function createContext(authenticated: boolean): TRPCContext {
 beforeEach(() => {
     vi.clearAllMocks();
 
-    const query = {
-        select: mocks.select,
-        eq: mocks.eq,
-        maybeSingle: mocks.maybeSingle,
-        insert: mocks.insert,
-        single: mocks.single
-    };
-
-    mocks.createSupabaseClient.mockResolvedValue({
-        rpc: mocks.rpc,
-        from: mocks.from
-    });
-    mocks.rpc.mockResolvedValue({ data: true, error: null });
-    mocks.from.mockReturnValue(query);
-    mocks.select.mockReturnValue(query);
-    mocks.eq.mockReturnValue(query);
-    mocks.insert.mockReturnValue(query);
-    mocks.maybeSingle.mockResolvedValue({ data: null, error: null });
+    mocks.createSupabaseClient.mockResolvedValue({ rpc: mocks.rpc });
+    mocks.rpc.mockImplementation((name: string) =>
+        name === "claim_request_nonce"
+            ? Promise.resolve({ data: true, error: null })
+            : { single: mocks.single }
+    );
     mocks.single.mockResolvedValue({
-        data: { updated_at: "2026-07-20T00:00:00.000Z" },
+        data: { is_new: true, updated_at: "2026-07-20T00:00:00.000Z" },
         error: null
     });
     mocks.verifyRequest.mockResolvedValue({
@@ -105,21 +88,21 @@ describe("user router verified identity boundary", () => {
             isNew: true
         });
 
-        expect(mocks.eq).toHaveBeenCalledWith("pubkey_hash", verifiedHash);
-        expect(mocks.insert).toHaveBeenCalledWith({ pubkey_hash: verifiedHash });
+        expect(mocks.rpc).toHaveBeenCalledWith("register_user_identity", {
+            p_pubkey_hash: verifiedHash
+        });
     });
 
-    it("rejects an authenticated attempt to claim a different hash", async () => {
+    it("rejects attempts to claim a different hash at the input boundary", () => {
         const claimedInput = { pubkeyHash: otherHash };
 
         expect(userRegisterInput.safeParse(claimedInput).success).toBe(false);
         expect(userGetOrCreateInput.safeParse(claimedInput).success).toBe(false);
-        expect(mocks.from).not.toHaveBeenCalled();
     });
 
     it("gets existing registration metadata only for the verified identity", async () => {
-        mocks.maybeSingle.mockResolvedValue({
-            data: { updated_at: "2026-07-20T00:00:00.000Z" },
+        mocks.single.mockResolvedValue({
+            data: { is_new: false, updated_at: "2026-07-20T00:00:00.000Z" },
             error: null
         });
 
@@ -129,8 +112,12 @@ describe("user router verified identity boundary", () => {
                 updatedAt: "2026-07-20T00:00:00.000Z"
             }
         );
-        expect(mocks.eq).toHaveBeenCalledWith("pubkey_hash", verifiedHash);
-        expect(mocks.eq).not.toHaveBeenCalledWith("pubkey_hash", otherHash);
+        expect(mocks.rpc).toHaveBeenCalledWith("register_user_identity", {
+            p_pubkey_hash: verifiedHash
+        });
+        expect(mocks.rpc).not.toHaveBeenCalledWith("register_user_identity", {
+            p_pubkey_hash: otherHash
+        });
     });
 
     it("creates a missing identity without a generic state payload", async () => {
@@ -141,7 +128,27 @@ describe("user router verified identity boundary", () => {
             }
         );
 
-        expect(mocks.insert).toHaveBeenCalledWith({ pubkey_hash: verifiedHash });
-        expect(mocks.select).toHaveBeenCalledWith("updated_at");
+        expect(mocks.rpc).toHaveBeenCalledWith("register_user_identity", {
+            p_pubkey_hash: verifiedHash
+        });
+    });
+
+    it("fails closed without logging the identity when registration returns invalid metadata", async () => {
+        mocks.single.mockResolvedValue({
+            data: { is_new: true, updated_at: otherHash },
+            error: null
+        });
+        const log = vi.spyOn(console, "error").mockImplementation(() => undefined);
+        try {
+            await expect(
+                userRouter.createCaller(createContext(true)).getOrCreate({})
+            ).rejects.toMatchObject({
+                code: "INTERNAL_SERVER_ERROR",
+                message: "Database operation failed"
+            });
+            expect(log.mock.calls).toEqual([["[user.register] Database operation failed"]]);
+        } finally {
+            log.mockRestore();
+        }
     });
 });

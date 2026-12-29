@@ -10,6 +10,7 @@ import { inviteRouter } from "./invite";
 import { membershipRouter } from "./membership";
 import { passkeyRouter } from "./passkey";
 import { realtimeRouter } from "./realtime";
+import { sessionRouter } from "./session";
 import { syncRouter } from "./sync";
 import { userRouter } from "./user";
 import { vaultRouter } from "./vault";
@@ -28,6 +29,7 @@ export const appRouter = router({
     sync: syncRouter,
     /** Short-lived vault-scoped Supabase Realtime authorization */
     realtime: realtimeRouter,
+    session: sessionRouter,
     /** Vault invitations */
     invite: inviteRouter,
     /** WebAuthn PRF passkey registration and unlock */

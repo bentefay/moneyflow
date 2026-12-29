@@ -16,7 +16,7 @@ import type { Page } from "@playwright/test";
 import { base64ToPrivateKey } from "@/lib/crypto/keypair";
 import { unwrapKeyFromBase64 } from "@/lib/crypto/keywrap";
 
-import { createAdminClient, readBrowserIdentity } from "./realtime";
+import { createAdminClient, readBrowserIdentity, readFixtureMembership } from "./realtime";
 
 interface BrowserIdentitySession {
     pubkeyHash: string;
@@ -30,17 +30,9 @@ async function unwrapMembershipKey(
     vaultId: string,
     identity: BrowserIdentitySession
 ): Promise<Uint8Array> {
-    const { data, error } = await admin
-        .from("vault_memberships")
-        .select("encrypted_vault_key")
-        .eq("vault_id", vaultId)
-        .eq("pubkey_hash", identity.pubkeyHash)
-        .single();
-    if (error || !data) {
-        throw new Error("Membership row is unavailable for the requested identity");
-    }
+    const membership = await readFixtureMembership(admin, identity.pubkeyHash, vaultId);
     return unwrapKeyFromBase64(
-        data.encrypted_vault_key,
+        membership.encryptedVaultKey,
         identity.encPublicKey,
         base64ToPrivateKey(identity.encSecretKey)
     );

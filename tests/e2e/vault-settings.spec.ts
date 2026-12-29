@@ -23,6 +23,7 @@ import {
     reloadPage,
     shareActiveVaultWithMember
 } from "./helpers";
+import { unlockFixture } from "./helpers/auth";
 import { E2E_BASE_URL } from "./helpers/base-url";
 import { observeRealtimeLifecycle } from "./helpers/realtime";
 
@@ -411,6 +412,7 @@ test.describe("Vault Settings", () => {
         }) => {
             // A second member who has never named themselves is the case with no name to resolve
             // and the strongest pull towards rendering the hash.
+            test.setTimeout(120_000);
             const ownerContext = await browser.newContext({ baseURL: E2E_BASE_URL });
             const memberContext = await browser.newContext({ baseURL: E2E_BASE_URL });
             const owner = await ownerContext.newPage();
@@ -423,6 +425,8 @@ test.describe("Vault Settings", () => {
 
                 // The member opens the vault so their unnamed person is auto-created and linked.
                 await goToTransactions(member);
+                // The synthetic membership was added after the owner's first roster query.
+                await reloadPage(owner);
                 await goToSettings(owner);
 
                 const membersList = owner.getByRole("list").filter({ hasText: "owner" }).first();
@@ -442,6 +446,28 @@ test.describe("Vault Settings", () => {
                         exact: true
                     })
                 ).toBeVisible();
+
+                await test.step("confirm removal and reopen the rotated vault", async () => {
+                    const remove = owner.getByRole("button", {
+                        name: `Remove member ${UNNAMED_MEMBER_LABEL}`,
+                        exact: true
+                    });
+                    await remove.click();
+                    const dialog = owner.getByRole("alertdialog");
+                    await dialog.getByRole("button", { name: "Cancel" }).click();
+                    await expect(remove).toBeVisible();
+                    await remove.click();
+                    await dialog
+                        .getByRole("button", { name: "Remove member", exact: true })
+                        .click();
+                    await expect(dialog).toHaveCount(0);
+                    await expect(membersList.getByRole("listitem")).toHaveCount(1);
+                    await reloadPage(owner);
+                    await expect(membersList.getByRole("listitem")).toHaveCount(1);
+                    await expect(
+                        membersList.getByText("Me", { exact: false }).first()
+                    ).toBeVisible();
+                });
             } finally {
                 await ownerContext.close();
                 await memberContext.close();
@@ -473,6 +499,7 @@ test.describe("Vault Settings", () => {
             // encryption, and this raw teardown would discard them.
             await awaitVaultPersistence(page);
             await page.goto("/dashboard");
+            await unlockFixture(page);
 
             // Should be redirected to transactions
             await page.waitForURL("**/transactions", { timeout: 10000 });

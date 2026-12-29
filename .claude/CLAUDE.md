@@ -85,7 +85,7 @@ suites can run. They fail loudly with the missing variable named rather than ski
 
 Their fixtures own rows in the shared local database, so:
 
-- Delete only your own vault ids, and delete `vault_ops` (and `vault_updates_legacy`) before
+- Delete only your own vault ids, and delete `vault_updates` (and `vault_updates_legacy`) before
   `vaults` — both hold `ON DELETE RESTRICT` foreign keys, so skipping them fails the whole cleanup.
 - `runSql` sets `ON_ERROR_STOP=1`. Without it psql exits 0 on a failed statement, which is how a
   cleanup that had never once succeeded went unnoticed until the leaked rows made an RLS read time
@@ -101,15 +101,18 @@ synthetic. Age, an absent owner and UUID shape are not provenance. So `realtime-
 constant public test vectors, and a row counts as classifiable only when **both** columns of its
 pair match exactly:
 
-| row type   | written by                              | marker pair                                                                         |
-| ---------- | --------------------------------------- | ----------------------------------------------------------------------------------- |
-| membership | `createVaultOwnedBy` / `addVaultMember` | `encrypted_vault_key = 'd3JhcHBlZA=='` AND `enc_public_key = 'cHVibGlj'`            |
-| op         | `appendVaultOp`                         | `encrypted_data = 'aHMwMTUtZW5jcnlwdGVkLW9w'` AND `version_vector = 'e30='`         |
-| snapshot   | reserved — no writer exists yet         | `encrypted_data = 'aHMwMTUtZW5jcnlwdGVkLXNuYXBzaG90'` AND `version_vector = 'e30='` |
+| row type   | written by                              | marker pair                                                                              |
+| ---------- | --------------------------------------- | ---------------------------------------------------------------------------------------- |
+| membership | `createVaultOwnedBy` / `addVaultMember` | `encrypted_vault_key = 'd3JhcHBlZA=='` AND `enc_public_key = 'cHVibGlj'`                 |
+| op         | `appendVaultOp`                         | `encrypted_data = 'aHMwMTUtZW5jcnlwdGVkLW9w'` AND `right(id::text, 12) = '68733031356f'` |
+| snapshot   | reserved — no writer exists yet         | `encrypted_data = 'aHMwMTUtZW5jcnlwdGVkLXNuYXBzaG90'` AND `version_vector = 'e30='`      |
 
 `aHMwMTUtZW5jcnlwdGVkLXNuYXBzaG90` is base64 of `hs015-encrypted-snapshot`, and `e30=` is base64 of
 `{}`. Both are public test vectors, not genuine encrypted Loro data: never use them in production
 code, or in a browser fixture whose data has to decrypt.
+
+The op ID suffix applies only to new realtime fixtures. Removing the old operation version vector
+does not classify older rows by ciphertext alone.
 
 **No integration helper writes `public.vault_snapshots` today.** The table appears in
 `tests/integration/helpers/realtime-stack.ts` only as the scoped `DELETE` inside

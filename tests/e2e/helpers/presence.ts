@@ -10,6 +10,8 @@
 import type { BrowserContext, Page, WebSocket } from "@playwright/test";
 import { expect } from "@playwright/test";
 
+import { unlockFixture } from "./auth";
+
 /** Rows currently showing someone else's presence, by transaction id. */
 export async function readPresentRowIds(page: Page): Promise<string[]> {
     return page
@@ -55,26 +57,17 @@ export async function readRowId(page: Page, index: number): Promise<string> {
 }
 
 /**
- * Opens a second tab for an already-authenticated identity.
- *
- * `sessionStorage` is per-tab, so `context.newPage()` alone yields an unauthenticated page; a real
- * Duplicate Tab carries the session across. Copying it reproduces that without a browser extension,
- * giving two tabs that share one pubkey identity but must still be distinct presence sessions.
+ * A second tab must independently unlock before it can share a vault and join Presence.
  */
 export async function openDuplicateTab(
     context: BrowserContext,
     source: Page,
     path = "/transactions"
 ): Promise<Page> {
-    const session = await source.evaluate(() => sessionStorage.getItem("moneyflow_session"));
-    if (session == null) throw new Error("Source tab has no authenticated session to duplicate");
-
     const duplicate = await context.newPage();
-    await duplicate.addInitScript(([key, value]) => sessionStorage.setItem(key, value), [
-        "moneyflow_session",
-        session
-    ] as const);
     await duplicate.goto(path);
+    await unlockFixture(duplicate, source);
+    await duplicate.waitForURL((url) => url.pathname === path);
     return duplicate;
 }
 

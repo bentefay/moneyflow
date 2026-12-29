@@ -188,7 +188,7 @@ describe("infrastructure credential requests", () => {
     it("describes only Supabase notes in targeted mode", () => {
         const result = createInfrastructureRequest(["annotate-secrets", "supabase"], metadata);
         if (result.kind !== "ready") throw new Error("invalid fixture");
-        expect(result.request.effect).toContain("only MoneyTag Supabase");
+        expect(result.request.effect).toContain("only MoneyTag Supabase for Pulumi");
         expect(result.request.vaultAccess).toBe("write-notes");
     });
 });

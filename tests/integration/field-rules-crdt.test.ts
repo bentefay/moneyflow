@@ -7,8 +7,6 @@ import {
     applyFieldRulesToAllTransactions,
     applyFieldRulesToImport,
     applyFieldRulesToNewerTransactions,
-    AUTOMATION_RULES_MIGRATION_VERSION,
-    migrateVaultAutomationsToFieldRules,
     readActiveFieldRules
 } from "@/lib/crdt/field-rules";
 import { createVaultMirror, createVaultMirrorFromSnapshot } from "@/lib/crdt/mirror";
@@ -85,10 +83,6 @@ function ruleInput(
     };
 }
 
-/**
- * Seed a legacy automation and reset the migration marker to 0, simulating a genuine pre-migration
- * vault (one whose automations predate the in-code field-rule migration).
- */
 function seedLegacyVault(state: VaultState): void {
     const automations: Record<string, AutomationInput> = state.automations;
     automations["auto-1"] = {
@@ -108,10 +102,7 @@ function seedLegacyVault(state: VaultState): void {
         excludedTransactionIds: [],
         deletedAt: undefined
     };
-    if (state.preferences != null) state.preferences.automationRulesMigrationVersion = 0;
 }
-
-const MIGRATED_TAGS_RULE_ID = "fieldrule:migrated:auto-1:tags";
 
 describe("field-rule root wiring and hydration", () => {
     it("hydrates a new vault with empty field-rule and preference collections", () => {
@@ -185,51 +176,16 @@ describe("field-rule root wiring and hydration", () => {
     });
 });
 
-describe("legacy-automation migration at hydration", () => {
-    it("derives a field rule from a convertible legacy automation exactly once", () => {
+describe("vault hydration", () => {
+    it("preserves stored automations without synthesizing rules or writing upgrade markers", () => {
         const vault = createVaultMirror();
-        vault.mirror.setState((state: VaultState) => seedLegacyVault(state));
-
-        let summary: ReturnType<typeof migrateVaultAutomationsToFieldRules> | undefined;
-        vault.mirror.setState((state: VaultState) => {
-            summary = migrateVaultAutomationsToFieldRules(state);
-        });
-        expect(summary).toMatchObject({ migrated: 1, ran: true });
-
-        const rules = readActiveFieldRules(vault.mirror.getState());
-        expect(rules).toHaveLength(1);
-        const [rule] = rules;
-        expect(rule?.id).toBe(MIGRATED_TAGS_RULE_ID);
-        expect(rule?.descriptionText).toBe(DESCRIPTION);
-        expect(rule?.outputs).toEqual({ tags: { mode: "set", tagIds: ["coffee"] } });
-
-        // Marker prevents re-running.
-        let second: ReturnType<typeof migrateVaultAutomationsToFieldRules> | undefined;
-        vault.mirror.setState((state: VaultState) => {
-            second = migrateVaultAutomationsToFieldRules(state);
-        });
-        expect(second).toMatchObject({ migrated: 0, ran: false });
-    });
-
-    it("runs automatically at hydration and does not resurrect a user-deleted rule", () => {
-        const legacy = createVaultMirror();
-        legacy.mirror.setState((state: VaultState) => seedLegacyVault(state));
-        const snapshot = exportSnapshot(legacy.doc);
-
-        // Hydration migrates the legacy automation.
-        const hydrated = createVaultMirrorFromSnapshot(snapshot);
-        expect(hydrated.mirror.getState().fieldRules[MIGRATED_TAGS_RULE_ID]).toBeDefined();
-        expect(hydrated.mirror.getState().preferences.automationRulesMigrationVersion).toBe(
-            AUTOMATION_RULES_MIGRATION_VERSION
-        );
-
-        // User hard-deletes the migrated rule, then the vault is snapshotted and reopened.
-        hydrated.mirror.setState((state: VaultState) => {
-            delete state.fieldRules[MIGRATED_TAGS_RULE_ID];
-        });
-        const afterDelete = exportSnapshot(hydrated.doc);
-        const reopened = createVaultMirrorFromSnapshot(afterDelete);
-        expect(reopened.mirror.getState().fieldRules[MIGRATED_TAGS_RULE_ID]).toBeUndefined();
+        vault.mirror.setState(seedLegacyVault);
+        const reopened = createVaultMirrorFromSnapshot(exportSnapshot(vault.doc));
+        expect(reopened.mirror.getState().automations["auto-1"].name).toBe("Coffee");
+        expect(readActiveFieldRules(reopened.mirror.getState())).toEqual([]);
+        expect(
+            reopened.doc.getMap("preferences").get("automationRulesMigrationVersion")
+        ).toBeUndefined();
     });
 });
 

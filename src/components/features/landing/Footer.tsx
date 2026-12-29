@@ -9,6 +9,7 @@
 
 import Link from "next/link";
 
+import { AppEntryLink } from "./AppEntryLink";
 import { BrandLink } from "./BrandLink";
 
 const footerLinks = {
@@ -65,12 +66,12 @@ export function Footer() {
                             <ul className="mt-4 space-y-3">
                                 {footerLinks.getStarted.map((item) => (
                                     <li key={item.name}>
-                                        <Link
+                                        <AppEntryLink
                                             href={item.href}
                                             className="text-sm text-zinc-600 hover:text-zinc-900 dark:text-[#becbe7] dark:hover:text-white"
                                         >
                                             {item.name}
-                                        </Link>
+                                        </AppEntryLink>
                                     </li>
                                 ))}
                             </ul>

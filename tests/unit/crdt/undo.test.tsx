@@ -157,7 +157,6 @@ describe("VaultUndoCoordinator", () => {
             "gc",
             "hydration",
             "maintenance",
-            "migration",
             "remote",
             "sync"
         ];

@@ -67,18 +67,26 @@ export const expiryHoursSchema = z
  *
  * The invite secret is shared via URL fragment and never sent to server.
  */
-export const inviteCreateInput = z.object({
-    /** Vault to invite to */
-    vaultId: z.string().uuid(),
-    /** Ephemeral X25519 public key (derived from invite secret) */
-    invitePubkey: invitePubkeySchema,
-    /** Vault key wrapped with ephemeral invite pubkey */
-    encryptedVaultKey: encryptedVaultKeySchema,
-    /** Role to grant the invitee */
-    role: vaultRoleSchema.default("member"),
-    /** Hours until invite expires (default 48) */
-    expiresInHours: expiryHoursSchema
-});
+export const inviteCreateInput = z
+    .object({
+        /** Ed25519 verification key derived separately from the fragment. */
+        redemptionPubkey: z.base64().length(44),
+        confirmOwner: z.boolean().default(false),
+        keyVersion: z.number().int().positive().default(1),
+        /** Vault to invite to */
+        vaultId: z.string().uuid(),
+        /** Ephemeral X25519 public key (derived from invite secret) */
+        invitePubkey: invitePubkeySchema,
+        /** Vault key wrapped with ephemeral invite pubkey */
+        encryptedVaultKey: encryptedVaultKeySchema,
+        /** Role to grant the invitee */
+        role: vaultRoleSchema.default("member"),
+        /** Hours until invite expires (default 48) */
+        expiresInHours: expiryHoursSchema
+    })
+    .refine((input) => input.role !== "owner" || input.confirmOwner, {
+        message: "Confirm owner access before generating a link"
+    });
 
 export type InviteCreateInput = z.infer<typeof inviteCreateInput>;
 
@@ -142,6 +150,11 @@ export type InviteGetByPubkeyOutput = z.infer<typeof inviteGetByPubkeyOutput>;
  * 4. Submits re-wrapped key + their enc_public_key
  */
 export const inviteAcceptInput = z.object({
+    inviteId: inviteIdSchema,
+    vaultId: z.uuid(),
+    role: vaultRoleSchema,
+    redemptionPubkey: z.base64().length(44),
+    proof: z.base64().length(88),
     /** Ephemeral pubkey to identify the invite */
     invitePubkey: invitePubkeySchema,
     /** Vault key re-wrapped for user's X25519 public key */

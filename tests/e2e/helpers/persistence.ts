@@ -20,6 +20,8 @@
 
 import type { Page } from "@playwright/test";
 
+import { unlockFixture } from "./auth";
+
 const BARRIER_BUDGET_MS = 15_000;
 const BARRIER_RETRY_DELAY_MS = 50;
 
@@ -98,8 +100,12 @@ export async function awaitVaultPersistence(page: Page): Promise<void> {
     );
 }
 
-/** `page.reload()` behind the durability barrier the helpers in this harness use. */
+/** Exercise persistence across a real lock and re-unlock using the test identity. */
 export async function reloadPage(page: Page): Promise<void> {
     await awaitVaultPersistence(page);
+    const destination = new URL(page.url()).pathname;
     await page.reload();
+    await page.waitForURL((url) => url.pathname === "/unlock");
+    await unlockFixture(page);
+    await page.waitForURL((url) => url.pathname === destination);
 }

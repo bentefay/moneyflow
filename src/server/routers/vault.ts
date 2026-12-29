@@ -4,7 +4,7 @@
  * Handles vault CRUD operations and membership management.
  *
  * Zero-Knowledge Design:
- * - Vaults table only has id and created_at (no user-identifiable data)
+ * - Vault metadata includes an encrypted key history for replaying older operations.
  * - Ownership is tracked via 'owner' role in vault_memberships
  * - Vault names and other metadata are stored encrypted in CRDT snapshots/updates
  */
@@ -15,6 +15,7 @@ import { createSupabaseClient } from "@/lib/supabase/server";
 
 import {
     membershipVaultSchema,
+    keyHistorySchema,
     vaultCreateInput,
     vaultDeleteInput,
     vaultGetInput,
@@ -35,20 +36,13 @@ export const vaultRouter = router({
 
         // Get all vault memberships for this user
         const { data: memberships, error: memberError } = await supabase
-            .from("vault_memberships")
+            .rpc("read_vault_memberships", {
+                p_pubkey_hash: ctx.pubkeyHash,
+                p_delegation_id: ctx.delegation?.id
+            })
             .select(
-                `
-        role,
-        encrypted_vault_key,
-        created_at,
-        vaults:vault_id (
-          id,
-          created_at
-        )
-      `
-            )
-            .eq("pubkey_hash", ctx.pubkeyHash);
-
+                "vault_id, role, encrypted_vault_key, created_at, vault_created_at, key_version"
+            );
         if (memberError) {
             throw new TRPCError({
                 code: "INTERNAL_SERVER_ERROR",
@@ -59,15 +53,20 @@ export const vaultRouter = router({
         // Transform to output format, narrowing the persisted role at the DB boundary rather
         // than casting. A membership with an unrecognized role or missing vault is dropped.
         const vaults = (memberships ?? []).flatMap((m) => {
-            const vault = membershipVaultSchema.safeParse(m.vaults);
+            const vault = membershipVaultSchema.safeParse({
+                id: m.vault_id,
+                created_at: m.vault_created_at,
+                key_version: m.key_version
+            });
             const role = vaultRoleSchema.safeParse(m.role);
             if (!vault.success || !role.success || !vault.data) return [];
 
             return [
                 {
                     id: vault.data.id,
+                    keyVersion: vault.data.key_version,
                     role: role.data,
-                    encryptedVaultKey: m.encrypted_vault_key,
+                    encryptedVaultKey: ctx.delegation?.encrypted_vault_key ?? m.encrypted_vault_key,
                     createdAt: vault.data.created_at ?? m.created_at
                 }
             ];
@@ -84,11 +83,17 @@ export const vaultRouter = router({
     create: protectedProcedure.input(vaultCreateInput).mutation(async ({ ctx, input }) => {
         const supabase = await createSupabaseClient();
 
-        const { data: vaultId, error: vaultError } = await supabase.rpc("create_vault_for_owner", {
-            p_owner_pubkey_hash: ctx.pubkeyHash,
-            p_encrypted_vault_key: input.encryptedVaultKey,
-            p_enc_public_key: input.encPublicKey
-        });
+        const { data: vaultId, error: vaultError } = await supabase.rpc(
+            "create_vault_with_genesis",
+            {
+                p_owner_pubkey_hash: ctx.pubkeyHash,
+                p_encrypted_vault_key: input.encryptedVaultKey,
+                p_enc_public_key: input.encPublicKey,
+                p_operation_id: input.genesis.id,
+                p_encrypted_data: input.genesis.encryptedData,
+                p_ranges: input.genesis.ranges
+            }
+        );
 
         if (vaultError || !vaultId) {
             throw new TRPCError({
@@ -111,19 +116,11 @@ export const vaultRouter = router({
 
         // Check membership and get vault
         const { data: membership, error: memberError } = await supabase
-            .from("vault_memberships")
-            .select(
-                `
-          role,
-          encrypted_vault_key,
-          vaults:vault_id (
-            id,
-            created_at
-          )
-        `
-            )
-            .eq("vault_id", input.vaultId)
-            .eq("pubkey_hash", ctx.pubkeyHash)
+            .rpc("read_vault_memberships", {
+                p_pubkey_hash: ctx.pubkeyHash,
+                p_vault_id: input.vaultId,
+                p_delegation_id: ctx.delegation?.id
+            })
             .single();
 
         if (memberError || !membership) {
@@ -133,10 +130,19 @@ export const vaultRouter = router({
             });
         }
 
+        const history = keyHistorySchema.safeParse(membership.key_history);
+        if (!history.success) {
+            throw new TRPCError({
+                code: "INTERNAL_SERVER_ERROR",
+                message: "Unable to load vault keys"
+            });
+        }
         return {
-            vault: membership.vaults,
+            vault: { id: membership.vault_id, created_at: membership.vault_created_at },
+            keyVersion: membership.key_version,
+            keyHistory: history.data,
             role: membership.role,
-            encryptedVaultKey: membership.encrypted_vault_key
+            encryptedVaultKey: ctx.delegation?.encrypted_vault_key ?? membership.encrypted_vault_key
         };
     }),
 
@@ -150,10 +156,12 @@ export const vaultRouter = router({
 
         // Verify caller is a member
         const { data: callerMembership, error: callerError } = await supabase
-            .from("vault_memberships")
+            .rpc("read_vault_memberships", {
+                p_pubkey_hash: ctx.pubkeyHash,
+                p_vault_id: input.vaultId,
+                p_delegation_id: ctx.delegation?.id
+            })
             .select("role")
-            .eq("vault_id", input.vaultId)
-            .eq("pubkey_hash", ctx.pubkeyHash)
             .single();
 
         if (callerError || !callerMembership) {
@@ -165,9 +173,12 @@ export const vaultRouter = router({
 
         // Get all members
         const { data: members, error: membersError } = await supabase
-            .from("vault_memberships")
-            .select("pubkey_hash, role, created_at")
-            .eq("vault_id", input.vaultId);
+            .rpc("read_vault_members", {
+                p_pubkey_hash: ctx.pubkeyHash,
+                p_vault_id: input.vaultId,
+                p_delegation_id: ctx.delegation?.id
+            })
+            .select("pubkey_hash, role, created_at");
 
         if (membersError) {
             throw new TRPCError({
@@ -189,10 +200,12 @@ export const vaultRouter = router({
 
         // Verify ownership via membership role
         const { data: membership, error: memberError } = await supabase
-            .from("vault_memberships")
+            .rpc("read_vault_memberships", {
+                p_pubkey_hash: ctx.pubkeyHash,
+                p_vault_id: input.vaultId,
+                p_delegation_id: ctx.delegation?.id
+            })
             .select("role")
-            .eq("vault_id", input.vaultId)
-            .eq("pubkey_hash", ctx.pubkeyHash)
             .single();
 
         if (memberError || !membership) {
@@ -234,10 +247,12 @@ export const vaultRouter = router({
 
         // Check user's role
         const { data: membership, error: memberError } = await supabase
-            .from("vault_memberships")
+            .rpc("read_vault_memberships", {
+                p_pubkey_hash: ctx.pubkeyHash,
+                p_vault_id: input.vaultId,
+                p_delegation_id: ctx.delegation?.id
+            })
             .select("role")
-            .eq("vault_id", input.vaultId)
-            .eq("pubkey_hash", ctx.pubkeyHash)
             .single();
 
         if (memberError || !membership) {
@@ -254,16 +269,22 @@ export const vaultRouter = router({
             });
         }
 
-        const { error: deleteError } = await supabase
-            .from("vault_memberships")
-            .delete()
-            .eq("vault_id", input.vaultId)
-            .eq("pubkey_hash", ctx.pubkeyHash);
+        // The procedure locks the vault and checks the member role again before deletion.
+        const { data: left, error: deleteError } = await supabase.rpc("leave_vault", {
+            p_vault_id: input.vaultId,
+            p_pubkey_hash: ctx.pubkeyHash
+        });
 
         if (deleteError) {
             throw new TRPCError({
                 code: "INTERNAL_SERVER_ERROR",
                 message: "Unable to leave vault"
+            });
+        }
+        if (!left) {
+            throw new TRPCError({
+                code: "FORBIDDEN",
+                message: "Membership changed before leaving the vault"
             });
         }
 

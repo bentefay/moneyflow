@@ -97,7 +97,7 @@ export function commitImportBatch(
         deleteDescriptionAliasedTransactionsByImport(state, replacementImportId);
 
     // Write the import record through the input-typed view of the record so a plain (unbranded)
-    // input object slots in without an unsafe cast (same technique as the field-rule migration).
+    // input object slots in without an unsafe cast.
     const importsDraft: Record<string, ImportInput> = state.imports;
     importsDraft[data.importId] = {
         id: data.importId,

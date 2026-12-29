@@ -6,6 +6,7 @@ import { type ReactElement, useCallback, useEffect, useMemo, useRef, useState } 
 
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
+import { useTypingSync } from "@/hooks/use-sync-status";
 import { cn } from "@/lib/utils";
 
 import type { TransactionGridWorkspaceController } from "./hooks/useTransactionGridController";
@@ -104,6 +105,7 @@ export function TransactionInspector({
     transaction
 }: TransactionInspectorProps) {
     const [section, setSection] = useState<InspectorSection>("Notes");
+    const typing = useTypingSync();
     const transactionOwner = transaction == null ? null : asTransactionId(transaction.id);
     const inspectorRootRef = useRef<HTMLElement | null>(null);
     const inspectorOpenRef = useRef(open);
@@ -467,9 +469,11 @@ export function TransactionInspector({
                                     data-testid="notes-editable"
                                     data-transaction-owner={transactionOwner}
                                     id="transaction-inspector-notes"
-                                    onChange={(event) =>
-                                        onNotesChange(transactionOwner, event.currentTarget.value)
-                                    }
+                                    onChange={(event) => {
+                                        const notes = event.currentTarget.value;
+                                        typing.update(() => onNotesChange(transactionOwner, notes));
+                                    }}
+                                    onBlur={typing.flush}
                                     placeholder="Add notes…"
                                     value={transaction.notes}
                                 />

@@ -5,7 +5,7 @@
  * Provides session state, unlock/lock functions, and loading states.
  *
  * Features:
- * - Checks sessionStorage on mount for existing session
+ * - Checks the current session on mount for existing session
  * - Provides functions to create new identity or unlock existing
  * - Handles registration with server
  * - Triggers unlock animation completion callback
@@ -16,6 +16,7 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useMemo, useState } from "react";
 
+import { getActiveVaultStorage } from "@/components/providers/active-vault-provider";
 import {
     createIdentity,
     type NewIdentity,
@@ -23,7 +24,13 @@ import {
     type UnlockedIdentity,
     unlockWithSeed
 } from "@/lib/crypto/identity";
-import { clearSession, getSession, hasSession, type SessionData } from "@/lib/crypto/session";
+import {
+    clearSession,
+    getSession,
+    hasSession,
+    restoreSession,
+    type SessionData
+} from "@/lib/crypto/session";
 import { trpc } from "@/lib/trpc";
 import { ensureDefaultVault, setActiveVaultStorage } from "@/lib/vault";
 
@@ -32,7 +39,7 @@ import { ensureDefaultVault, setActiveVaultStorage } from "@/lib/vault";
 // ============================================================================
 
 export type IdentityStatus =
-    | "loading" // Checking sessionStorage on mount
+    | "loading" // Checking the current session on mount
     | "locked" // No session, user needs to unlock
     | "unlocking" // Unlock in progress
     | "unlocked"; // Session active
@@ -201,10 +208,8 @@ export function useIdentity(): UseIdentityReturn {
 
     useEffect(() => {
         let cancelled = false;
-        queueMicrotask(() => {
+        void restoreSession().then((existingSession) => {
             if (cancelled) return;
-
-            const existingSession = getSession();
             if (existingSession) {
                 setSession(existingSession);
                 setStatus("unlocked");
@@ -365,6 +370,7 @@ export function useIdentity(): UseIdentityReturn {
             setError(null);
 
             try {
+                const preferredVaultId = getActiveVaultStorage()?.id;
                 await clearIdentityClientState();
 
                 // Derive keys from seed (stores session automatically)
@@ -389,6 +395,7 @@ export function useIdentity(): UseIdentityReturn {
                         createVault: (input) => createVaultMutation.mutateAsync(input),
                         saveSnapshot: (input) => saveSnapshotMutation.mutateAsync(input)
                     },
+                    preferredVaultId,
                     force: result.isNew
                 });
 

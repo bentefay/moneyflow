@@ -19,7 +19,7 @@ import {
 import { createSupabaseClientForRealtime } from "./client";
 import type { Database } from "./types";
 
-type VaultOpRow = Database["public"]["Tables"]["vault_ops"]["Row"];
+type VaultUpdateRow = Database["public"]["Tables"]["vault_updates"]["Row"];
 type RealtimeClient = ReturnType<typeof createSupabaseClientForRealtime>;
 
 export type VaultRealtimePurpose = RealtimePurpose;
@@ -40,7 +40,6 @@ export interface RealtimeAuthorizationApi {
 export type OnUpdateCallback = (update: {
     id: string;
     encryptedData: string;
-    versionVector: string;
     authorPubkeyHash: string;
     createdAt: string;
 }) => void | Promise<void>;
@@ -202,15 +201,15 @@ export class VaultRealtimeSync {
         this.channel = channel;
 
         if (this.purpose === "sync" && this.onUpdate) {
-            channel.on<VaultOpRow>(
+            channel.on<VaultUpdateRow>(
                 "postgres_changes",
                 {
                     event: "INSERT",
                     schema: "public",
-                    table: "vault_ops",
+                    table: "vault_updates",
                     filter: `vault_id=eq.${this.vaultId}`
                 },
-                (payload: RealtimePostgresChangesPayload<VaultOpRow>) => {
+                (payload: RealtimePostgresChangesPayload<VaultUpdateRow>) => {
                     if (generation !== this.generation || this.channel !== channel) return;
 
                     const row = vaultOpRealtimeRowSchema.safeParse(payload.new);
@@ -224,7 +223,6 @@ export class VaultRealtimeSync {
                     void this.onUpdate({
                         id: row.data.id,
                         encryptedData: row.data.encrypted_data,
-                        versionVector: row.data.version_vector,
                         authorPubkeyHash: row.data.author_pubkey_hash,
                         createdAt:
                             typeof createdAt === "string"
