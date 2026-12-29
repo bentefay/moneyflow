@@ -15,43 +15,11 @@ BEGIN
         RAISE EXCEPTION 'vault access denied' USING ERRCODE = '42501';
     END IF;
 
-    IF jsonb_typeof(p_ops) <> 'array' THEN
+    IF jsonb_typeof(p_ops) IS DISTINCT FROM 'array' THEN
         RAISE EXCEPTION 'invalid operation batch' USING ERRCODE = '22023';
     END IF;
 
-    IF EXISTS (
-        SELECT 1
-        FROM jsonb_to_recordset(p_ops) AS incoming(
-            id uuid,
-            encrypted_data text,
-            version_vector text
-        )
-        JOIN public.vault_ops existing ON existing.id = incoming.id
-        WHERE existing.vault_id <> p_vault_id
-           OR existing.author_pubkey_hash <> p_author_pubkey_hash
-           OR existing.encrypted_data <> incoming.encrypted_data
-           OR existing.version_vector <> incoming.version_vector
-    ) THEN
-        RAISE EXCEPTION 'operation identity conflict' USING ERRCODE = '23505';
-    END IF;
-
-    RETURN QUERY
-    INSERT INTO public.vault_ops (
-        id, vault_id, encrypted_data, version_vector, author_pubkey_hash
-    )
-    SELECT
-        incoming.id,
-        p_vault_id,
-        incoming.encrypted_data,
-        incoming.version_vector,
-        p_author_pubkey_hash
-    FROM jsonb_to_recordset(p_ops) AS incoming(
-        id uuid,
-        encrypted_data text,
-        version_vector text
-    )
-    ON CONFLICT (id) DO NOTHING
-    RETURNING vault_ops.id;
+    RETURN QUERY SELECT public.store_vault_ops(p_vault_id, p_author_pubkey_hash, p_ops);
 END;
 $function$;
 

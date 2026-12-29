@@ -19,8 +19,8 @@ description:
 - Export the complete initialized Loro document as an update from the empty version. Commit this
   encrypted operation, the vault and its owner atomically through create_vault_with_genesis.
   Snapshot caching happens after the commit and is optional.
-- Only replay a complete log when its recorded first operation is present in the same vault. Older
-  vaults may depend on the original snapshot. Never replace them from an incomplete tail.
+- Only replay a complete log when its recorded first operation is present in the same vault.
+  Installing the range index requires an empty operation log. Never clear data automatically.
 - Reject unresolved dependencies and preserve encrypted pending edits throughout recovery. Keep
   normal synchronization selective and snapshots replaceable.
 
@@ -40,8 +40,12 @@ description:
   background catch-up through the existing sync indicator and preserve writes made during the pull.
 - Use the live Loro document version after import. Capture snapshot metadata at export, before
   asynchronous encryption. Never use timestamps or the advertised snapshot vector to skip edits.
-- Page vault-scoped operation metadata. Skip ciphertext only when the device version equals or
-  dominates the operation vector. Include concurrent, missing, malformed and uncertain vectors.
+- Before encrypting each update, extract its partial start and end vectors with
+  `decodeImportBlobMeta`. Preserve decimal peer IDs as strings. Keep ranges through retries and
+  re-encryption. A document clock can include peers that did not contribute to this payload.
+- `read_missing_ops` selects a payload once if any exclusive end exceeds the requester’s counter for
+  that peer. An unknown peer starts at zero. An uncertain request clock requires full replay. Use
+  timestamp and ID only to page this result. Never persist them as a sync checkpoint.
 - A shallow snapshot can lack history needed to merge older concurrent edits. Keep pending records
   durable and surface synchronization failures.
 

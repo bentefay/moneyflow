@@ -27,6 +27,7 @@ import {
 import { getVersionEncoded } from "@/lib/crdt/sync";
 import { createVaultRealtimeSync, type VaultRealtimeSync } from "@/lib/supabase/realtime";
 
+import { operationRanges, type OutgoingOperation } from "./operation-ranges";
 import {
     appendOp,
     countOpsSinceSnapshot,
@@ -141,7 +142,7 @@ export interface SyncManagerOptions {
                 mutate: (input: {
                     vaultId: string;
                     keyVersion: number;
-                    ops: Array<{ id: string; encryptedData: string; versionVector: string }>;
+                    ops: OutgoingOperation[];
                 }) => Promise<{ insertedIds: string[] }>;
             };
             pushSnapshot: {
@@ -220,10 +221,7 @@ export class SyncManager {
     private onlineHandler: (() => void) | null = null;
     private beforeUnloadHandler: ((e: BeforeUnloadEvent) => void) | null = null;
     private localPersistenceAvailable = true;
-    private memoryOps = new Map<
-        string,
-        { id: string; encryptedData: string; versionVector: string }
-    >();
+    private memoryOps = new Map<string, OutgoingOperation>();
     private localPersistenceWorkQueue: Promise<void> = Promise.resolve();
     private pendingLocalUpdates = new Map<string, PendingLocalUpdate>();
     private pendingRemoteCompletionIds = new Set<string>();
@@ -364,6 +362,7 @@ export class SyncManager {
 
         const attempt = this.localPersistenceWorkQueue.then(async () => {
             try {
+                const ranges = operationRanges(pending.update);
                 const encryptedData = await this.encryptUpdate(pending.update);
                 if (this.localPersistenceAvailable) {
                     try {
@@ -373,6 +372,7 @@ export class SyncManager {
                             encrypted_data: encryptedData,
                             key_version: this.keyVersion,
                             version_vector: pending.versionVector,
+                            ranges,
                             pushed: false
                         });
                         // A durable unpushed op now exists; `beforeunload` must see it without
@@ -387,6 +387,7 @@ export class SyncManager {
                     this.memoryOps.set(pending.id, {
                         id: pending.id,
                         encryptedData,
+                        ranges,
                         versionVector: pending.versionVector
                     });
                 }
@@ -444,6 +445,7 @@ export class SyncManager {
                 id: op.id,
                 encrypted_data: op.encryptedData,
                 version_vector: op.versionVector,
+                ranges: op.ranges,
                 key_version: this.keyVersion
             });
             this.memoryOps.delete(op.id);
@@ -1222,6 +1224,7 @@ export class SyncManager {
                 ...localOps.map((op) => ({
                     id: op.id,
                     encryptedData: op.encrypted_data,
+                    ranges: op.ranges,
                     versionVector: op.version_vector
                 })),
                 ...memoryOps

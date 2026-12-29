@@ -30,6 +30,8 @@ function uniqueVaultId(prefix: string): string {
     return `${prefix}-${++testCounter}-${Date.now()}`;
 }
 
+const ranges = [{ peerId: "1", start: 0, end: 1 }];
+
 beforeEach(async () => {
     vi.clearAllMocks();
 });
@@ -64,6 +66,7 @@ describe("Offline Operations", () => {
             // All changes should be stored as unpushed ops
             for (let i = 1; i <= 5; i++) {
                 await appendOp({
+                    ranges,
                     id: `${vaultId}-op-${i}`,
                     vault_id: vaultId,
                     version_vector: JSON.stringify({ peer1: i }),
@@ -83,6 +86,7 @@ describe("Offline Operations", () => {
             // Add ops in specific order
             for (let i = 1; i <= 3; i++) {
                 await appendOp({
+                    ranges,
                     id: `${vaultId}-op-${i}`,
                     vault_id: vaultId,
                     version_vector: JSON.stringify({ peer1: i }),
@@ -109,6 +113,7 @@ describe("Offline Operations", () => {
             // Simulate many changes while offline
             for (let i = 1; i <= changeCount; i++) {
                 await appendOp({
+                    ranges,
                     id: `${vaultId}-op-${i}`,
                     vault_id: vaultId,
                     version_vector: JSON.stringify({ peer1: i }),
@@ -134,6 +139,7 @@ describe("Offline Operations", () => {
             });
 
             await appendOp({
+                ranges,
                 id: `${vaultId}-op-1`,
                 vault_id: vaultId,
                 version_vector: '{"peer1": 6}',
@@ -172,6 +178,7 @@ describe("Coming Online", () => {
                 const opId = `${vaultId}-op-${i}`;
                 opIds.push(opId);
                 await appendOp({
+                    ranges,
                     id: opId,
                     vault_id: vaultId,
                     version_vector: JSON.stringify({ peer1: i }),
@@ -199,6 +206,7 @@ describe("Coming Online", () => {
                 const opId = `${vaultId}-op-${i}`;
                 opIds.push(opId);
                 await appendOp({
+                    ranges,
                     id: opId,
                     vault_id: vaultId,
                     version_vector: JSON.stringify({ peer1: i }),
@@ -219,6 +227,7 @@ describe("Coming Online", () => {
             const vaultId = uniqueVaultId("vault-retry");
 
             await appendOp({
+                ranges,
                 id: `${vaultId}-op-1`,
                 vault_id: vaultId,
                 version_vector: "{}",
@@ -249,6 +258,7 @@ describe("Coming Online", () => {
             // These would be marked as pushed since they came from server
             for (let i = 1; i <= 3; i++) {
                 await appendOp({
+                    ranges,
                     id: `${vaultId}-remote-op-${i}`,
                     vault_id: vaultId,
                     version_vector: JSON.stringify({ peer2: i }),
@@ -270,6 +280,7 @@ describe("Coming Online", () => {
 
             // Local unpushed op
             await appendOp({
+                ranges,
                 id: `${vaultId}-local-op`,
                 vault_id: vaultId,
                 version_vector: '{"peer1": 1}',
@@ -279,6 +290,7 @@ describe("Coming Online", () => {
 
             // Remote op from server
             await appendOp({
+                ranges,
                 id: `${vaultId}-remote-op`,
                 vault_id: vaultId,
                 version_vector: '{"peer2": 1}',
@@ -317,6 +329,7 @@ describe("Snapshot Management", () => {
         // Add ops after snapshot
         for (let i = 1; i <= 5; i++) {
             await appendOp({
+                ranges,
                 id: `${vaultId}-op-${i}`,
                 vault_id: vaultId,
                 version_vector: JSON.stringify({ peer1: i }),
@@ -374,6 +387,7 @@ describe("Network State Transitions", () => {
             const opId = `${vaultId}-offline-${i}`;
             offlineOpIds.push(opId);
             await appendOp({
+                ranges,
                 id: opId,
                 vault_id: vaultId,
                 version_vector: JSON.stringify({ peer1: 5 + i }),
@@ -389,6 +403,7 @@ describe("Network State Transitions", () => {
         // Phase 3: Come online - receive remote updates
         for (let i = 1; i <= 2; i++) {
             await appendOp({
+                ranges,
                 id: `${vaultId}-remote-${i}`,
                 vault_id: vaultId,
                 version_vector: JSON.stringify({ peer2: i }),
@@ -411,6 +426,7 @@ describe("Network State Transitions", () => {
 
         // First online period - push succeeds
         await appendOp({
+            ranges,
             id: `${vaultId}-op-1`,
             vault_id: vaultId,
             version_vector: '{"peer1": 1}',
@@ -421,6 +437,7 @@ describe("Network State Transitions", () => {
 
         // Offline period - changes accumulate
         await appendOp({
+            ranges,
             id: `${vaultId}-op-2`,
             vault_id: vaultId,
             version_vector: '{"peer1": 2}',
@@ -428,6 +445,7 @@ describe("Network State Transitions", () => {
             pushed: false
         });
         await appendOp({
+            ranges,
             id: `${vaultId}-op-3`,
             vault_id: vaultId,
             version_vector: '{"peer1": 3}',
@@ -459,6 +477,7 @@ describe("Multi-Peer Sync", () => {
 
         // Ops from peer1
         await appendOp({
+            ranges,
             id: `${vaultId}-peer1-op`,
             vault_id: vaultId,
             version_vector: '{"peer1": 1}',
@@ -468,6 +487,7 @@ describe("Multi-Peer Sync", () => {
 
         // Ops from peer2 (received from server)
         await appendOp({
+            ranges,
             id: `${vaultId}-peer2-op`,
             vault_id: vaultId,
             version_vector: '{"peer2": 1}',
@@ -477,6 +497,7 @@ describe("Multi-Peer Sync", () => {
 
         // Ops from peer3 (received from server)
         await appendOp({
+            ranges,
             id: `${vaultId}-peer3-op`,
             vault_id: vaultId,
             version_vector: '{"peer3": 1}',
@@ -504,6 +525,7 @@ describe("Multi-Peer Sync", () => {
 
         for (const op of ops) {
             await appendOp({
+                ranges,
                 id: op.id,
                 vault_id: vaultId,
                 version_vector: JSON.stringify(op.vv),

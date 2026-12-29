@@ -9,6 +9,7 @@ import type { LoroDoc, VersionVector } from "loro-crdt";
 import { Temporal } from "temporal-polyfill";
 
 import { decryptFromStorage, encryptForStorage } from "../crypto/encryption";
+import { operationRanges, type OperationRange } from "../sync/operation-ranges";
 import { exportShallowSnapshot, exportSnapshot, exportUpdates, getVersionEncoded } from "./sync";
 
 /**
@@ -179,9 +180,10 @@ export async function createEncryptedUpdate(
     vaultKey: Uint8Array,
     baseSnapshotVersion: number,
     since?: VersionVector
-): Promise<EncryptedUpdate> {
+): Promise<EncryptedUpdate & { ranges: OperationRange[] }> {
     // Export updates
     const updates = exportUpdates(doc, since);
+    const ranges = operationRanges(updates);
 
     // Encrypt
     const encrypted = await encryptForStorage(updates, vaultKey);
@@ -192,6 +194,7 @@ export async function createEncryptedUpdate(
 
     return {
         encryptedData,
+        ranges,
         baseSnapshotVersion,
         hlcTimestamp
     };

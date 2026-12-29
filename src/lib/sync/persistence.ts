@@ -12,11 +12,14 @@
 
 import { type DBSchema, type IDBPDatabase, openDB } from "idb";
 
+import type { OperationRange } from "./operation-ranges";
+
 // ============================================
 // Types
 // ============================================
 
 export interface LocalOp {
+    ranges: OperationRange[];
     /** Missing on devices predating rotation, which always wrote version one. */
     key_version?: number;
     /** Unique ID (UUID) */

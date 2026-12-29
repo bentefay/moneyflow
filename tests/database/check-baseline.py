@@ -182,6 +182,7 @@ def main():
             assert_tap(fresh, "genesis-access.sql")
             assert_tap(fresh, "snapshot-history.sql")
             assert_tap(fresh, "vault-access.sql")
+            assert_tap(fresh, "operation-ranges.sql")
             assert_tap(fresh, "runtime-defaults.sql")
             assert_single_invite_winner(fresh)
     finally:

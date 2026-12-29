@@ -37,6 +37,9 @@ it.each([false, true])(
         expect(status.pending?.size ?? 0).toBe(0);
         expect(replay.isShallow()).toBe(false);
         expect(bytesToBase64(replay.version().encode())).toBe(genesis.versionVector);
+        expect(genesis.ranges).toEqual(
+            Array.from(replay.version().toJSON(), ([peerId, end]) => ({ peerId, start: 0, end }))
+        );
         expect(replay.toJSON()).toMatchObject({
             accounts: { [DEFAULT_ACCOUNT_ID]: { name: "Default" } },
             people: { [DEFAULT_PERSON_ID]: { linkedUserId: owner.pubkeyHash } }

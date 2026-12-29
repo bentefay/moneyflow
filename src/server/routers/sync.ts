@@ -16,14 +16,16 @@
  */
 
 import { TRPCError } from "@trpc/server";
-import { VersionVector } from "loro-crdt";
+import type { z } from "zod";
 
 import { createSupabaseClient } from "@/lib/supabase/server";
 
+import { readClock } from "../loro-clock";
 import {
     getRecoverySnapshotInput,
     getSnapshotInput,
     getUpdatesInput,
+    opsResponseSchema,
     pushOpsInput,
     pushSnapshotInput,
     type SaveSnapshotInput,
@@ -31,42 +33,6 @@ import {
     syncStatusInput
 } from "../schemas/sync";
 import { protectedProcedure, router } from "../trpc";
-
-// Match the bounded ciphertext lookup in read_sync_ops.
-const CIPHERTEXT_BATCH_SIZE = 100;
-
-function decodeVector(encoded: string): VersionVector | undefined {
-    // Buffer tolerates invalid base64 and Loro can decode a prefix. Neither is proof of coverage.
-    const bytes = Buffer.from(encoded, "base64");
-    if (!bytes.length || bytes.toString("base64") !== encoded) return undefined;
-    try {
-        const vector = VersionVector.decode(bytes);
-        if (
-            vector.length() === 0 ||
-            vector.encode().length !== bytes.length ||
-            Array.from(vector.toJSON().values()).some((counter) => counter <= 0)
-        ) {
-            vector.free();
-            return undefined;
-        }
-        return vector;
-    } catch {
-        // Legacy clocks and malformed vectors must still deliver their operations.
-        return undefined;
-    }
-}
-
-function isCovered(client: VersionVector | undefined, encoded: string) {
-    if (!client) return false;
-    const operation = decodeVector(encoded);
-    if (!operation) return false;
-    try {
-        const comparison = client.compare(operation);
-        return comparison !== undefined && comparison >= 0;
-    } finally {
-        operation.free();
-    }
-}
 
 /**
  * The version vector a client sends before it has imported anything.
@@ -96,7 +62,7 @@ type SyncScope = ReturnType<typeof readScope>;
 async function requireMembership(supabase: SyncClient, scope: SyncScope) {
     const { data, error } = await supabase
         .rpc("read_vault_memberships", scope)
-        .select("vault_id, genesis_op_id")
+        .select("vault_id")
         .single();
     if (error || !data)
         throw new TRPCError({ code: "NOT_FOUND", message: "Vault not found or access denied" });
@@ -129,24 +95,49 @@ async function readSnapshot(
     return data;
 }
 
-// Freeze the first page count and advance by actual rows to tolerate lower PostgREST caps.
-async function* readOpPages(supabase: SyncClient, scope: SyncScope, ids?: string[]) {
-    let start = 0;
-    let total: number | undefined;
-    do {
-        const limit = Math.min(1000, (total ?? ids?.length ?? 1000) - start);
-        const { data, error } = await supabase.rpc("read_sync_ops", {
+// Only the Loro clock determines coverage. The last timestamp and UUID are a bookmark
+// within this pull, never an acknowledgement of older or concurrently arriving edits.
+async function readMissingOps(
+    supabase: SyncClient,
+    scope: SyncScope,
+    clock: Record<string, number>
+) {
+    const ops: z.infer<typeof opsResponseSchema>["ops"] = [];
+    let minimumCount: number | undefined;
+    let after: { p_after_created_at: string; p_after_id: string } | undefined;
+    while (true) {
+        const { data, error } = await supabase.rpc("read_missing_ops", {
             ...scope,
-            p_offset: start,
-            p_limit: limit,
-            p_ids: ids
+            p_clock: clock,
+            p_limit: 1000,
+            ...after
         });
         if (error || !data) readFailure(error);
-        total ??= data.length ? data[0].total_count : 0;
-        if (total == null || (!data.length && start < total)) readFailure(null);
-        yield data;
-        start += data.length;
-    } while (start < total);
+        const last = data.at(-1);
+        if (!last) {
+            if (after) readFailure(null);
+            return { type: "ops" as const, ops, hasGenesis: false };
+        }
+        if (after?.p_after_id === last.id) readFailure(null);
+        minimumCount ??= data[0].total_count;
+        if (!Number.isSafeInteger(minimumCount) || minimumCount < 1) readFailure(null);
+        for (const op of data) {
+            if (!op.encrypted_data) readFailure(null);
+            ops.push({
+                id: op.id,
+                encryptedData: op.encrypted_data,
+                versionVector: op.version_vector,
+                authorPubkeyHash: op.author_pubkey_hash,
+                createdAt: op.created_at
+            });
+        }
+        if (!last.has_more) {
+            if (ops.length < minimumCount) readFailure(null);
+            return { type: "ops" as const, ops, hasGenesis: last.has_genesis };
+        }
+        // Preserve database timestamp precision across pages.
+        after = { p_after_created_at: last.created_at, p_after_id: last.id };
+    }
 }
 
 async function saveAuthorizedSnapshot(
@@ -228,7 +219,6 @@ export const syncRouter = router({
         const supabase = await createSupabaseClient();
 
         const scope = readScope(ctx, input.vaultId);
-        const membership = await requireMembership(supabase, scope);
 
         if (!input.hasUnpushed && input.versionVector === EMPTY_ENCODED_VERSION_VECTOR) {
             const bootstrap =
@@ -242,47 +232,7 @@ export const syncRouter = router({
             }
         }
 
-        const pages = readOpPages(supabase, scope);
-        const genesisId = membership.genesis_op_id;
-        let hasGenesis = false;
-        const client = decodeVector(input.versionVector);
-        const ops = [];
-        try {
-            for await (const page of pages) {
-                // An empty vector requests every op. Check that the marker actually names
-                // an operation in this vault before allowing snapshot-free recovery.
-                if (genesisId && page.some((op) => op.id === genesisId)) hasGenesis = true;
-                const missing = page.filter((op) => !isCovered(client, op.version_vector));
-                for (let offset = 0; offset < missing.length; offset += CIPHERTEXT_BATCH_SIZE) {
-                    const batch = missing.slice(offset, offset + CIPHERTEXT_BATCH_SIZE);
-                    const ids = batch.map((op) => op.id);
-                    const ciphertext = new Map<string, string>();
-                    const payloads = readOpPages(supabase, scope, ids);
-                    for await (const payload of payloads) {
-                        for (const row of payload) ciphertext.set(row.id, row.encrypted_data);
-                    }
-                    // A filtered second query can return rows in a different order.
-                    for (const op of batch) {
-                        const encryptedData = ciphertext.get(op.id);
-                        if (encryptedData == null)
-                            throw new TRPCError({
-                                code: "INTERNAL_SERVER_ERROR",
-                                message: "Incomplete synchronization data"
-                            });
-                        ops.push({
-                            id: op.id,
-                            encryptedData,
-                            versionVector: op.version_vector,
-                            authorPubkeyHash: op.author_pubkey_hash,
-                            createdAt: op.created_at
-                        });
-                    }
-                }
-            }
-        } finally {
-            client?.free();
-        }
-        return { type: "ops" as const, ops, hasGenesis };
+        return readMissingOps(supabase, scope, readClock(input.versionVector));
     }),
 
     /**
@@ -309,7 +259,8 @@ export const syncRouter = router({
             p_ops: input.ops.map((op) => ({
                 id: op.id,
                 encrypted_data: op.encryptedData,
-                version_vector: op.versionVector
+                version_vector: op.versionVector,
+                ranges: op.ranges
             }))
         });
 
@@ -352,14 +303,9 @@ export const syncRouter = router({
         const scope = readScope(ctx, input.vaultId);
         await requireMembership(supabase, scope);
         const snapshot = await readSnapshot(supabase, scope, -1, false);
-        const pages = readOpPages(supabase, scope);
-
-        let opsSinceSnapshot = 0;
-        let bytesSinceSnapshot = 0;
-        for await (const page of pages) {
-            opsSinceSnapshot += page.length;
-            bytesSinceSnapshot += page.reduce((sum, op) => sum + op.byte_count, 0);
-        }
+        const { data: totals, error } = await supabase.rpc("read_sync_totals", scope).single();
+        if (error || !totals) readFailure(error);
+        const { op_count: opsSinceSnapshot, byte_count: bytesSinceSnapshot } = totals;
 
         return {
             hasSnapshot: !!snapshot,

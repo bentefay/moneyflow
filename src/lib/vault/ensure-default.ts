@@ -22,6 +22,7 @@ import { initCrypto } from "@/lib/crypto/keypair";
 import { wrapKey } from "@/lib/crypto/keywrap";
 import { getSession } from "@/lib/crypto/session";
 import { detectDefaultCurrency } from "@/lib/domain/detect-currency";
+import type { OutgoingOperation } from "@/lib/sync/operation-ranges";
 
 /**
  * Result of vault creation
@@ -47,7 +48,7 @@ export interface VaultApiMethods {
     }>;
     /** Create a new vault */
     createVault: (input: {
-        genesis: { id: string; encryptedData: string; versionVector: string };
+        genesis: OutgoingOperation;
         encryptedVaultKey: string;
         encPublicKey: string;
     }) => Promise<{ vaultId: string }>;
@@ -166,7 +167,12 @@ export async function ensureDefaultVault(
     const { vaultId } = await api.createVault({
         encryptedVaultKey: sodium.to_base64(wrappedKey, sodium.base64_variants.ORIGINAL),
         encPublicKey: session.encPublicKey,
-        genesis: { id: crypto.randomUUID(), encryptedData: initial.encryptedData, versionVector }
+        genesis: {
+            id: crypto.randomUUID(),
+            encryptedData: initial.encryptedData,
+            ranges: initial.ranges,
+            versionVector
+        }
     });
 
     // The transaction above already committed. A cache failure must not trigger another creation.

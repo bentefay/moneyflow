@@ -34,6 +34,8 @@ function uniqueVaultId(prefix: string): string {
     return `${prefix}-${++testCounter}-${Date.now()}`;
 }
 
+const ranges = [{ peerId: "1", start: 0, end: 1 }];
+
 beforeEach(async () => {
     vi.clearAllMocks();
 });
@@ -155,6 +157,7 @@ describe("Cold Start Flow", () => {
 
             // Add an unpushed op
             await appendOp({
+                ranges,
                 id: "op-1",
                 vault_id: vaultId,
                 version_vector: "{}",
@@ -173,6 +176,7 @@ describe("Cold Start Flow", () => {
         it("isolates unpushed ops by vault", async () => {
             // Add op to vault A
             await appendOp({
+                ranges,
                 id: "op-a",
                 vault_id: "vault-a",
                 version_vector: "{}",
@@ -182,6 +186,7 @@ describe("Cold Start Flow", () => {
 
             // Add pushed op to vault B
             await appendOp({
+                ranges,
                 id: "op-b",
                 vault_id: "vault-b",
                 version_vector: "{}",
@@ -200,6 +205,7 @@ describe("Cold Start Flow", () => {
 
             // Add multiple ops
             await appendOp({
+                ranges,
                 id: "op-1",
                 vault_id: vaultId,
                 version_vector: '{"peer1": 1}',
@@ -208,6 +214,7 @@ describe("Cold Start Flow", () => {
             });
 
             await appendOp({
+                ranges,
                 id: "op-2",
                 vault_id: vaultId,
                 version_vector: '{"peer1": 2}',
@@ -216,6 +223,7 @@ describe("Cold Start Flow", () => {
             });
 
             await appendOp({
+                ranges,
                 id: "op-3",
                 vault_id: vaultId,
                 version_vector: '{"peer1": 3}',
@@ -233,6 +241,7 @@ describe("Cold Start Flow", () => {
             const vaultId = "vault-mark";
 
             await appendOp({
+                ranges,
                 id: "op-1",
                 vault_id: vaultId,
                 version_vector: "{}",
@@ -241,6 +250,7 @@ describe("Cold Start Flow", () => {
             });
 
             await appendOp({
+                ranges,
                 id: "op-2",
                 vault_id: vaultId,
                 version_vector: "{}",
@@ -297,6 +307,7 @@ describe("Cold Start Flow", () => {
             });
 
             await appendOp({
+                ranges,
                 id: "op-1",
                 vault_id: vaultId,
                 version_vector: "{}",
@@ -366,6 +377,7 @@ describe("Version Vector Handling", () => {
         const versionVector = '{"peer1": 10}';
 
         await appendOp({
+            ranges,
             id: "op-1",
             vault_id: vaultId,
             version_vector: versionVector,
@@ -389,18 +401,21 @@ describe("Concurrent Operations", () => {
         // Write multiple ops concurrently
         await Promise.all([
             appendOp({
+                ranges,
                 id: `${vaultId}-op-1`,
                 vault_id: vaultId,
                 version_vector: "{}",
                 encrypted_data: "data1"
             }),
             appendOp({
+                ranges,
                 id: `${vaultId}-op-2`,
                 vault_id: vaultId,
                 version_vector: "{}",
                 encrypted_data: "data2"
             }),
             appendOp({
+                ranges,
                 id: `${vaultId}-op-3`,
                 vault_id: vaultId,
                 version_vector: "{}",
@@ -465,6 +480,7 @@ describe("Error Recovery", () => {
 
         // Add multiple ops
         await appendOp({
+            ranges,
             id: `${vaultId}-op-1`,
             vault_id: vaultId,
             version_vector: "{}",
@@ -473,6 +489,7 @@ describe("Error Recovery", () => {
         });
 
         await appendOp({
+            ranges,
             id: `${vaultId}-op-2`,
             vault_id: vaultId,
             version_vector: "{}",
@@ -481,6 +498,7 @@ describe("Error Recovery", () => {
         });
 
         await appendOp({
+            ranges,
             id: `${vaultId}-op-3`,
             vault_id: vaultId,
             version_vector: "{}",

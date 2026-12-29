@@ -200,9 +200,11 @@ export function revokeGrant(
 /** Appends an encrypted op through the same server-verified path the tRPC sync router uses. */
 export function appendVaultOp(vaultId: string, authorHash: string): string {
     const operationId = randomUUID();
+    // Each synthetic operation starts its own peer history, so repeated appends cannot overlap.
+    const peerId = BigInt("0x" + operationId.replaceAll("-", "").slice(0, 16)).toString();
     runSql(
         `SELECT public.append_vault_ops('${vaultId}'::uuid, '${authorHash}',
-         '[{"id":"${operationId}","encrypted_data":"aHMwMTUtZW5jcnlwdGVkLW9w","version_vector":"e30="}]'::jsonb);`
+         '[{"id":"${operationId}","encrypted_data":"aHMwMTUtZW5jcnlwdGVkLW9w","version_vector":"e30=","ranges":[{"peerId":"${peerId}","start":0,"end":1}]}]'::jsonb);`
     );
     return operationId;
 }
@@ -393,6 +395,8 @@ export function cleanUpVaultFixtures(vaultIds: readonly string[]): void {
         `BEGIN;
          SET LOCAL session_replication_role = replica;
          DELETE FROM public.realtime_grants WHERE vault_id IN (${list});
+         DELETE FROM public.vault_op_ranges WHERE vault_id IN (${list});
+         DELETE FROM public.vault_op_peers WHERE vault_id IN (${list});
          DELETE FROM public.vault_ops WHERE vault_id IN (${list});
          DELETE FROM public.vault_updates_legacy WHERE vault_id IN (${list});
          DELETE FROM public.vault_snapshots WHERE vault_id IN (${list});
@@ -407,23 +411,28 @@ export function cleanUpVaultFixtures(vaultIds: readonly string[]): void {
 export function countVaultFixtureRows(vaultIds: readonly string[]): {
     readonly vaults: number;
     readonly operations: number;
+    readonly ranges: number;
+    readonly peers: number;
     readonly grants: number;
     readonly memberships: number;
 } {
-    if (vaultIds.length === 0) return { vaults: 0, operations: 0, grants: 0, memberships: 0 };
+    if (vaultIds.length === 0)
+        return { vaults: 0, operations: 0, ranges: 0, peers: 0, grants: 0, memberships: 0 };
     const list = vaultIds.map((vaultId) => `'${vaultId}'::uuid`).join(", ");
     const counts = runSql(
         `SELECT (SELECT count(*) FROM public.vaults WHERE id IN (${list}))
              || '|' || (SELECT count(*) FROM public.vault_ops WHERE vault_id IN (${list}))
+             || '|' || (SELECT count(*) FROM public.vault_op_ranges WHERE vault_id IN (${list}))
+             || '|' || (SELECT count(*) FROM public.vault_op_peers WHERE vault_id IN (${list}))
              || '|' || (SELECT count(*) FROM public.realtime_grants WHERE vault_id IN (${list}))
              || '|' || (SELECT count(*) FROM public.vault_memberships WHERE vault_id IN (${list}));`
     )
         .trim()
         .split("|")
         .map(Number);
-    const [vaults, operations, grants, memberships] = counts;
-    if (counts.length !== 4 || counts.some(Number.isNaN)) {
+    const [vaults, operations, ranges, peers, grants, memberships] = counts;
+    if (counts.length !== 6 || counts.some(Number.isNaN)) {
         throw new Error("Fixture row counts could not be read");
     }
-    return { vaults, operations, grants, memberships };
+    return { vaults, operations, ranges, peers, grants, memberships };
 }

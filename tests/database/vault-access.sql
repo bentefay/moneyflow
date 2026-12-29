@@ -30,7 +30,7 @@ SELECT ok(NOT EXISTS (
     WHERE has_any_column_privilege('service_role','public.'||name,'SELECT')
 ), 'no direct service reads of vault data or metadata');
 SELECT ok(NOT EXISTS (
-    SELECT FROM pg_proc p WHERE p.pronamespace='public'::regnamespace AND p.proname IN ('read_sync_ops','read_sync_snapshot','read_vault_invites','read_vault_members','read_vault_memberships')
+    SELECT FROM pg_proc p WHERE p.pronamespace='public'::regnamespace AND p.proname IN ('read_missing_ops','read_sync_totals','read_sync_snapshot','read_vault_invites','read_vault_members','read_vault_memberships')
     AND (has_function_privilege('anon',p.oid,'EXECUTE') OR has_function_privilege('authenticated',p.oid,'EXECUTE')
         OR NOT has_function_privilege('service_role',p.oid,'EXECUTE'))
 ), 'only backend may call scoped read functions among runtime roles');
@@ -57,7 +57,7 @@ SELECT throws_ok($$SELECT pg_temp.as_service('DELETE FROM public.vault_membershi
 SET LOCAL ROLE service_role;
 CREATE TEMP TABLE appended AS SELECT * FROM public.append_vault_ops(
     (SELECT id FROM fixture WHERE n=1),repeat('2',64),
-    '[{"id":"30000000-0000-4000-8000-000000000001","encrypted_data":"bWVtYmVyLW9w","version_vector":"e30="}]');
+    '[{"id":"30000000-0000-4000-8000-000000000001","encrypted_data":"bWVtYmVyLW9w","version_vector":"e30=","ranges":[{"peerId":"1","start":0,"end":1}]}]');
 CREATE TEMP TABLE delegated AS SELECT * FROM public.create_session_delegation(
     repeat('2',64),(SELECT id FROM fixture WHERE n=1),repeat('4',64),'d3JhcHBlZA==');
 CREATE TEMP TABLE granted AS SELECT * FROM public.rotate_realtime_grant(
@@ -69,18 +69,17 @@ CREATE TEMP TABLE scoped AS SELECT
     (SELECT count(*) FROM public.read_vault_members(repeat('3',64),a.id)) AS stranger,
     (SELECT count(*) FROM public.read_vault_invites(repeat('1',64),a.id)) AS owner_invites,
     (SELECT count(*) FROM public.read_vault_invites(repeat('2',64),a.id)) AS member_invites,
-    (SELECT total_count=1 AND encrypted_data IS NULL FROM public.read_sync_ops(
-        repeat('2',64),a.id,0,10,d.delegation_id)) AS metadata,
-    (SELECT encrypted_data FROM public.read_sync_ops(repeat('2',64),a.id,0,10,d.delegation_id,
-        ARRAY['30000000-0000-4000-8000-000000000001'::uuid])) AS payload
+    (SELECT op_count=1 AND byte_count=12 FROM public.read_sync_totals(
+        repeat('2',64),a.id,d.delegation_id)) AS metadata,
+    (SELECT encrypted_data FROM public.read_missing_ops(repeat('2',64),a.id,'{}',10,d.delegation_id)) AS payload
     FROM fixture a,fixture b,delegated d WHERE a.n=1 AND b.n=2;
 RESET ROLE;
 SELECT ok((SELECT own=1 AND other=0 FROM scoped),'delegation scopes list and explicit vault lookup');
 SELECT ok((SELECT roster=2 AND stranger=0 FROM scoped),'only current members see roster');
 SELECT ok((SELECT owner_invites=1 AND member_invites=0 FROM scoped),'only owner sees issued invites');
-SELECT ok((SELECT metadata FROM scoped),'metadata page omits ciphertext');
-SELECT is((SELECT payload FROM scoped),'bWVtYmVyLW9w','only requested payload returned');
-SELECT throws_ok($$SELECT public.read_sync_ops(repeat('2',64),(SELECT id FROM fixture WHERE n=2),0,10,
+SELECT ok((SELECT metadata FROM scoped),'status totals count operations and encoded bytes');
+SELECT is((SELECT payload FROM scoped),'bWVtYmVyLW9w','delegate receives missing payload');
+SELECT throws_ok($$SELECT public.read_missing_ops(repeat('2',64),(SELECT id FROM fixture WHERE n=2),'{}',10,
     (SELECT delegation_id FROM delegated))$$,'42501','vault access denied','other vault blocked even for same principal');
 SELECT throws_ok($$SELECT public.read_sync_snapshot(repeat('3',64),(SELECT id FROM fixture WHERE n=1))$$,
     '42501','vault access denied','nonmember snapshot denied');
@@ -106,7 +105,7 @@ SELECT throws_ok($$SELECT pg_temp.as_service($q$SELECT public.append_vault_ops(
 SELECT is((SELECT count(*) FROM public.vault_ops),1::bigint,'leaving preserves operations');
 SELECT ok(NOT public.leave_vault((SELECT id FROM fixture WHERE n=1),repeat('2',64)),
     'repeated departure refuses an absent member');
-SELECT throws_ok($$SELECT public.read_sync_ops(repeat('2',64),(SELECT id FROM fixture WHERE n=1),0,10)$$,
+SELECT throws_ok($$SELECT public.read_missing_ops(repeat('2',64),(SELECT id FROM fixture WHERE n=1),'{}',10)$$,
     '42501','vault access denied','former member cannot resume paging');
 SELECT throws_ok($$SELECT public.read_sync_snapshot(repeat('2',64),(SELECT id FROM fixture WHERE n=1),NULL,0,true)$$,
     '42501','vault access denied','former member cannot read recovery history');

@@ -88,6 +88,7 @@ async function fixture() {
             vault_id: vaultId,
             id: "unsynced",
             encrypted_data: pending.encryptedData,
+            ranges: pending.ranges,
             version_vector: "unsynced",
             key_version: 1
         });

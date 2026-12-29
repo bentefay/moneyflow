@@ -91,7 +91,8 @@ export const vaultRouter = router({
                 p_enc_public_key: input.encPublicKey,
                 p_operation_id: input.genesis.id,
                 p_encrypted_data: input.genesis.encryptedData,
-                p_version_vector: input.genesis.versionVector
+                p_version_vector: input.genesis.versionVector,
+                p_ranges: input.genesis.ranges
             }
         );
 

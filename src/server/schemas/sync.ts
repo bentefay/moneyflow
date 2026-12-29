@@ -121,7 +121,7 @@ export type SaveSnapshotOutput = z.infer<typeof saveSnapshotOutput>;
 
 export const getUpdatesInput = z.object({
     vaultId: vaultIdSchema,
-    /** Client's current version vector (JSON string) */
+    /** Base64 of the imported Loro document's binary version vector */
     versionVector: versionVectorSchema,
     /** Whether client has unpushed local changes */
     hasUnpushed: z.boolean()

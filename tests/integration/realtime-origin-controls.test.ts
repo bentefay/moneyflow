@@ -97,7 +97,13 @@ function isVaultOperationRow(value: unknown): value is VaultOperationRow {
     );
 }
 
-type FixtureTable = "vault_ops" | "realtime_grants" | "vault_memberships" | "vaults";
+type FixtureTable =
+    | "vault_op_ranges"
+    | "vault_op_peers"
+    | "vault_ops"
+    | "realtime_grants"
+    | "vault_memberships"
+    | "vaults";
 
 function fixtureRowCount(table: FixtureTable, fixtureVaultId: string): number {
     const predicate =
@@ -307,6 +313,8 @@ describe("a realtime grant confers exactly its own vault, from any origin", () =
         expect(countVaultFixtureRows([neighbourVaultId])).toEqual({
             vaults: 0,
             operations: 0,
+            ranges: 0,
+            peers: 0,
             grants: 0,
             memberships: 0
         });
@@ -376,6 +384,8 @@ describe("realtime fixture cleanup", () => {
         appendVaultOp(cleanupVaultId, cleanupOwnerHash);
         rotateGrant(cleanupOwnerHash, cleanupVaultId);
 
+        expect(fixtureRowCount("vault_op_ranges", cleanupVaultId)).toBe(1);
+        expect(fixtureRowCount("vault_op_peers", cleanupVaultId)).toBe(1);
         expect(fixtureRowCount("vault_ops", cleanupVaultId)).toBeGreaterThan(0);
         expect(fixtureRowCount("realtime_grants", cleanupVaultId)).toBeGreaterThan(0);
         expect(fixtureRowCount("vault_memberships", cleanupVaultId)).toBeGreaterThan(0);
@@ -385,6 +395,8 @@ describe("realtime fixture cleanup", () => {
 
         for (const table of [
             "vault_ops",
+            "vault_op_ranges",
+            "vault_op_peers",
             "realtime_grants",
             "vault_memberships",
             "vaults"

@@ -217,15 +217,15 @@ const syncScope = { p_vault_id: vaultId, p_pubkey_hash: principal, p_delegation_
 interface SyncArgs {
     p_index: number;
     p_include_data: boolean;
-    p_ids?: string[];
-    p_offset: number;
+    p_clock: Record<string, number>;
+    p_after_id?: string;
+    p_after_created_at?: string;
     p_limit: number;
 }
 
 function mockSyncReads(
     snapshot: (args: SyncArgs) => unknown,
-    operations?: (args: SyncArgs) => unknown,
-    genesisId: string | null = "0"
+    operations?: (args: SyncArgs) => unknown
 ) {
     const auth = rpc.getMockImplementation();
     rpc.mockImplementation((name: string, args: SyncArgs) => {
@@ -233,10 +233,7 @@ function mockSyncReads(
             expect(args).toMatchObject(syncScope);
             return {
                 select: () => ({
-                    single: async () => ({
-                        data: { vault_id: vaultId, genesis_op_id: genesisId },
-                        error: null
-                    })
+                    single: async () => ({ data: { vault_id: vaultId }, error: null })
                 })
             };
         }
@@ -244,217 +241,188 @@ function mockSyncReads(
             expect(args).toMatchObject(syncScope);
             return { maybeSingle: async () => ({ data: snapshot(args), error: null }) };
         }
-        if (name === "read_sync_ops" && operations) {
+        if (name === "read_missing_ops" && operations) {
             expect(args).toMatchObject(syncScope);
             return operations(args);
+        }
+        if (name === "read_sync_totals") {
+            expect(args).toEqual(syncScope);
+            return {
+                single: async () => ({ data: { op_count: 2001, byte_count: 8004 }, error: null })
+            };
         }
         return auth?.(name, args);
     });
 }
 
-describe("scoped sync pagination", () => {
-    function vector(peer: `${number}`, counter: number) {
-        const version = new VersionVector(new Map([[peer, counter]]));
-        try {
-            return Buffer.from(version.encode()).toString("base64");
-        } finally {
-            version.free();
-        }
+function vector(peer: `${number}`, counter: number) {
+    const version = new VersionVector(new Map([[peer, counter]]));
+    try {
+        return Buffer.from(version.encode()).toString("base64");
+    } finally {
+        version.free();
     }
+}
 
-    function pages(
-        cap: number,
-        failAt?: number,
-        vectors?: string[],
-        genesisId: string | null = "0"
-    ) {
-        const rows = Array.from({ length: vectors?.length ?? 2001 }, (_, index) => ({
-            id: String(index),
-            encrypted_data: "e30=",
+function page(start: number, length: number, total: number, genesis = true) {
+    return {
+        data: Array.from({ length }, (_, i) => ({
+            id: String(start + i),
+            encrypted_data: wrapper,
             created_at: "2026-01-01T00:00:00Z",
             author_pubkey_hash: principal,
-            version_vector: vectors?.[index] ?? "e30="
-        }));
-        const range = vi.fn((start: number, end: number) =>
-            rows.slice(start, Math.min(start + cap, end + 1))
-        );
-        const requested: string[][] = [];
-        mockSyncReads(
-            () => ({ version_vector: "snapshot" }),
-            ({ p_offset: start, p_limit: limit, p_ids: ids }) => {
-                if (ids) requested.push(ids);
-                const matching = ids ? rows.filter((row) => ids.includes(row.id)).reverse() : rows;
-                const data = ids
-                    ? matching.slice(start, start + Math.min(cap, limit))
-                    : range(start, start + limit - 1);
-                return {
-                    data: data.map((row) => ({
-                        ...row,
-                        encrypted_data: ids ? row.encrypted_data : null,
-                        byte_count: row.encrypted_data.length,
-                        total_count: start === 0 ? matching.length : null
-                    })),
-                    error: start === failAt ? { code: "fixture" } : null
-                };
-            },
-            genesisId
-        );
-        return { range, requested };
-    }
+            version_vector: "AA==",
+            total_count: start === 0 ? total : null,
+            has_more: start + i + 1 < total,
+            has_genesis: genesis
+        })),
+        error: null
+    };
+}
 
-    it.each([
-        ["0", true],
-        ["absent", false],
-        [null, false]
-    ] as const)(
-        "checks the initial operation marker %s against vault history",
-        async (id, expected) => {
-            pages(2, undefined, [vector("1", 1)], id);
-            const input = { vaultId, versionVector: "AA==", hasUnpushed: true };
-            const { caller } = await signedContext("sync.getUpdates", input);
-            await expect(caller.sync.getUpdates(input)).resolves.toMatchObject({
+describe("indexed sync pagination", () => {
+    const input = { vaultId, versionVector: vector("18446744073709551614", 7), hasUnpushed: false };
+    it("sends one clock preserving unsigned 64-bit peer IDs even on a no-op catch-up", async () => {
+        const read = vi.fn(() => page(0, 0, 0));
+        mockSyncReads(() => null, read);
+        const { caller } = await signedContext("sync.getUpdates", input);
+        await expect(caller.sync.getUpdates(input)).resolves.toMatchObject({
+            type: "ops",
+            ops: []
+        });
+        expect(read).toHaveBeenCalledExactlyOnceWith({
+            ...syncScope,
+            p_clock: { "18446744073709551614": 7 },
+            p_limit: 1000
+        });
+        expect(rpc).not.toHaveBeenCalledWith("read_sync_snapshot", expect.anything());
+    });
+    it("returns the selected ciphertext without reading a second page of metadata", async () => {
+        const read = vi.fn(() => page(0, 1, 1));
+        mockSyncReads(() => null, read);
+        const { caller } = await signedContext("sync.getUpdates", input);
+        await expect(caller.sync.getUpdates(input)).resolves.toMatchObject({
+            type: "ops",
+            ops: [{ id: "0", encryptedData: wrapper }]
+        });
+        expect(read).toHaveBeenCalledTimes(1);
+    });
+    it.each([true, false])(
+        "reports the verified genesis marker %s on complete replay",
+        async (hasGenesis) => {
+            const replay = { vaultId, versionVector: "AA==", hasUnpushed: true };
+            mockSyncReads(
+                () => null,
+                () => page(0, 1, 1, hasGenesis)
+            );
+            const { caller } = await signedContext("sync.getUpdates", replay);
+            await expect(caller.sync.getUpdates(replay)).resolves.toMatchObject({
                 type: "ops",
-                hasGenesis: expected,
+                hasGenesis,
                 ops: [{ id: "0" }]
             });
         }
     );
-
-    it("fetches ciphertext only for newer, concurrent, empty and malformed vectors", async () => {
-        const client = vector("1", 2);
-        const { requested } = pages(1000, undefined, [
-            vector("1", 1),
-            client,
-            vector("1", 3),
-            vector("2", 1),
-            "AA==",
-            "e30=",
-            "malformed",
-            client + "!"
-        ]);
-        const input = { vaultId, versionVector: client, hasUnpushed: false };
-        const { caller } = await signedContext("sync.getUpdates", input);
-        const result = await caller.sync.getUpdates(input);
-        expect(result.type).toBe("ops");
-        const expected = ["2", "3", "4", "5", "6", "7"];
-        expect(requested).toEqual([expected]);
-        if (result.type === "ops") expect(result.ops.map((op) => op.id)).toEqual(expected);
-    });
-
-    it("rejects the whole result when access is revoked between clock and payload reads", async () => {
-        mockSyncReads(
-            () => null,
-            ({ p_ids }) => {
-                if (p_ids) return { data: null, error: { code: "42501" } };
-                return {
-                    data: [{ id: "one", version_vector: vector("2", 1), total_count: 1 }],
-                    error: null
-                };
-            }
-        );
-        const input = { vaultId, versionVector: vector("1", 1), hasUnpushed: false };
-        const { caller } = await signedContext("sync.getUpdates", input);
-        await expect(caller.sync.getUpdates(input)).rejects.toMatchObject({ code: "FORBIDDEN" });
-        expect(from).not.toHaveBeenCalled();
-    });
-
-    it("detects a missing ciphertext instead of yielding a partial batch", async () => {
-        mockSyncReads(
-            () => null,
-            ({ p_ids }) => ({
-                data: p_ids ? [] : [{ id: "one", version_vector: vector("2", 1), total_count: 1 }],
-                error: null
-            })
-        );
-        const input = { vaultId, versionVector: vector("1", 1), hasUnpushed: false };
-        const { caller } = await signedContext("sync.getUpdates", input);
-        await expect(caller.sync.getUpdates(input)).rejects.toMatchObject({
-            code: "INTERNAL_SERVER_ERROR"
-        });
-    });
-
-    it("never substitutes a stale snapshot for a large incremental catch-up", async () => {
-        const client = vector("1", 2);
-        const vectors = Array.from({ length: 2001 }, (_, index) =>
-            index === 2000 ? vector("2", 1) : client
-        );
-        const { requested } = pages(750, undefined, vectors);
-        const input = { vaultId, versionVector: client, hasUnpushed: false };
-        const { caller } = await signedContext("sync.getUpdates", input);
-        await expect(caller.sync.getUpdates(input)).resolves.toMatchObject({
-            type: "ops",
-            ops: [{ id: "2000" }]
-        });
-        expect(requested).toEqual([["2000"]]);
-    });
-
-    it("bootstraps only fresh clients without pending edits from an existing snapshot", async () => {
-        const { range } = pages(1, undefined, ["AA=="]);
-        const input = { vaultId, versionVector: "AA==", hasUnpushed: false };
-        const { caller } = await signedContext("sync.getUpdates", input);
-        await expect(caller.sync.getUpdates(input)).resolves.toEqual({
+    it("checks for a snapshot before loading a fresh document", async () => {
+        const fresh = { vaultId, versionVector: "AA==", hasUnpushed: false };
+        mockSyncReads(() => ({ version_vector: "snapshot" }));
+        const { caller } = await signedContext("sync.getUpdates", fresh);
+        await expect(caller.sync.getUpdates(fresh)).resolves.toEqual({
             type: "use_snapshot",
             snapshotVersionVector: "snapshot"
         });
-        expect(range).not.toHaveBeenCalled();
+        expect(rpc).not.toHaveBeenCalledWith("read_missing_ops", expect.anything());
     });
-
-    it("includes all operations for malformed clients or pending edits with an empty vector", async () => {
-        for (const versionVector of ["malformed", "AA=="]) {
-            const input = { vaultId, versionVector, hasUnpushed: versionVector === "AA==" };
-            const { caller } = await signedContext("sync.getUpdates", input);
-            const { requested } = pages(2, undefined, [
-                vector("1", 1),
-                vector("2", 3),
-                vector("1", 2)
-            ]);
-            await expect(caller.sync.getUpdates(input)).resolves.toMatchObject({
-                type: "ops",
-                ops: [{ id: "0" }, { id: "1" }, { id: "2" }]
+    it.each(["AA==", "malformed", "e30="])(
+        "uses an empty clock for %s and respects a smaller gateway cap",
+        async (versionVector) => {
+            const pending = { vaultId, versionVector, hasUnpushed: true };
+            const read = vi.fn(({ p_clock, p_after_id, p_limit }: SyncArgs) => {
+                expect(p_clock).toEqual({});
+                const start = p_after_id === undefined ? 0 : Number(p_after_id) + 1;
+                return page(start, Math.min(750, p_limit, 2001 - start), 2001);
             });
-            expect(requested.flat()).toEqual(["0", "1", "2"]);
-        }
-    });
-
-    it("merges every operation past the PostgREST cap when local edits are pending", async () => {
-        const { range, requested } = pages(1000);
-
-        const input = { vaultId, versionVector: "e30=", hasUnpushed: true };
-        const { caller } = await signedContext("sync.getUpdates", input);
-        const result = await caller.sync.getUpdates(input);
-        expect(result.type).toBe("ops");
-        if (result.type === "ops") {
+            mockSyncReads(() => null, read);
+            const { caller } = await signedContext("sync.getUpdates", pending);
+            const result = await caller.sync.getUpdates(pending);
+            if (result.type !== "ops") throw new Error("Expected replay");
             expect(result.ops).toHaveLength(2001);
-            expect(requested.every((batch) => batch.length <= 100)).toBe(true);
-            expect(result.ops[2000]?.id).toBe("2000");
+            expect(result.ops.at(-1)?.id).toBe("2000");
+            expect(read.mock.calls.map(([args]) => args.p_after_id)).toEqual([
+                undefined,
+                "749",
+                "1499"
+            ]);
         }
-        expect(range.mock.calls).toEqual([
-            [0, 999],
-            [1000, 1999],
-            [2000, 2000]
-        ]);
+    );
+    it.each(["FORBIDDEN", "INTERNAL_SERVER_ERROR"])(
+        "fails closed on a revoked or missing page with %s",
+        async (code) => {
+            mockSyncReads(
+                () => null,
+                ({ p_after_id }) =>
+                    p_after_id === undefined
+                        ? page(0, 1, 2)
+                        : code === "FORBIDDEN"
+                          ? { error: { code: "42501" }, data: null }
+                          : page(1, 0, 2)
+            );
+            const { caller } = await signedContext("sync.getUpdates", input);
+            await expect(caller.sync.getUpdates(input)).rejects.toMatchObject({ code });
+        }
+    );
+    it("keeps paging when a concurrent append pushes an older match beyond the first count", async () => {
+        const first = vi
+            .fn()
+            .mockReturnValueOnce(page(0, 1, 2))
+            .mockReturnValueOnce(page(1, 1, 3))
+            .mockReturnValue(page(2, 1, 3));
+        mockSyncReads(() => null, first);
+        const { caller } = await signedContext("sync.getUpdates", input);
+        await expect(caller.sync.getUpdates(input)).resolves.toMatchObject({
+            ops: [{ id: "0" }, { id: "1" }, { id: "2" }]
+        });
     });
-    it("accumulates counts and bytes with a smaller response cap", async () => {
-        const { range, requested } = pages(750);
+    it("forwards signed update ranges with the encrypted operation", async () => {
+        const op = {
+            id: otherVault,
+            versionVector: vector("2", 8),
+            encryptedData: wrapper,
+            ranges: [{ peerId: "2", start: 3, end: 8 }]
+        };
+        const input = { vaultId, ops: [op] };
+        const { caller } = await signedContext("sync.pushOps", input);
+        const auth = rpc.getMockImplementation();
+        rpc.mockImplementation((name: string, args: unknown) =>
+            name === "append_vault_ops" ? { data: [otherVault], error: null } : auth?.(name, args)
+        );
+        mockSyncReads(() => null);
+        await expect(caller.sync.pushOps(input)).resolves.toEqual({ insertedIds: [otherVault] });
+        expect(rpc).toHaveBeenCalledWith(
+            "append_vault_ops",
+            expect.objectContaining({
+                p_author_pubkey_hash: principal,
+                p_delegation_id: delegationId,
+                p_vault_id: vaultId,
+                p_ops: [
+                    {
+                        id: otherVault,
+                        version_vector: op.versionVector,
+                        encrypted_data: wrapper,
+                        ranges: op.ranges
+                    }
+                ]
+            })
+        );
+    });
+    it("requests totals without fetching individual clocks", async () => {
+        mockSyncReads(() => null);
         const { caller } = await signedContext("sync.getSyncStatus", { vaultId });
         await expect(caller.sync.getSyncStatus({ vaultId })).resolves.toMatchObject({
             opsSinceSnapshot: 2001,
-            bytesSinceSnapshot: 8004,
-            pendingUpdateCount: 2001
+            bytesSinceSnapshot: 8004
         });
-        expect(requested).toHaveLength(0);
-        expect(range.mock.calls).toEqual([
-            [0, 999],
-            [750, 1749],
-            [1500, 2000]
-        ]);
-    });
-    it("never reports partial success if a later page fails", async () => {
-        pages(1000, 1000);
-        const { caller } = await signedContext("sync.getSyncStatus", { vaultId });
-        await expect(caller.sync.getSyncStatus({ vaultId })).rejects.toMatchObject({
-            code: "INTERNAL_SERVER_ERROR"
-        });
+        expect(rpc).not.toHaveBeenCalledWith("read_missing_ops", expect.anything());
     });
 });
 
@@ -465,7 +433,8 @@ describe("atomic vault initialization", () => {
         genesis: {
             id: "30000000-0000-4000-8000-000000000001",
             encryptedData: "aHMwMTUtZW5jcnlwdGVkLW9w",
-            versionVector: "e30="
+            versionVector: vector("1", 3),
+            ranges: [{ peerId: "1", start: 0, end: 3 }]
         }
     };
     it("binds the owner and the genesis operation to one privileged transaction", async () => {
@@ -482,9 +451,30 @@ describe("atomic vault initialization", () => {
             p_enc_public_key: input.encPublicKey,
             p_operation_id: input.genesis.id,
             p_encrypted_data: input.genesis.encryptedData,
-            p_version_vector: input.genesis.versionVector
+            p_version_vector: input.genesis.versionVector,
+            p_ranges: input.genesis.ranges
         });
         expect(from).not.toHaveBeenCalled();
+    });
+    it.each(
+        [
+            [],
+            [{ peerId: "01", start: 0, end: 1 }],
+            [{ peerId: "1", start: 0, end: 4 }],
+            [{ peerId: "2", start: 0, end: 1 }],
+            [{ peerId: "18446744073709551616", start: 0, end: 1 }],
+            [{ peerId: "1", start: -1, end: 1 }],
+            [{ peerId: "1", start: 1, end: 1 }],
+            [
+                { peerId: "1", start: 0, end: 1 },
+                { peerId: "1", start: 1, end: 2 }
+            ]
+        ].map((ranges) => ({ ranges }))
+    )("rejects invalid operation ranges %#", async ({ ranges }) => {
+        const malformed = { ...input, genesis: { ...input.genesis, ranges } };
+        const { caller } = await signedContext("vault.create", malformed, false);
+        await expect(caller.vault.create(malformed)).rejects.toMatchObject({ code: "BAD_REQUEST" });
+        expect(rpc).toHaveBeenCalledTimes(1);
     });
     it("rejects malformed initial data before creating the vault", async () => {
         const malformed = { ...input, genesis: { ...input.genesis, encryptedData: "!" } };
@@ -549,7 +539,7 @@ describe("vault recovery snapshots", () => {
             type: "use_snapshot",
             snapshotVersionVector: "prior"
         });
-        expect(rpc).not.toHaveBeenCalledWith("read_sync_ops", expect.anything());
+        expect(rpc).not.toHaveBeenCalledWith("read_missing_ops", expect.anything());
     });
 });
 

@@ -193,6 +193,7 @@ describe("SyncManager browser reconnect", () => {
         await manager.initialize();
         await vi.waitFor(() => expect(manager.state).toBe("idle"));
 
+        doc.setPeerId("18446744073709551614");
         doc.getMap("values").set("first", "one");
         doc.commit({ origin: "system:migration" });
         doc.getMap("values").set("second", "two");
@@ -202,6 +203,12 @@ describe("SyncManager browser reconnect", () => {
 
         expect(pushOps).toHaveBeenCalledOnce();
         expect(pushOps.mock.calls[0][0].ops).toHaveLength(2);
+        expect(pushOps.mock.calls[0][0].ops.map((op) => op.ranges)).toEqual(
+            expect.arrayContaining([
+                [{ peerId: "18446744073709551614", start: 0, end: 1 }],
+                [{ peerId: "18446744073709551614", start: 1, end: 2 }]
+            ])
+        );
         expect(queuedCounts).toEqual([2]);
         expect(await getUnpushedOps(vaultId)).toEqual([]);
         await manager.disconnect();
@@ -358,6 +365,7 @@ describe("SyncManager browser reconnect", () => {
             id: `${vaultId}-op`,
             vault_id: vaultId,
             encrypted_data: "encrypted",
+            ranges: [{ peerId: "1", start: 0, end: 1 }],
             version_vector: "version",
             pushed: false
         });
@@ -418,6 +426,7 @@ describe("SyncManager after a vault key rotation", () => {
             id: "old",
             vault_id: vaultId,
             encrypted_data: update.encryptedData,
+            ranges: update.ranges,
             version_vector: "pending-vector"
         });
         const pushOps = vi
@@ -443,6 +452,7 @@ describe("SyncManager after a vault key rotation", () => {
             expect(first.keyVersion).toBe(2);
             const migrated = first.ops[0];
             expect(migrated.id).not.toBe("old");
+            expect(migrated.ranges).toEqual([{ peerId: offline.peerIdStr, start: 1, end: 2 }]);
             expect(migrated.versionVector).toEqual("pending-vector");
             expect(await decryptUpdate(migrated, current)).toEqual(
                 await decryptUpdate(update, oldKey)
@@ -768,6 +778,7 @@ describe("atomic catch-up into a live vault", () => {
             vault_id: vaultId,
             id: "redo",
             encrypted_data: pending.encryptedData,
+            ranges: pending.ranges,
             version_vector: "pending"
         });
         const pull = Promise.withResolvers<void>();
@@ -838,6 +849,7 @@ describe("local updates missing snapshot dependencies", () => {
                 vault_id: vaultId,
                 id: "pending",
                 encrypted_data: pending.encryptedData,
+                ranges: pending.ranges,
                 version_vector: "pending"
             });
             const doc = new LoroDoc();

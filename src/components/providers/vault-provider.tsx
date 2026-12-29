@@ -35,6 +35,7 @@ import { unwrapMembershipKey, unwrapKeyHistory } from "@/lib/crypto/rekey";
 import { getSession } from "@/lib/crypto/session";
 import { createSyncManager, type SyncManager } from "@/lib/sync";
 import { installLocalPersistenceSeam } from "@/lib/sync/local-persistence-seam";
+import type { OutgoingOperation } from "@/lib/sync/operation-ranges";
 import { trpc } from "@/lib/trpc";
 import { clearPendingPersonLink, hasPendingPersonLink } from "@/lib/vault/pending-person-link";
 
@@ -173,11 +174,8 @@ export function VaultProvider({ children, registerDisconnect }: VaultProviderPro
         []
     );
     const pushOps = useCallback(
-        (input: {
-            vaultId: string;
-            keyVersion: number;
-            ops: Array<{ id: string; encryptedData: string; versionVector: string }>;
-        }) => trpcUtilsRef.current.client.sync.pushOps.mutate(input),
+        (input: { vaultId: string; keyVersion: number; ops: OutgoingOperation[] }) =>
+            trpcUtilsRef.current.client.sync.pushOps.mutate(input),
         []
     );
     const pushSnapshot = useCallback(

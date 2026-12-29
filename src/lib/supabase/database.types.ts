@@ -318,6 +318,77 @@ export type Database = {
                     }
                 ];
             };
+            vault_op_peers: {
+                Row: {
+                    peer_id: string;
+                    vault_id: string;
+                };
+                ComputedFields: never;
+                Insert: {
+                    peer_id: string;
+                    vault_id: string;
+                };
+                Update: {
+                    peer_id?: string;
+                    vault_id?: string;
+                };
+                Relationships: [
+                    {
+                        foreignKeyName: "vault_op_peers_vault_id_fkey";
+                        columns: ["vault_id"];
+                        isOneToOne: false;
+                        referencedRelation: "vaults";
+                        referencedColumns: ["id"];
+                    }
+                ];
+            };
+            vault_op_ranges: {
+                Row: {
+                    end_counter: number;
+                    op_id: string;
+                    peer_id: string;
+                    start_counter: number;
+                    vault_id: string;
+                };
+                ComputedFields: never;
+                Insert: {
+                    end_counter: number;
+                    op_id: string;
+                    peer_id: string;
+                    start_counter: number;
+                    vault_id: string;
+                };
+                Update: {
+                    end_counter?: number;
+                    op_id?: string;
+                    peer_id?: string;
+                    start_counter?: number;
+                    vault_id?: string;
+                };
+                Relationships: [
+                    {
+                        foreignKeyName: "vault_op_ranges_op_id_fkey";
+                        columns: ["op_id"];
+                        isOneToOne: false;
+                        referencedRelation: "vault_ops";
+                        referencedColumns: ["id"];
+                    },
+                    {
+                        foreignKeyName: "vault_op_ranges_op_id_fkey";
+                        columns: ["op_id"];
+                        isOneToOne: false;
+                        referencedRelation: "vault_updates";
+                        referencedColumns: ["id"];
+                    },
+                    {
+                        foreignKeyName: "vault_op_ranges_vault_id_peer_id_fkey";
+                        columns: ["vault_id", "peer_id"];
+                        isOneToOne: false;
+                        referencedRelation: "vault_op_peers";
+                        referencedColumns: ["vault_id", "peer_id"];
+                    }
+                ];
+            };
             vault_ops: {
                 Row: {
                     author_pubkey_hash: string;
@@ -641,6 +712,7 @@ export type Database = {
                     p_encrypted_vault_key: string;
                     p_operation_id: string;
                     p_owner_pubkey_hash: string;
+                    p_ranges: Json;
                     p_version_vector: string;
                 };
                 Returns: string;
@@ -668,6 +740,27 @@ export type Database = {
                     vault_id: string;
                 }[];
             };
+            read_missing_ops: {
+                Args: {
+                    p_after_created_at?: string;
+                    p_after_id?: string;
+                    p_clock: Json;
+                    p_delegation_id?: string;
+                    p_limit: number;
+                    p_pubkey_hash: string;
+                    p_vault_id: string;
+                };
+                Returns: {
+                    author_pubkey_hash: string;
+                    created_at: string;
+                    encrypted_data: string;
+                    has_genesis: boolean;
+                    has_more: boolean;
+                    id: string;
+                    total_count: number;
+                    version_vector: string;
+                }[];
+            };
             read_passkey_credentials: {
                 Args: { p_pubkey_hash: string };
                 Returns: {
@@ -691,25 +784,6 @@ export type Database = {
                     wrapped_secret: string;
                 }[];
             };
-            read_sync_ops: {
-                Args: {
-                    p_delegation_id?: string;
-                    p_ids?: string[];
-                    p_limit: number;
-                    p_offset: number;
-                    p_pubkey_hash: string;
-                    p_vault_id: string;
-                };
-                Returns: {
-                    author_pubkey_hash: string;
-                    byte_count: number;
-                    created_at: string;
-                    encrypted_data: string;
-                    id: string;
-                    total_count: number;
-                    version_vector: string;
-                }[];
-            };
             read_sync_snapshot: {
                 Args: {
                     p_delegation_id?: string;
@@ -726,6 +800,13 @@ export type Database = {
                     updated_at: string;
                     version: number;
                     version_vector: string;
+                }[];
+            };
+            read_sync_totals: {
+                Args: { p_delegation_id?: string; p_pubkey_hash: string; p_vault_id: string };
+                Returns: {
+                    byte_count: number;
+                    op_count: number;
                 }[];
             };
             read_user_identity: {
@@ -903,6 +984,10 @@ export type Database = {
             soft_delete_vault: {
                 Args: { p_owner_pubkey_hash: string; p_vault_id: string };
                 Returns: boolean;
+            };
+            store_vault_ops: {
+                Args: { p_author: string; p_ops: Json; p_vault_id: string };
+                Returns: string[];
             };
         };
         Enums: {
