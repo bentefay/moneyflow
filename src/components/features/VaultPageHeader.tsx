@@ -23,16 +23,20 @@ export function VaultPageHeader({
     return (
         <div
             className={cn(
-                "border-b bg-radial-[ellipse_at_top_left] from-violet-500/12 to-transparent to-70% px-3 py-4 md:px-6",
+                "border-b bg-radial-[ellipse_at_top_left] from-violet-500/12 to-transparent to-70% p-3 md:p-6",
                 className
             )}
         >
             <div className="max-w-3xl">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                    <h1 className="text-2xl font-semibold">{title}</h1>
+                <div className="flex flex-wrap items-center gap-3">
+                    <div className="min-w-0 flex-[1_1_9rem]">
+                        <h1 className="text-2xl font-semibold">{title}</h1>
+                        {description && (
+                            <p className="text-muted-foreground mt-1 text-sm">{description}</p>
+                        )}
+                    </div>
                     {action}
                 </div>
-                {description && <p className="text-muted-foreground mt-1 text-sm">{description}</p>}
                 {children}
             </div>
         </div>
