@@ -239,6 +239,21 @@ describe("SeedPhraseInput synchronizes the canonical field with the word grid", 
 });
 
 describe("SeedPhraseInput validation is preserved through the canonical field", () => {
+    it("rejects a valid prefix with extra words and accepts a corrected full paste", () => {
+        const onComplete = vi.fn();
+        render(<SeedPhraseInput onComplete={onComplete} />);
+        const extra = PUBLIC_TEST_VECTOR + " extra";
+        fireEvent.paste(wordInput(3), { clipboardData: { getData: () => extra } });
+        expect(canonicalField()).toHaveValue(extra);
+        expect(wordInputs()).toHaveLength(12);
+        expect(screen.getByText("Enter exactly 12 words")).toBeVisible();
+        expect(onComplete).not.toHaveBeenCalled();
+
+        fireEvent.paste(wordInput(3), { clipboardData: { getData: () => PUBLIC_TEST_VECTOR } });
+        expect(wordInput(11)).toHaveValue("about");
+        expect(onComplete).toHaveBeenCalledExactlyOnceWith(PUBLIC_TEST_VECTOR);
+    });
+
     it("does not report completion for an invalid phrase filled canonically", () => {
         const onComplete = vi.fn();
         const onChange = vi.fn();

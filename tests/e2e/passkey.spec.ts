@@ -54,6 +54,7 @@ async function createAccountWithPasskey(page: Page): Promise<string[]> {
     await page.getByTestId("passkey-phrase-continue-button").click();
     await expect(page.getByTestId("verify-phrase-back")).toBeVisible();
     await expect(page.getByTestId("recovery-phrase-credential")).toBeFocused();
+    await expect(page.getByTestId(/^seed-word-input-/)).toHaveCount(12);
     await page.getByTestId("verify-phrase-back").click();
     await page.getByRole("button", { name: /click to reveal/i }).click();
     expect((await extractSeedPhrase(page)).join(" ") === words.join(" ")).toBe(true);

@@ -153,7 +153,12 @@ test.describe("Onboarding", () => {
 
         await test.step("submitting completes registration without a page reload", async () => {
             await page.getByTestId("continue-button").click();
-            await confirmRecoveryPhrase(page, generatedPhrase);
+            await expect(page.getByTestId("recovery-phrase-credential")).toBeFocused();
+            await expect(page.getByTestId(/^seed-word-input-/)).toHaveCount(12);
+            for (const [index, word] of generatedPhrase.split(" ").entries()) {
+                await page.getByTestId(`seed-word-input-${index}`).fill(word);
+            }
+            await page.getByTestId("verify-phrase-button").click();
             await page.waitForURL("**/settings", { timeout: 15000 });
         });
 
