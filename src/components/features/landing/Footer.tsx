@@ -26,14 +26,14 @@ const copyrightYear = new Date().getFullYear();
 
 export function Footer() {
     return (
-        <footer className="border-t border-zinc-200 bg-white dark:border-zinc-800 dark:bg-zinc-950">
+        <footer className="border-t border-zinc-200 bg-white dark:border-indigo-300/20 dark:bg-[#080d24]">
             <div className="mx-auto max-w-7xl px-6 py-12 lg:px-8">
                 <h2 className="sr-only">Site footer</h2>
                 <div className="xl:grid xl:grid-cols-3 xl:gap-8">
                     {/* Brand */}
                     <div className="space-y-4">
                         <BrandLink />
-                        <p className="max-w-sm text-sm leading-6 text-zinc-600 dark:text-zinc-400">
+                        <p className="max-w-sm text-sm leading-6 text-zinc-600 dark:text-[#becbe7]">
                             Private categorising and allocating of shared transactions. Encrypted on
                             your device before it is stored.
                         </p>
@@ -50,7 +50,7 @@ export function Footer() {
                                     <li key={item.name}>
                                         <Link
                                             href={item.href}
-                                            className="text-sm text-zinc-600 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-white"
+                                            className="text-sm text-zinc-600 hover:text-zinc-900 dark:text-[#becbe7] dark:hover:text-white"
                                         >
                                             {item.name}
                                         </Link>
@@ -67,7 +67,7 @@ export function Footer() {
                                     <li key={item.name}>
                                         <Link
                                             href={item.href}
-                                            className="text-sm text-zinc-600 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-white"
+                                            className="text-sm text-zinc-600 hover:text-zinc-900 dark:text-[#becbe7] dark:hover:text-white"
                                         >
                                             {item.name}
                                         </Link>
@@ -79,8 +79,8 @@ export function Footer() {
                 </div>
 
                 {/* Copyright */}
-                <div className="mt-12 border-t border-zinc-200 pt-8 dark:border-zinc-800">
-                    <p className="text-center text-xs text-zinc-600 dark:text-zinc-400">
+                <div className="mt-12 border-t border-zinc-200 pt-8 dark:border-indigo-300/20">
+                    <p className="text-center text-xs text-zinc-600 dark:text-[#becbe7]">
                         &copy; {copyrightYear} MoneyTag
                     </p>
                 </div>

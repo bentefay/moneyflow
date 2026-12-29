@@ -29,16 +29,13 @@ const securityFeatures = [
 
 export function SecuritySection() {
     return (
-        <section
-            id="security"
-            className="scroll-mt-16 bg-zinc-50 py-12 sm:py-20 dark:bg-zinc-900/50"
-        >
+        <section id="security" className="scroll-mt-16 bg-zinc-50 py-12 sm:py-20 dark:bg-[#090f29]">
             <div className="mx-auto max-w-7xl px-6 lg:px-8">
                 {/* Section Header */}
                 <div className="mx-auto max-w-2xl text-center">
-                    <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-full bg-green-100 dark:bg-green-900/30">
+                    <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-full bg-green-100 dark:bg-teal-400/15">
                         <Shield
-                            className="h-6 w-6 text-green-600 dark:text-green-400"
+                            className="h-6 w-6 text-green-600 dark:text-teal-300"
                             aria-hidden="true"
                         />
                     </div>
@@ -46,7 +43,7 @@ export function SecuritySection() {
                         Your vault is <span className="whitespace-nowrap">end-to-end</span>{" "}
                         encrypted
                     </h2>
-                    <p className="mt-6 text-lg leading-8 text-zinc-600 dark:text-zinc-400">
+                    <p className="mt-6 text-lg leading-8 text-zinc-600 dark:text-[#becbe7]">
                         You and the people you invite can read your transactions. Your browser
                         encrypts them before they sync, so MoneyTag’s servers can’t read them.
                     </p>
@@ -58,18 +55,18 @@ export function SecuritySection() {
                         {securityFeatures.map((feature) => (
                             <div
                                 key={feature.title}
-                                className="rounded-2xl border border-zinc-200 bg-white p-5 sm:p-8 dark:border-zinc-800 dark:bg-zinc-900"
+                                className="rounded-2xl border border-zinc-200 bg-white p-5 sm:p-8 dark:border-indigo-300/20 dark:bg-[#151f43]"
                             >
                                 <h3 className="flex items-center gap-3 text-lg font-semibold text-zinc-900 dark:text-white">
-                                    <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-violet-100 dark:bg-violet-900/30">
+                                    <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-violet-100 dark:bg-violet-400/20">
                                         <feature.icon
-                                            className="h-5 w-5 text-violet-600 dark:text-violet-400"
+                                            className="h-5 w-5 text-violet-600 dark:text-violet-300"
                                             aria-hidden="true"
                                         />
                                     </span>
                                     {feature.title}
                                 </h3>
-                                <p className="mt-2 text-zinc-600 dark:text-zinc-400">
+                                <p className="mt-2 text-zinc-600 dark:text-[#becbe7]">
                                     {feature.description}
                                 </p>
                             </div>
@@ -79,7 +76,7 @@ export function SecuritySection() {
 
                 {/* Recovery caveat */}
                 <div className="mx-auto mt-12 max-w-3xl">
-                    <p className="text-center text-sm leading-6 text-zinc-600 dark:text-zinc-400">
+                    <p className="text-center text-sm leading-6 text-zinc-600 dark:text-[#becbe7]">
                         Keep your recovery phrase safe. If you lose your recovery phrase and access
                         to all your passkeys, MoneyTag cannot restore your access.
                     </p>

@@ -1,3 +1,23 @@
+.header::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    opacity: var(--lines, 0);
+    background-image:
+        linear-gradient(
+            60deg,
+            #875bfa20,
+            #875bfa17 min(10%, 6rem),
+            transparent min(10%, 6rem) 76%,
+            #875bfa1a 76%,
+            #875bfa05 93%,
+            #00bac51a 93%,
+            transparent
+        ),
+        repeating-linear-gradient(90deg, #a3aaff0b 0 1px, transparent 1px 44px);
+}
+
 .hero {
     background-image:
         linear-gradient(
@@ -39,13 +59,13 @@
     width: 0.16em;
     height: 0.16em;
     border-radius: 50%;
-    background: white;
+    background: var(--hole, white);
     right: -0.42em;
     top: 38%;
 }
 
 .features {
-    background-image: radial-gradient(ellipse at top, #895afa15, transparent 55%);
+    background-image: radial-gradient(ellipse at top, var(--wash, #895afa15), transparent 55%);
 }
 
 .features::before {
@@ -61,10 +81,6 @@
 }
 
 @media (width < 48rem) {
-    .features {
-        background-image: radial-gradient(ellipse at top, #895afa15, transparent 55%);
-    }
-
     .features::before {
         mask-image: linear-gradient(black, transparent 12rem);
     }

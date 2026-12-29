@@ -15,6 +15,8 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 
 import { BrandLink } from "./BrandLink";
 
+import styles from "./Fold.module.css";
+
 const navigation = [
     { name: "What it does", href: "#features", icon: Layers },
     { name: "Security", href: "#security", icon: ShieldCheck }
@@ -24,7 +26,9 @@ export function Header() {
     const [menuOpen, setMenuOpen] = useState(false);
 
     return (
-        <header className="fixed inset-x-0 top-0 z-50 bg-white/80 backdrop-blur-md dark:bg-zinc-950/80">
+        <header
+            className={`${styles.header} fixed inset-x-0 top-0 z-50 bg-white/80 backdrop-blur-md dark:bg-[#090e29]/90 dark:[--lines:1]`}
+        >
             <div className="mx-auto max-w-7xl pr-2 pl-4 sm:px-6 lg:px-8">
                 <nav className="flex h-16 items-center justify-between" aria-label="Global">
                     {/* Logo */}
@@ -36,7 +40,10 @@ export function Header() {
                         <Button asChild variant="ghost" className="min-h-[44px] px-2">
                             <Link href="/unlock">Unlock</Link>
                         </Button>
-                        <Button asChild className="min-h-[44px] rounded-full px-3">
+                        <Button
+                            asChild
+                            className="min-h-[44px] rounded-full px-3 dark:bg-cyan-200 dark:hover:bg-cyan-100"
+                        >
                             <Link href="/new-user">Create</Link>
                         </Button>
                         <Popover open={menuOpen} onOpenChange={setMenuOpen}>
@@ -82,7 +89,7 @@ export function Header() {
                             <Link
                                 key={item.name}
                                 href={item.href}
-                                className="text-sm font-medium text-zinc-600 transition-colors hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-white"
+                                className="text-sm font-medium text-zinc-600 transition-colors hover:text-zinc-900 dark:text-[#becbe7] dark:hover:text-white"
                             >
                                 {item.name}
                             </Link>
@@ -94,7 +101,11 @@ export function Header() {
                         <Button asChild variant="ghost" size="sm">
                             <Link href="/unlock">Unlock</Link>
                         </Button>
-                        <Button asChild size="sm" className="rounded-full">
+                        <Button
+                            asChild
+                            size="sm"
+                            className="rounded-full dark:bg-cyan-200 dark:hover:bg-cyan-100"
+                        >
                             <Link href="/new-user">Create a vault</Link>
                         </Button>
                     </div>

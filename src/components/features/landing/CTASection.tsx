@@ -13,9 +13,9 @@ import { Button } from "@/components/ui/button";
 
 export function CTASection() {
     return (
-        <section className="py-12 sm:py-20">
+        <section className="py-12 sm:py-20 dark:bg-[#0e1636]">
             <div className="mx-auto max-w-7xl px-6 lg:px-8">
-                <div className="relative isolate overflow-hidden rounded-3xl bg-gradient-to-br from-violet-800 to-cyan-800 px-5 py-12 shadow-lg sm:px-12 sm:py-16">
+                <div className="relative isolate overflow-hidden rounded-3xl bg-gradient-to-br from-violet-800 to-cyan-800 px-5 py-12 shadow-lg sm:px-12 sm:py-16 dark:from-[#6431ce] dark:to-[#00657d]">
                     <div className="mx-auto max-w-2xl text-center">
                         <h2 className="text-3xl font-bold tracking-tight text-white sm:text-4xl">
                             Start with your last statement

@@ -103,7 +103,7 @@ export function HouseholdPreview() {
         }, 0);
 
     return (
-        <figure className="bg-card text-card-foreground mx-auto w-full max-w-xl min-w-0 overflow-hidden rounded-2xl border shadow-xl shadow-violet-900/10">
+        <figure className="bg-card text-card-foreground mx-auto w-full max-w-xl min-w-0 overflow-hidden rounded-2xl border shadow-xl shadow-violet-900/10 dark:border-indigo-300/30 dark:shadow-indigo-950/50 dark:[--card:#121c40] dark:[--muted-foreground:#b5c6eb] dark:[--muted:#273861]">
             <figcaption className="flex items-center justify-between gap-2 px-4 py-3 sm:px-5 sm:py-4">
                 <span className="flex items-center gap-2 text-sm font-semibold sm:text-base">
                     <House
@@ -344,7 +344,7 @@ export function HouseholdPreview() {
                     </div>
                 ))}
             </div>
-            <p className="flex items-center gap-2 border-t bg-violet-50 px-3 py-4 text-sm font-semibold text-violet-950 sm:px-5 sm:text-base dark:bg-violet-950 dark:text-violet-100">
+            <p className="flex items-center gap-2 border-t bg-violet-50 px-3 py-4 text-sm font-semibold text-violet-950 sm:px-5 sm:text-base dark:bg-[#483198] dark:text-violet-100">
                 <Scale aria-hidden="true" className="size-5" />
                 {balance === 0 ? "Household balance" : "Sam owes Alex"}
                 <span className="ml-auto tabular-nums">${balance}.00</span>
