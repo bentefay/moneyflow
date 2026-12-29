@@ -285,10 +285,10 @@ export default function NewImportPage() {
     );
 
     return (
-        <div className="space-y-6 p-4">
+        <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-3 overflow-y-auto p-4">
             <div>
-                <h1 className="text-2xl font-bold">Import Transactions</h1>
-                <p className="text-muted-foreground">
+                <h1 className="text-xl font-semibold">Import Transactions</h1>
+                <p className="text-muted-foreground text-sm">
                     {paste?.replacement
                         ? "Confirm to replace only this pasted batch. Cancel keeps the original transactions."
                         : paste
@@ -297,22 +297,21 @@ export default function NewImportPage() {
                 </p>
             </div>
 
-            <div className="rounded-lg border p-6">
-                <ImportPanel
-                    existingTransactions={existingTransactions}
-                    accounts={accountsList}
-                    templates={templatesList}
-                    defaultCurrency={defaultCurrency}
-                    paste={paste}
-                    initialFile={initialFile}
-                    onCreateTransactions={handleCreateTransactions}
-                    onImportComplete={handleImportComplete}
-                    onCancel={handleCancel}
-                    onSaveTemplate={handleSaveTemplate}
-                    onUpdateTemplate={handleUpdateTemplate}
-                    onDeleteTemplate={handleDeleteTemplate}
-                />
-            </div>
+            <ImportPanel
+                className="min-w-0 flex-1 lg:min-h-0"
+                existingTransactions={existingTransactions}
+                accounts={accountsList}
+                templates={templatesList}
+                defaultCurrency={defaultCurrency}
+                paste={paste}
+                initialFile={initialFile}
+                onCreateTransactions={handleCreateTransactions}
+                onImportComplete={handleImportComplete}
+                onCancel={handleCancel}
+                onSaveTemplate={handleSaveTemplate}
+                onUpdateTemplate={handleUpdateTemplate}
+                onDeleteTemplate={handleDeleteTemplate}
+            />
         </div>
     );
 }

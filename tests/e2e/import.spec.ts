@@ -2012,15 +2012,36 @@ test("clipboard tables reach the last row with a bounded preview", async ({ page
     async function verifyPreview() {
         const viewport = page.getByRole("region", { name: "Import preview" });
         await expect(viewport.getByText("Shop, 0", { exact: true }).first()).toBeVisible();
-        await viewport.scrollIntoViewIfNeeded();
-        await viewport.evaluate((el) => {
-            el.scrollTop = el.scrollHeight;
-        });
-        await expect(viewport.getByText("Shop, 4999", { exact: true }).first()).toBeInViewport();
-        expect(await viewport.locator("tbody tr").count()).toBeLessThan(50);
-        await viewport.evaluate((el) => {
-            el.scrollTop = 0;
-        });
+        for (const height of [720, 1440, 900]) {
+            await page.setViewportSize({ width: 1440, height });
+            await expect
+                .poll(() =>
+                    viewport.evaluate((el) =>
+                        Math.abs(window.innerHeight - el.getBoundingClientRect().bottom)
+                    )
+                )
+                .toBeLessThan(32);
+            await expect
+                .poll(() => viewport.evaluate((el) => el.clientHeight))
+                .toBeGreaterThan(height - 380);
+            await viewport.evaluate((el) => {
+                el.scrollTop = el.scrollHeight;
+            });
+            await expect(
+                viewport.getByText("Shop, 4999", { exact: true }).first()
+            ).toBeInViewport();
+            await expect(viewport.getByLabel(/^Map column 1:/)).toBeInViewport();
+            const visible = await viewport.evaluate((el) => Math.ceil(el.clientHeight / 32));
+            await expect
+                .poll(() => viewport.locator("tbody tr").count())
+                .toBeLessThan(visible + 16);
+            await viewport.evaluate((el) => {
+                el.scrollTop = 0;
+            });
+            await expect(
+                viewport.getByText("Shop, " + (visible - 6), { exact: true }).first()
+            ).toBeInViewport();
+        }
         await expect(viewport.getByText("Shop, 0", { exact: true }).first()).toBeInViewport();
     }
     await verifyPreview();

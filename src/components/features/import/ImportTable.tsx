@@ -12,7 +12,7 @@
  */
 
 import { AlertCircle, CheckCircle2, Clock, Copy, Eye, EyeOff } from "lucide-react";
-import { useMemo, useState } from "react";
+import { useLayoutEffect, useRef, useMemo, useState } from "react";
 
 import { useDateLocale } from "@/components/providers/date-locale-provider";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
@@ -156,7 +156,18 @@ export function ImportTable({
     const [scrollTop, setScrollTop] = useState(0);
     const rowHeight = 32;
     const overscan = 6;
-    const visibleCount = Math.ceil(500 / rowHeight) + 2 * overscan;
+    const viewport = useRef<HTMLDivElement>(null);
+    const [height, setHeight] = useState(0);
+    useLayoutEffect(() => {
+        const element = viewport.current;
+        if (!element) return;
+        const measure = () => setHeight(element.clientHeight);
+        measure();
+        const observer = new ResizeObserver(measure);
+        observer.observe(element);
+        return () => observer.disconnect();
+    }, []);
+    const visibleCount = Math.ceil(height / rowHeight) + 2 * overscan;
     const start = Math.max(
         0,
         Math.min(Math.floor(scrollTop / rowHeight) - overscan, displayData.length - visibleCount)
@@ -198,14 +209,12 @@ export function ImportTable({
 
             {/* Merged table container */}
             <div
+                ref={viewport}
                 role="region"
                 aria-label="Import preview"
                 tabIndex={0}
                 onScroll={(event) => setScrollTop(event.currentTarget.scrollTop)}
-                className={cn(
-                    "bg-card overflow-auto rounded-lg border",
-                    "max-h-[500px] min-h-[300px]"
-                )}
+                className="bg-card min-h-0 flex-1 overflow-auto rounded-lg border [contain:size]"
             >
                 <table
                     className="w-full table-fixed text-sm"

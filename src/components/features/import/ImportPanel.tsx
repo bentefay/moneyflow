@@ -311,7 +311,7 @@ export function ImportPanel({
 
     // File loaded - show full import UI
     return (
-        <div className={cn("flex flex-col gap-4", className)}>
+        <div className={cn("flex flex-col gap-3", className)}>
             {failure && (
                 <p role="alert" className="text-destructive">
                     {failure}
@@ -321,11 +321,11 @@ export function ImportPanel({
                 <p role="alert">Correct invalid rows before replacing this batch.</p>
             )}
             {/* Header with file info and actions */}
-            <div className="flex items-center justify-between">
+            <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-3">
                     <Upload className="text-muted-foreground h-5 w-5" />
                     <div>
-                        <p className="font-medium">{session.fileName}</p>
+                        <p className="font-medium wrap-anywhere">{session.fileName}</p>
                         <p className="text-muted-foreground text-xs">
                             {session.fileType.toUpperCase()} • {session.rawRows.length} rows
                         </p>
@@ -391,7 +391,7 @@ export function ImportPanel({
             />
 
             {/* Main content: Table + Config */}
-            <div className="flex flex-wrap gap-4">
+            <div className="grid min-w-0 flex-1 grid-cols-1 gap-4 lg:min-h-64 lg:grid-cols-[minmax(0,1fr)_350px] lg:grid-rows-[minmax(0,1fr)]">
                 {/* Split table */}
                 <ImportTable
                     rawRows={session.rawRows}
@@ -421,7 +421,7 @@ export function ImportPanel({
                             : undefined
                     }
                     currency={accountCurrency}
-                    className="min-h-[400px] min-w-0 flex-1 lg:min-w-[500px]"
+                    className="min-h-[65dvh] min-w-0 lg:min-h-0"
                 />
 
                 {/* Config tabs */}
@@ -437,7 +437,7 @@ export function ImportPanel({
                     selectedAccountId={session.selectedAccountId}
                     onSelectAccount={selectAccount}
                     fileType={session.fileType}
-                    className="h-fit w-full lg:w-[350px] lg:shrink-0"
+                    className="min-h-0 min-w-0 lg:overflow-y-auto lg:pr-1"
                 >
                     {/* Template Tab */}
                     <TabsContent value="template">
