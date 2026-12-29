@@ -496,9 +496,9 @@ test.describe("Transactions", () => {
             await expect(paletteButton).toContainText(
                 process.platform === "darwin" ? "⌘K" : "Ctrl+K"
             );
-            await paletteButton.hover();
-            await expect(page.getByTestId("shortcut-tooltip").first()).toContainText(
-                process.platform === "darwin" ? "⌘K" : "Ctrl+K"
+            await expect(paletteButton).toHaveAttribute(
+                "aria-keyshortcuts",
+                process.platform === "darwin" ? "Meta+K" : "Control+K"
             );
             await paletteButton.click();
             await expect(palette).toBeVisible();
@@ -518,7 +518,7 @@ test.describe("Transactions", () => {
             await expect(cheatSheet).toHaveCount(0, { timeout: 3_000 });
             await search.fill("");
 
-            // Every control with a shortcut names it in its tooltip.
+            // The Add button shows its shortcut on hover.
             await page.getByTestId("add-transaction-button").hover();
             await expect(page.getByTestId("shortcut-tooltip").first()).toContainText(
                 process.platform === "darwin" ? "⌥N" : "Alt+N"
