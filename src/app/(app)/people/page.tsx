@@ -11,6 +11,7 @@ import { UserPlus } from "lucide-react";
 import Link from "next/link";
 
 import { PeopleTable } from "@/components/features/people";
+import { VaultPageHeader } from "@/components/features/VaultPageHeader";
 import { Button } from "@/components/ui/button";
 import { useActiveVault } from "@/hooks/use-active-vault";
 import { trpc } from "@/lib/trpc";
@@ -32,13 +33,10 @@ export default function PeoplePage() {
     return (
         <div className="flex h-full flex-col">
             {/* Page header */}
-            <div className="border-b px-3 py-4 md:px-6">
-                <h1 className="text-2xl font-semibold">People</h1>
-                <p className="text-muted-foreground mt-1 text-sm">
-                    Add people to split expenses and see who owes whom. Adding someone here doesn’t
-                    give them vault access.
-                </p>
-            </div>
+            <VaultPageHeader
+                title="People"
+                description="Add people to split expenses and see who owes whom. Adding someone here doesn’t give them vault access."
+            />
 
             {/* People table */}
             <div className="flex-1 overflow-auto px-3 py-6 md:px-6">

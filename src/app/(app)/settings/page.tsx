@@ -10,13 +10,13 @@ import { KeyRound, SlidersHorizontal } from "lucide-react";
 import { PasskeyManager } from "@/components/features/identity";
 import { AccessMembersSection } from "@/components/features/vault/AccessMembersSection";
 import { VaultSettingsForm } from "@/components/features/vault/VaultSettingsForm";
+import { VaultPageHeader } from "@/components/features/VaultPageHeader";
 
 export default function SettingsPage() {
     return (
         <div className="flex h-full flex-col">
             {/* Page header */}
-            <div className="border-b px-[12px] py-4 md:px-6">
-                <h1 className="text-2xl font-semibold">Vault Settings</h1>
+            <VaultPageHeader title="Vault Settings" className="px-[12px] md:px-6">
                 <nav
                     aria-label="Vault settings sections"
                     className="bg-muted mt-2 flex justify-between rounded-lg px-1 text-sm font-medium md:hidden"
@@ -40,9 +40,9 @@ export default function SettingsPage() {
                         Recovery
                     </a>
                 </nav>
-            </div>
+            </VaultPageHeader>
             <div className="flex-1 overflow-auto px-[12px] md:px-6">
-                <div className="max-w-xl divide-y">
+                <div className="max-w-3xl divide-y">
                     <section id="preferences" className="py-6">
                         <h2 className="flex items-center gap-2 text-lg font-semibold">
                             <SlidersHorizontal aria-hidden="true" className="size-5" />

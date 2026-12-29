@@ -9,6 +9,7 @@
 import { ArrowRight, FileSpreadsheet, TableProperties } from "lucide-react";
 import { useCallback, useRef, useState } from "react";
 
+import { buttonVariants } from "@/components/ui/button";
 import {
     ACCEPTED_IMPORT_EXTENSIONS,
     type ImportFileValidationError,
@@ -145,7 +146,7 @@ export function StatementPicker({
             ref={ref}
             disabled={disabled}
             aria-label={label}
-            className="bg-card hover:bg-accent/50 focus-visible:ring-ring mx-auto flex min-h-60 w-full max-w-2xl cursor-pointer flex-col items-center justify-center gap-3 rounded-xl border-2 border-dashed px-4 py-8 text-center transition-colors hover:border-violet-400 focus-visible:ring-2 disabled:cursor-not-allowed"
+            className="bg-card hover:bg-accent/50 focus-visible:ring-ring flex min-h-60 w-full cursor-pointer flex-col items-center justify-center gap-3 rounded-xl border-2 border-dashed px-4 py-8 text-center transition-colors hover:border-violet-400 focus-visible:ring-2 disabled:cursor-not-allowed"
             onClick={onClick}
         >
             <span aria-hidden="true" className="mb-2 flex items-center gap-3">
@@ -161,7 +162,9 @@ export function StatementPicker({
                 <span className="font-medium">Drop a bank statement here</span>
             )}
             <span className="text-muted-foreground text-sm">CSV, OFX or QFX · Up to 10 MiB</span>
-            <span className="bg-primary text-primary-foreground inline-flex min-h-[44px] items-center rounded-lg px-5 text-sm font-medium">
+            <span
+                className={cn(buttonVariants({ variant: "brand" }), "max-w-full whitespace-normal")}
+            >
                 {selectedFile ? "Change file" : label}
             </span>
         </button>

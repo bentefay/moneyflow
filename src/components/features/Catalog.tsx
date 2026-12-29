@@ -4,6 +4,8 @@ import type { ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
+import { VaultPageHeader } from "./VaultPageHeader";
+
 export interface CatalogProps {
     /** Page heading and supporting guidance. */
     readonly title: string;
@@ -28,25 +30,25 @@ export function Catalog({
 }: CatalogProps) {
     return (
         <div className="h-full overflow-auto">
-            <div className="border-b bg-radial-[ellipse_at_top_left] from-violet-500/12 to-transparent to-70% px-3 py-6 md:px-6">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                    <h1 className="text-2xl font-semibold">{title}</h1>
-                    {onCreate && (
+            <VaultPageHeader
+                title={title}
+                description={description}
+                action={
+                    onCreate && (
                         <Button
                             type="button"
-                            className="min-h-[44px] rounded-xl bg-violet-700 text-white shadow-sm hover:bg-violet-800 dark:bg-violet-600 dark:hover:bg-violet-700"
+                            variant="brand"
                             onClick={onCreate}
                             data-testid={actionTestId}
                         >
                             <Plus aria-hidden="true" />
                             {action}
                         </Button>
-                    )}
-                </div>
-                <p className="text-muted-foreground mt-2 max-w-[60ch] text-sm">{description}</p>
-            </div>
+                    )
+                }
+            />
             <div className="px-3 py-6 md:px-6">
-                <div className={cn("max-w-[52rem] space-y-5", className)}>{children}</div>
+                <div className={cn("space-y-5", className, "max-w-3xl")}>{children}</div>
             </div>
         </div>
     );
@@ -55,7 +57,6 @@ export function Catalog({
 export interface CatalogExampleProps {
     /** The example reflects one of the three catalog workflows. */
     readonly kind: "tags" | "aliases" | "rules";
-    readonly className?: string;
 }
 
 const examples = {
@@ -73,7 +74,7 @@ const examples = {
     }
 };
 
-export function CatalogExample({ kind, className }: CatalogExampleProps) {
+export function CatalogExample({ kind }: CatalogExampleProps) {
     const { title, detail } = examples[kind];
     const source =
         "rounded-lg border border-violet-300 bg-violet-100 px-3 py-2 text-violet-800 dark:border-violet-700 dark:bg-violet-950 dark:text-violet-200";
@@ -82,10 +83,7 @@ export function CatalogExample({ kind, className }: CatalogExampleProps) {
     return (
         <div
             data-testid="catalog-example"
-            className={cn(
-                "rounded-2xl border border-violet-400/25 bg-radial-[ellipse_at_top] from-violet-500/10 to-teal-500/5 px-3 py-12 text-center",
-                className
-            )}
+            className="rounded-2xl border border-violet-400/25 bg-radial-[ellipse_at_top] from-violet-500/10 to-teal-500/5 px-3 py-12 text-center"
         >
             {kind === "tags" ? (
                 <div className="mx-auto grid max-w-60 grid-cols-2 gap-x-2 text-sm font-semibold">

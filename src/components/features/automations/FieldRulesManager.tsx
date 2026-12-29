@@ -268,7 +268,7 @@ export function FieldRulesManager({ className }: FieldRulesManagerProps): React.
 
     return (
         <Catalog
-            className={cn("max-w-6xl", className)}
+            className={className}
             title="Automations"
             description="Apply rules to exact bank descriptions. More specific matches by account or amount take priority."
             action="New rule"
@@ -280,7 +280,7 @@ export function FieldRulesManager({ className }: FieldRulesManagerProps): React.
                     {rules.length} active rule{rules.length === 1 ? "" : "s"}.
                 </p>
             ) : draft == null ? (
-                <CatalogExample kind="rules" className="max-w-[52rem]" />
+                <CatalogExample kind="rules" />
             ) : (
                 <p className="text-muted-foreground text-sm">No automation rules yet.</p>
             )}

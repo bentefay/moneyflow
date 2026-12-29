@@ -188,7 +188,7 @@ export function PeopleTable({ className }: PeopleTableProps) {
                 </div>
 
                 {!isAdding && (
-                    <Button className="min-h-[44px]" onClick={() => setIsAdding(true)}>
+                    <Button variant="brand" onClick={() => setIsAdding(true)}>
                         <Plus className="size-4" />
                         Add Person
                     </Button>
