@@ -1,0 +1,15 @@
+Fine-grained GitHub token read by run infra through the 1Password SDK to manage repository settings and the main ruleset; scoped children use private temporary files under the runtime directory when available, removed after use.
+
+How to create or rotate:
+1. Go to https://github.com/settings/personal-access-tokens/new (avatar > Settings > Developer settings > Fine-grained tokens).
+2. Token name: see the token name field above. Resource owner: bentefay. Expiration: 90 days.
+3. Repository access: Only select repositories > bentefay/moneytag.
+4. Repository permissions: Administration, Contents/code and Pull requests read/write; Metadata read. No user permissions. Do not broaden permissions without review.
+5. Paste the token into the credential field of this item and set this item's expires date.
+6. GitHub emails you before it expires. When rotating: confirm Pulumi still works, then delete the old token in GitHub.
+
+
+
+MoneyTag infrastructure — access and usage
+Access: user-provided settings confirm a fine-grained token limited to bentefay/moneytag with Administration, Contents/code and Pull requests read/write, plus Metadata read; no user permissions.
+Used by: the explicit Pulumi GitHub provider to manage repository settings and planned main-branch rules. Also used for explicitly authorized PR release operations; merging main may trigger deployment. Not used by the application at runtime.

@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import path from "node:path";
 import { isDeepStrictEqual } from "node:util";
 
 import type { Item } from "@1password/sdk";
@@ -5,6 +7,7 @@ import type { Item } from "@1password/sdk";
 import type { ExitCode } from "./exec";
 import type { InfrastructureRequest } from "./infraRequest";
 import { obtainInfrastructureToken } from "./infraRequest";
+import { repoRoot } from "./paths";
 
 const legacyInfrastructureNotes = [
     {
@@ -39,15 +42,26 @@ const legacyInfrastructureNotes = [
     }
 ] as const;
 
-export const infrastructureNotes = legacyInfrastructureNotes.map((note) => ({
-    oldTitle: note.title,
-    title: `MoneyTag ${note.title}`,
-    legacyDescription: note.description,
-    description: note.description
-        .replaceAll("MoneyFlow production", "MoneyTag production")
-        .replaceAll("bentefay/moneyflow", "bentefay/moneytag")
-        .replaceAll("project-scoped to moneyflow", "project-scoped to moneytag")
-}));
+const usageHeading = "MoneyTag infrastructure — access and usage";
+
+export const infrastructureNotes = legacyInfrastructureNotes.map((note) => {
+    const filename = note.title.toLowerCase().replaceAll(" ", "-") + ".txt";
+    const template = readFileSync(
+        path.join(repoRoot, "infra", "1password-notes", filename),
+        "utf8"
+    ).trimEnd();
+    const sections = template.split(usageHeading + "\n");
+    const description = sections[1];
+    if (sections.length !== 2 || !description?.trim())
+        throw new Error("Invalid infrastructure note template");
+    return {
+        oldTitle: note.title,
+        title: `MoneyTag ${note.title}`,
+        legacyDescription: note.description,
+        template,
+        description
+    };
+});
 
 const legacyGithubBlock =
     "MoneyFlow infrastructure — access and usage\nAccess: reported configuration is a fine-grained token for bentefay/moneyflow with Administration read/write and Metadata read. These permissions have not been independently re-audited.\nUsed by: the explicit Pulumi GitHub provider to manage repository settings and planned main-branch rules. Not used by the application at runtime or to deploy application builds.";
@@ -276,37 +290,31 @@ export const migrateInfrastructureItems = async (
     return 0;
 };
 
-export const supabaseCreationInstructions = `How to create or rotate:
-1. Open https://supabase.com/dashboard/account/tokens and create a Scoped token named moneytag-pulumi.
-2. Select only production project jyzsetsvvhawrbmhzyas; set expiry to 90 days. Start all permissions at No access.
-3. For existing-project infrastructure management, set:
-   - Project settings: Read and write
-   - Database config: Read and write
-   - API keys: Read and write
-   - API key secrets: Read only
-   - Data API config: Read only
-   - Data API JWT secret: Read only
-   - Add-ons: Read only
-4. For normal repository inspection, also set Database: Read only and Migrations: Read only.
-5. Only when using reset-migrations, also set Connection pooling: Read only; otherwise leave No access.
-6. Leave every other permission at No access, including Auth config, network settings and account-wide access. API key secrets requires API keys; Data API JWT secret requires Data API config, both included above.
-7. Generate the token, then save it in this item's existing credential field and update its expiry field.
-
-`;
-
-export const replaceSupabaseCreationInstructions = (notes: string): string | undefined => {
+const creationSection = (notes: string) => {
     const starts = [...notes.matchAll(/^How to create or rotate:?\r?$/gm)];
-    const marker = "MoneyTag infrastructure — access and usage";
     const start = starts[0]?.index;
-    const end = notes.indexOf(marker);
+    const end = notes.indexOf(usageHeading);
     if (
         starts.length !== 1 ||
         start == null ||
         end <= start ||
-        notes.indexOf(marker, end + marker.length) !== -1
+        notes.lastIndexOf(usageHeading) !== end
     )
         return undefined;
-    return notes.slice(0, start) + supabaseCreationInstructions + notes.slice(end);
+    return { start, end };
+};
+
+export const replaceSupabaseCreationInstructions = (notes: string): string | undefined => {
+    const template = infrastructureNotes.find((item) => item.oldTitle === "Supabase")?.template;
+    const section = creationSection(notes);
+    if (!template || !section) return undefined;
+    const source = creationSection(template);
+    if (!source) return undefined;
+    return (
+        notes.slice(0, section.start) +
+        template.slice(source.start, source.end) +
+        notes.slice(section.end)
+    );
 };
 
 export const updateSupabaseInstructions = async (

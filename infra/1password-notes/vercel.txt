@@ -1,0 +1,13 @@
+Vercel API token read by run infra through the 1Password SDK; scoped children receive credentials through private temporary files under the runtime directory when available, removed after use.
+
+How to create or rotate:
+1. Go to https://vercel.com/account/settings/tokens (avatar > Account Settings > Tokens).
+2. Token name: see the token name field above.
+3. Team: bens-projects-6a7cb393.
+4. Expiration: 90 days.
+5. Paste the token into the credential field of this item and set this item's expires date.
+6. When rotating: confirm Pulumi still works, then delete the old token in Vercel.
+
+MoneyTag infrastructure — access and usage
+Access: Vercel API for production infrastructure in team bens-projects-6a7cb393.
+Used by: the explicit Pulumi Vercel provider to manage the existing project and planned production environment variables/build/protection settings. Application deployments use Vercel's GitHub integration.
