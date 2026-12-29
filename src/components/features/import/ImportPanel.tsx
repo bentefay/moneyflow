@@ -12,7 +12,7 @@
  *
  */
 
-import { Loader2, Upload, X } from "lucide-react";
+import { FileSpreadsheet, Loader2, Upload, X } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { Button } from "@/components/ui/button";
@@ -286,7 +286,7 @@ export function ImportPanel({
     // This prevents the dropzone flicker when navigating with an initial file
     if (isLoading || (initialFile && !session)) {
         return (
-            <div className={cn("flex flex-col items-center justify-center p-8", className)}>
+            <div className={cn("flex flex-col items-start", className)}>
                 <div className="flex flex-col items-center gap-3">
                     <div className="border-primary h-8 w-8 animate-spin rounded-full border-4 border-t-transparent" />
                     <p className="text-muted-foreground text-sm">Loading file...</p>
@@ -298,11 +298,11 @@ export function ImportPanel({
     // No file loaded - show dropzone
     if (!session) {
         return (
-            <div className={cn("flex flex-col items-center justify-center p-8", className)}>
+            <div className={cn("flex flex-col items-start", className)}>
                 <FileDropzone
                     onFileSelect={(file) => handleFileDrop([file])}
                     disabled={isLoading}
-                    className="w-full max-w-md"
+                    className="w-full max-w-3xl"
                 />
                 {error && <p className="text-destructive mt-2 text-sm">{error.message}</p>}
             </div>
@@ -321,9 +321,12 @@ export function ImportPanel({
                 <p role="alert">Correct invalid rows before replacing this batch.</p>
             )}
             {/* Header with file info and actions */}
-            <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex items-center gap-3">
-                    <Upload className="text-muted-foreground h-5 w-5" />
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                <div className="flex min-w-0 items-center gap-3">
+                    <FileSpreadsheet
+                        aria-hidden="true"
+                        className="size-9 shrink-0 rounded-lg bg-violet-500/10 p-2 text-violet-700 dark:text-violet-300"
+                    />
                     <div>
                         <p className="font-medium wrap-anywhere">{session.fileName}</p>
                         <p className="text-muted-foreground text-xs">
@@ -331,21 +334,23 @@ export function ImportPanel({
                         </p>
                     </div>
                 </div>
-                <div className="flex items-center gap-2">
+                <div className="flex shrink-0 flex-wrap items-center justify-end gap-2">
                     <Button
                         type="button"
                         variant="ghost"
                         size="sm"
+                        className="min-h-[44px]"
                         onClick={() => {
                             reset();
                             onCancel?.();
                         }}
                     >
-                        <X className="mr-1 h-4 w-4" />
+                        <X aria-hidden="true" className="hidden sm:block" />
                         Cancel
                     </Button>
                     <Button
                         type="button"
+                        variant="brand"
                         onClick={handleImport}
                         disabled={!canImport || isImporting}
                     >
@@ -356,7 +361,7 @@ export function ImportPanel({
                             </>
                         ) : (
                             <>
-                                <Upload className="mr-2 h-4 w-4" />
+                                <Upload aria-hidden="true" className="hidden sm:block" />
                                 Import {importCount} Transactions
                             </>
                         )}
@@ -437,7 +442,7 @@ export function ImportPanel({
                     selectedAccountId={session.selectedAccountId}
                     onSelectAccount={selectAccount}
                     fileType={session.fileType}
-                    className="min-h-0 min-w-0 lg:overflow-y-auto lg:pr-1"
+                    className="min-h-0 min-w-0 rounded-lg border lg:overflow-y-auto"
                 >
                     {/* Template Tab */}
                     <TabsContent value="template">

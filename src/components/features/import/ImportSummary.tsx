@@ -48,15 +48,16 @@ function StatCard({ label, value, icon: Icon, iconColor, bgColor, detail }: Stat
     return (
         <div
             className={cn(
-                "flex items-center gap-2 rounded-lg border px-2 py-1 transition-colors",
-                bgColor || "bg-card"
+                "flex items-center gap-1.5 rounded-md py-1",
+                bgColor,
+                value === 0 && "max-sm:hidden"
             )}
         >
-            <div className={cn("hidden xl:block", iconColor)}>
+            <div className={cn("shrink-0", iconColor)}>
                 <Icon className="h-4 w-4" />
             </div>
             <div className="flex flex-wrap items-center gap-x-2">
-                <span className="text-base font-semibold tabular-nums">{value}</span>
+                <span className="text-sm font-semibold tabular-nums">{value}</span>
                 <span className="text-muted-foreground text-xs">{label}</span>
                 {detail && (
                     <span className="text-muted-foreground/70 mt-0.5 text-xs">{detail}</span>
@@ -92,12 +93,12 @@ export function ImportSummary({
     return (
         <div className={cn("space-y-2", className)}>
             {/* Primary stats */}
-            <div className="grid grid-cols-2 gap-1 sm:grid-cols-3 lg:grid-cols-[repeat(3,auto)_repeat(3,1fr)]">
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
                 <StatCard
                     label="Total Rows"
                     value={totalRows}
                     icon={FileText}
-                    iconColor="text-foreground"
+                    iconColor="text-violet-700 dark:text-violet-300"
                 />
                 <StatCard
                     label="Valid"
@@ -110,7 +111,7 @@ export function ImportSummary({
                     value={errorCount}
                     icon={AlertCircle}
                     iconColor="text-destructive"
-                    bgColor={errorCount > 0 ? "bg-destructive/5 border-destructive/20" : undefined}
+                    bgColor={errorCount > 0 ? "bg-destructive/10 px-2" : undefined}
                 />
                 {/* The parenthetical qualifiers are load-bearing: they are what
                     tell the user whether a category is imported or excluded. */}

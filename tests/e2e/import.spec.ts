@@ -1520,6 +1520,15 @@ NEWFILEUID:NONE
 
             await expect(templateTab).toHaveCount(1);
             await templateTab.focus();
+            const tabList = page.getByRole("tablist").filter({ has: templateTab });
+            const fits = await tabList.evaluate((list) => {
+                const tabs = Array.from(list.querySelectorAll('[role="tab"]'));
+                return (
+                    list.scrollWidth <= list.clientWidth &&
+                    new Set(tabs.map((tab) => tab.getBoundingClientRect().top)).size === 1
+                );
+            });
+            expect(fits).toBe(true);
 
             for (const tabName of tabNames) {
                 const tab = page.getByRole("tab", { name: tabName, exact: true });
