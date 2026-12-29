@@ -45,9 +45,15 @@ export function HeroSection() {
                             See how it works
                         </Link>
                     </div>
-                    <p className="mt-4 flex items-center gap-2 text-sm text-zinc-600 dark:text-zinc-400">
-                        <Lock className="size-4 shrink-0" aria-hidden="true" />
-                        Encrypted in your browser
+                    <p className="mt-4 flex items-start gap-2 text-sm text-zinc-600 dark:text-zinc-400">
+                        <Lock className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+                        <span>
+                            End-to-end encrypted
+                            <span className="hidden min-[420px]:inline"> · </span>
+                            <span className="block min-[420px]:inline">
+                                We can’t read your transactions
+                            </span>
+                        </span>
                     </p>
                 </div>
 

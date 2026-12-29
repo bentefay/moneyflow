@@ -14,7 +14,7 @@ import { BrandLink } from "./BrandLink";
 const footerLinks = {
     product: [
         { name: "What it does", href: "#features" },
-        { name: "How your data is protected", href: "#security" }
+        { name: "End-to-end encryption", href: "#security" }
     ],
     getStarted: [
         { name: "Create a vault", href: "/new-user" },

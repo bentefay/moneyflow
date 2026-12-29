@@ -42,12 +42,13 @@ export function SecuritySection() {
                             aria-hidden="true"
                         />
                     </div>
-                    <h2 className="text-3xl font-bold tracking-tight text-zinc-900 sm:text-4xl dark:text-white">
-                        How your data is protected
+                    <h2 className="text-3xl font-bold tracking-tight text-balance text-zinc-900 sm:text-4xl dark:text-white">
+                        Your vault is <span className="whitespace-nowrap">end-to-end</span>{" "}
+                        encrypted
                     </h2>
                     <p className="mt-6 text-lg leading-8 text-zinc-600 dark:text-zinc-400">
-                        Your browser encrypts vault data before it syncs. See what each device can
-                        read and what the server receives.
+                        You and the people you invite can read your transactions. Your browser
+                        encrypts them before they sync, so MoneyTag’s servers can’t read them.
                     </p>
                 </div>
 
