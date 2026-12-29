@@ -150,7 +150,7 @@ export const createInfrastructureRequest = (
 };
 
 export const infrastructureRequestPrompt = (request: InfrastructureRequest): SecretPrompt => ({
-    title: "MoneyTag infrastructure",
+    title: `MoneyTag Infrastructure - ${request.vaultAccess === "read" ? "Read" : "Write"} Access Request`,
     text: [
         request.metadata.reason,
         request.effect,

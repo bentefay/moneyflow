@@ -51,7 +51,7 @@ describe("infrastructure credential requests", () => {
         expect(result.kind).toBe("ready");
         if (result.kind !== "ready") return;
         const prompt = infrastructureRequestPrompt(result.request);
-        expect(prompt.title).toBe("MoneyTag infrastructure");
+        expect(prompt.title).toBe("MoneyTag Infrastructure - Read Access Request");
         expect(prompt.text.split("\n")[0]).toBe(metadata.reason);
         expect(prompt.text.split("\n\n")).toHaveLength(4);
         expect(prompt.text).toContain(`Request ID: ${metadata.requestId}`);
@@ -66,6 +66,14 @@ describe("infrastructure credential requests", () => {
             "Read six credentials"
         ])
             expect(prompt.text).not.toContain(omitted);
+    });
+
+    it("labels vault writes in the request title", () => {
+        const result = createInfrastructureRequest(["annotate-secrets", "supabase"], metadata);
+        if (result.kind !== "ready") throw new Error("Expected a valid request");
+        expect(infrastructureRequestPrompt(result.request).title).toBe(
+            "MoneyTag Infrastructure - Write Access Request"
+        );
     });
 
     it.each([
