@@ -191,7 +191,7 @@ test.describe("Public landing page", () => {
             await expect(
                 grid.getByRole("row", { name: /City Power.*Sam.*Electricity.*50%.*50%/ })
             ).toHaveCount(1);
-            await expect(page.locator("summary")).toContainText("$39.00");
+            await expect(page.getByText("Sam owes Alex")).toContainText("$39.00");
         });
     });
 
@@ -208,12 +208,13 @@ test.describe("Public landing page", () => {
                 page.getByRole("button", { name: "Play household preview" })
             ).toBeVisible();
         });
-        await test.step("open the balance breakdown with the keyboard", async () => {
-            const balance = page.locator("summary").filter({ hasText: "Sam owes Alex" });
+        await test.step("keep the balance visible without an expanding panel", async () => {
+            const balance = page.getByText("Sam owes Alex");
             await expect(balance).toContainText("$39.00");
-            await balance.press("Enter");
-            await expect(page.locator("details[open]")).toContainText("+$48");
-            await expect(page.locator("details[open]")).toContainText("−$12");
+            const preview = page.getByRole("figure").filter({ has: balance });
+            const height = await preview.evaluate((node) => node.clientHeight);
+            await balance.click();
+            expect(await preview.evaluate((node) => node.clientHeight)).toBe(height);
         });
         await test.step("follow each path without horizontal scrolling", async () => {
             const diagram = page.locator("#security figure");

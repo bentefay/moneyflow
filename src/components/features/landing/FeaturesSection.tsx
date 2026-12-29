@@ -91,7 +91,7 @@ export function FeaturesSection() {
     return (
         <section
             id="features"
-            className={`${styles.features} relative isolate scroll-mt-16 py-12 text-white sm:py-20`}
+            className={`${styles.features} relative isolate scroll-mt-16 bg-[#f6f7fc] py-12 text-zinc-900 sm:py-20 dark:bg-[#101527] dark:text-white`}
         >
             <div className="mx-auto max-w-7xl px-6 lg:px-8">
                 {/* Section Header */}
@@ -99,7 +99,7 @@ export function FeaturesSection() {
                     <h2 className="text-3xl font-bold tracking-[-0.04em] sm:text-4xl">
                         What MoneyTag does
                     </h2>
-                    <p className="mt-6 text-lg leading-8 text-[#c8d1e6]">
+                    <p className="mt-6 text-lg leading-8 text-zinc-600 dark:text-[#c8d1e6]">
                         It takes the transactions you already have and makes them legible: tagged,
                         split between the right people, and kept that way as new statements come in.
                         It does not set budgets, track you against limits, or tell you how to spend.
@@ -112,7 +112,7 @@ export function FeaturesSection() {
                         {features.map((feature) => (
                             <div
                                 key={feature.name}
-                                className="border-t border-[#929ed844] pt-3.5 sm:pt-5.5"
+                                className="border-t border-violet-900/15 pt-3.5 sm:pt-5.5 dark:border-[#929ed844]"
                             >
                                 <dt className="flex items-center gap-3 text-lg leading-7 font-semibold">
                                     <div
@@ -125,7 +125,7 @@ export function FeaturesSection() {
                                     </div>
                                     {feature.name}
                                 </dt>
-                                <dd className="mt-2 text-base leading-7 text-[#c8d1e6]">
+                                <dd className="mt-2 text-base leading-7 text-zinc-600 dark:text-[#c8d1e6]">
                                     {feature.description}
                                 </dd>
                             </div>

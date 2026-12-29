@@ -2,7 +2,6 @@
 
 import {
     Check,
-    ChevronDown,
     FileSpreadsheet,
     FileUp,
     House,
@@ -96,16 +95,12 @@ export function HouseholdPreview() {
     const editingTag = time >= 4500 && time < 7000 ? 0 : time >= 8400 && time < 10500 ? 1 : null;
     const editingSplit = time >= 8100 && time < 9500 ? 0 : time >= 11400 && time < 12900 ? 1 : null;
     const settled = time >= 23500;
-    const contributions = purchases
+    const balance = purchases
         .filter((purchase) => time >= purchase.split)
-        .map((purchase) => ({
-            ...purchase,
-            share:
-                (purchase.amount *
-                    (purchase.payer === "Alex" ? 100 - purchase.alex : -purchase.alex)) /
-                100
-        }));
-    const balance = contributions.reduce((sum, purchase) => sum + purchase.share, 0);
+        .reduce((sum, { amount, payer, alex }) => {
+            const share = payer === "Alex" ? 100 - alex : -alex;
+            return sum + (amount * share) / 100;
+        }, 0);
 
     return (
         <figure className="bg-card text-card-foreground mx-auto w-full max-w-xl min-w-0 overflow-hidden rounded-2xl border shadow-xl shadow-violet-900/10">
@@ -349,33 +344,11 @@ export function HouseholdPreview() {
                     </div>
                 ))}
             </div>
-            <details
-                onToggle={(event) => {
-                    if (event.currentTarget.open && playing) toggle();
-                }}
-                className="group border-t bg-violet-50 text-sm text-violet-950 dark:bg-violet-950 dark:text-violet-100"
-            >
-                <summary className="flex cursor-pointer list-none items-center gap-2 px-3 py-4 font-semibold focus-visible:outline-2 focus-visible:-outline-offset-4 sm:px-5 sm:text-base [&::-webkit-details-marker]:hidden">
-                    <Scale aria-hidden="true" className="size-5" />
-                    {balance === 0 ? "Household balance" : "Sam owes Alex"}
-                    <span className="ml-auto tabular-nums">${balance}.00</span>
-                    <ChevronDown aria-hidden="true" className="size-4 group-open:rotate-180" />
-                </summary>
-                <div className="px-4 pb-4 leading-6 sm:px-5">
-                    {balance === 0 && <p>Split a purchase to see each person’s share.</p>}
-                    {contributions.map((purchase) => (
-                        <p key={purchase.amount} className="flex justify-between gap-1">
-                            <span>
-                                {purchase.payer === "Alex" ? "Sam’s" : "Alex’s"} share of $
-                                {purchase.amount} at {purchase.merchant}
-                            </span>
-                            <span className="tabular-nums">
-                                {purchase.payer === "Alex" ? "+" : "−"}${Math.abs(purchase.share)}
-                            </span>
-                        </p>
-                    ))}
-                </div>
-            </details>
+            <p className="flex items-center gap-2 border-t bg-violet-50 px-3 py-4 text-sm font-semibold text-violet-950 sm:px-5 sm:text-base dark:bg-violet-950 dark:text-violet-100">
+                <Scale aria-hidden="true" className="size-5" />
+                {balance === 0 ? "Household balance" : "Sam owes Alex"}
+                <span className="ml-auto tabular-nums">${balance}.00</span>
+            </p>
         </figure>
     );
 }

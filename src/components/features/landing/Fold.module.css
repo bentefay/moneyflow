@@ -1,9 +1,25 @@
 .hero {
-    background-color: var(--paper);
+    position: relative;
     background-image:
-        linear-gradient(120deg, transparent 61%, #885cf834 61%, #9065ff40 80%, #03bcd042 80%),
-        linear-gradient(120deg, #8260ff25 10%, transparent 10%),
-        linear-gradient(110deg, var(--highlight) 35%, transparent);
+        radial-gradient(ellipse at top left, #9566ff1f, transparent 56%),
+        radial-gradient(ellipse at bottom right, #13bfc51c, transparent 54%);
+}
+
+.hero::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    background: linear-gradient(
+        120deg,
+        transparent 50%,
+        #875bfa1f 60%,
+        #875bfa04 62%,
+        #875bfa1c 78%,
+        #00bac526 80%,
+        transparent 94%
+    );
+    mask-image: radial-gradient(ellipse 53% 68% at 82% 49%, black 30%, transparent);
 }
 
 .tag {
@@ -37,7 +53,7 @@
 }
 
 .features {
-    background: radial-gradient(ellipse at 50% -35%, #503692, transparent 65%), #0c1125;
+    background-image: radial-gradient(ellipse at top, #895afa15, transparent 55%);
 }
 
 .features::before {
@@ -45,6 +61,19 @@
     position: absolute;
     inset: 0;
     z-index: -1;
-    background: radial-gradient(#a29ee659 1px, transparent 1.2px) 0 0 / 18px 18px;
-    mask-image: linear-gradient(#000, transparent 35%);
+    background-image:
+        linear-gradient(#8476ce22 1px, transparent 1px),
+        linear-gradient(90deg, #8476ce22 1px, transparent 1px);
+    background-size: 44px 44px;
+    mask-image: linear-gradient(to right, black, transparent 22%, transparent 78%, black);
+}
+
+@media (width < 48rem) {
+    .features {
+        background-image: radial-gradient(ellipse at top, #895afa15, transparent 55%);
+    }
+
+    .features::before {
+        mask-image: linear-gradient(black, transparent 12rem);
+    }
 }

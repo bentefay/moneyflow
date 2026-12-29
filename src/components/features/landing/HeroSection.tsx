@@ -11,29 +11,31 @@ import styles from "./Fold.module.css";
 
 export function HeroSection() {
     return (
-        <section
-            className={`${styles.hero} isolate overflow-clip [--highlight:#f9f7ff] [--paper:#e8e4ff] dark:[--highlight:#121125] dark:[--paper:#121125]`}
-        >
+        <section className={`${styles.hero} isolate overflow-clip bg-white dark:bg-zinc-950`}>
             <div className="mx-auto grid max-w-7xl items-center gap-7 px-5 py-8 sm:px-8 sm:py-16 lg:grid-cols-[0.95fr_1.05fr] lg:gap-10 lg:py-24">
                 <div className="mx-auto max-w-xl">
                     <h1 className="text-4xl leading-tight font-bold tracking-tight text-balance text-zinc-900 sm:text-5xl xl:text-6xl dark:text-white">
                         Categorise and allocate{" "}
                         <span
-                            className={`${styles.tag} text-[#5d2ed3] [--tag:#96e7ef80] dark:text-[#bdfbff] dark:[--tag:#6042b4]`}
+                            className={`${styles.tag} text-[#5d2ed3] [--tag:#96e7ef66] dark:text-[#bdfbff] dark:[--tag:#473485]`}
                         >
                             household costs
                         </span>
                     </h1>
                     <p className="mt-5 text-base leading-6 text-zinc-700 sm:text-lg sm:leading-7 dark:text-zinc-300">
                         Import a CSV or OFX statement, tag groceries and bills, and split each cost
-                        with your partner or housemates. See who owes whom in one shared vault.
+                        with your partner or housemates. See who owes what.
                     </p>
                     <p className="mt-3 text-base leading-6 text-zinc-700 sm:text-lg sm:leading-7 dark:text-zinc-300">
                         Next time, drag and drop your statement. MoneyTag applies your saved rules
                         automatically.
                     </p>
                     <div className="mt-7 flex flex-wrap items-center gap-x-6 gap-y-2">
-                        <Button asChild size="lg" className="h-12 rounded-full px-6">
+                        <Button
+                            asChild
+                            size="lg"
+                            className="h-12 rounded-full bg-violet-700 px-6 text-white hover:bg-violet-800 dark:bg-violet-600 dark:hover:bg-violet-700"
+                        >
                             <Link href="/new-user">
                                 Create a vault <ArrowRight aria-hidden="true" />
                             </Link>
