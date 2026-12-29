@@ -16,6 +16,7 @@
  * (P09). Everything here is bounded (one pass per transaction), idempotent and order-independent.
  */
 
+import { current, isDraft } from "immer";
 import { Temporal } from "temporal-polyfill";
 
 import {
@@ -52,7 +53,11 @@ import {
     type DescriptionAliasMutationError
 } from "./description-aliases";
 import { type TransactionLocation } from "./mutations";
-import { iterateActivePublicTransactionRepresentations, getAllTransactions } from "./queries";
+import {
+    findTransactionById,
+    iterateActivePublicTransactionRepresentations,
+    getAllTransactions
+} from "./queries";
 import {
     type FieldRuleInput,
     type Transaction,
@@ -66,12 +71,28 @@ import { preferCanonicalTransaction } from "./transaction-canonical-key";
 // ============================================================================
 
 /**
+ * A full scan through an Immer draft creates a proxy and shallow copy for every row it reads.
+ * Scan the current values instead, including any edits made earlier in the same action.
+ * Only for read paths: apply changes by location on the original draft.
+ */
+function ruleScanSnapshot<T>(collection: T): T {
+    return isDraft(collection) ? current(collection) : collection;
+}
+
+export function findRuleTransaction(
+    state: VaultState,
+    transactionId: string
+): Transaction | undefined {
+    return findTransactionById(ruleScanSnapshot(state.transactions), transactionId)?.transaction;
+}
+
+/**
  * Decode the active (non-deleted, valid) field rules from vault state. Invalid or soft-deleted
  * wire entries are skipped so a single malformed rule can never break application for the rest.
  */
 export function readStoredFieldRules(state: VaultState): readonly FieldRule[] {
     const rules: FieldRule[] = [];
-    for (const [id, wire] of Object.entries(state.fieldRules)) {
+    for (const [id, wire] of Object.entries(ruleScanSnapshot(state.fieldRules))) {
         if (id === "$cid") continue;
         if (typeof wire !== "object" || wire == null) continue;
         if (wire.deletedAtEpochMs != null) continue;
@@ -99,7 +120,9 @@ export function readRuleReachSubjects(
     referenced: ReadonlySet<string>
 ): ReadonlyMap<string, RuleMatchSubject> {
     const transactions = new Map<string, Transaction>();
-    for (const transaction of iterateActivePublicTransactionRepresentations(state.transactions)) {
+    for (const transaction of iterateActivePublicTransactionRepresentations(
+        ruleScanSnapshot(state.transactions)
+    )) {
         if (!referenced.has(asTransactionId(transaction.id))) continue;
         const previous = transactions.get(transaction.id);
         transactions.set(
@@ -388,7 +411,7 @@ export function readActiveTransactionsWithSubjects(
     state: VaultState,
     isIncluded: (subject: RuleMatchSubject) => boolean
 ): readonly { readonly transaction: Transaction; readonly subject: RuleMatchSubject }[] {
-    return getAllTransactions(state.transactions)
+    return getAllTransactions(ruleScanSnapshot(state.transactions))
         .filter((transaction) => transaction.deletedAt == null)
         .map((transaction) => ({
             transaction,

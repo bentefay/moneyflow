@@ -76,9 +76,9 @@ import {
     readRuleReachSubjects,
     readActiveTransactionsWithSubjects,
     ruleMatchSubjectForTransaction,
+    findRuleTransaction,
     toFieldRuleInput
 } from "./field-rules";
-import { findTransactionById } from "./queries";
 import { type FieldRuleInput, type UserAutomationPreferenceInput, type VaultState } from "./schema";
 
 export { removeTransactionsFromRuleReach } from "./field-rule-reach-maintenance";
@@ -767,15 +767,15 @@ export function createFieldRuleFromEdit(
     input: CreateFieldRuleFromEditInput
 ): FieldRuleMutationOutcome<CreateFieldRuleFromEditValue> {
     const transactionId = asTransactionId(input.transactionId);
-    const found = findTransactionById(state.transactions, input.transactionId);
-    if (found == null || found.transaction.deletedAt != null) {
+    const transaction = findRuleTransaction(state, input.transactionId);
+    if (transaction == null || transaction.deletedAt != null) {
         return err({ type: "transaction-not-found", transactionId: input.transactionId });
     }
     const rules = readStoredFieldRules(state);
     const governing = selectWinningRule(
         rules,
         input.field,
-        ruleMatchSubjectForTransaction(state, found.transaction)
+        ruleMatchSubjectForTransaction(state, transaction)
     );
     const cleared =
         input.field === "tags"
@@ -795,9 +795,7 @@ export function createFieldRuleFromEdit(
         createdAtEpochMs: input.createdAtEpochMs
     });
     if (!created.ok) return created;
-    if (
-        !ruleMatchesSubject(created.value, ruleMatchSubjectForTransaction(state, found.transaction))
-    ) {
+    if (!ruleMatchesSubject(created.value, ruleMatchSubjectForTransaction(state, transaction))) {
         return err({
             type: "transaction-not-matched",
             ruleId: input.id,
@@ -1081,10 +1079,10 @@ export function applyPendingFieldRule(
         return err({ type: "not-explicit-reach", ruleId: rule.id });
     if (rule.outputs[input.edit.field] == null)
         return err({ type: "missing-output", ruleId: rule.id, field: input.edit.field });
-    const found = findTransactionById(state.transactions, input.transactionId);
-    if (found == null || found.transaction.deletedAt != null)
+    const transaction = findRuleTransaction(state, input.transactionId);
+    if (transaction == null || transaction.deletedAt != null)
         return err({ type: "transaction-not-found", transactionId: input.transactionId });
-    const subject = ruleMatchSubjectForTransaction(state, found.transaction);
+    const subject = ruleMatchSubjectForTransaction(state, transaction);
     if (!ruleGoverns(rule, subject))
         return err({
             type: "transaction-not-matched",
@@ -1196,11 +1194,10 @@ export function extendFieldRuleReachToTransaction(
     if (rule.reach.kind !== "transactions") {
         return err({ type: "not-explicit-reach", ruleId: rule.id });
     }
-    const found = findTransactionById(state.transactions, input.transactionId);
-    if (found == null || found.transaction.deletedAt != null) {
+    const transaction = findRuleTransaction(state, input.transactionId);
+    if (transaction == null || transaction.deletedAt != null) {
         return err({ type: "transaction-not-found", transactionId: input.transactionId });
     }
-    const { transaction } = found;
     const subject = ruleMatchSubjectForTransaction(state, transaction);
     if (!ruleMatchesSubject(rule, subject)) {
         return err({

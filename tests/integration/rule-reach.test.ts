@@ -190,6 +190,38 @@ function importRow(id: string, date: Temporal.PlainDate): ImportBatchTransaction
 }
 
 describe("createFieldRuleFromEdit", () => {
+    it("reads rows and rules created earlier in the same mirror action", () => {
+        const vault = vaultWithRows();
+        const edit: FieldRuleEdit = {
+            field: "tags",
+            edit: { value: { mode: "add", tagIds: ["work"] }, added: ["work"], removed: [] }
+        };
+        act(vault, (state) => {
+            insertTransaction(state.transactions, {
+                transaction: row({ id: "new", date: AUG_10 })
+            });
+            const created = createFieldRuleFromEdit(state, {
+                id: "pending",
+                transactionId: "new",
+                descriptionText: TEXT,
+                createdAtEpochMs: 1000,
+                ...edit
+            });
+            expect(created.ok).toBe(true);
+            expect(readActiveFieldRules(state).map((rule) => rule.id)).toEqual(["pending"]);
+            return applyPendingFieldRule(state, {
+                ruleId: "pending",
+                transactionId: "new",
+                choice: "all",
+                edit,
+                deletedAtEpochMs: 2000
+            });
+        });
+        expect(activeRule(vault, "pending")?.reach).toEqual({ kind: "all" });
+        expect(tagsOf(vault, "new")).toEqual(["work"]);
+        expect(tagsOf(vault, "A")).toEqual(["work"]);
+    });
+
     it("records an edit as a one-row rule and writes no transaction (E1)", () => {
         const vault = vaultWithRows();
         const transactionsBefore = JSON.stringify(vault.mirror.getState().transactions);
