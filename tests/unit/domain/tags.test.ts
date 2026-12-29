@@ -254,6 +254,27 @@ describe("wouldCreateCircularReference", () => {
 // ============================================================================
 
 describe("buildHierarchicalTagList", () => {
+    it("prioritizes new siblings without separating children from their parent", () => {
+        const rows = [
+            createTag("food", "Food"),
+            createTag("bread", "Bread", "food"),
+            createTag("tea", "Tea", "food"),
+            createTag("rent", "Rent"),
+            createTag("apples", "Apples", "food")
+        ];
+        const recent = new Set(["rent", "tea"]);
+        const ordered = buildHierarchicalTagList(rows, (siblings) =>
+            [...siblings].sort((a, b) => Number(recent.has(b.id)) - Number(recent.has(a.id)))
+        );
+        expect(ordered.map(({ tag }) => tag.id)).toEqual([
+            "rent",
+            "food",
+            "tea",
+            "apples",
+            "bread"
+        ]);
+    });
+
     const tags = createTestHierarchy();
 
     it("returns all tags", () => {

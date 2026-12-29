@@ -112,6 +112,37 @@ function observeBrowserHealth(page: Page): { assertClean: () => void } {
 // Section 7: canonical examples A-H, one named E2E each. All eight are mandatory.
 // ---------------------------------------------------------------------------
 
+test("People keeps new participants in the draft row and aligns the identity badge", async ({
+    page
+}) => {
+    await createNewIdentity(page);
+    await goToPeople(page);
+    const me = page.getByRole("group", { name: "Me", exact: true });
+    await expect(me.getByText("You")).toBeVisible();
+    for (const [width, name] of [
+        [1440, "Zoe"],
+        [390, "Tim"]
+    ] as const) {
+        await page.setViewportSize({ width, height: 844 });
+        await page.getByRole("button", { name: "Add Person" }).click();
+        const draft = page.getByRole("group", { name: "New person", exact: true });
+        const input = draft.getByRole("textbox");
+        await expect(input).toBeFocused();
+        await input.fill(name);
+        const before = await draft.boundingBox();
+        await input.press("Enter");
+        const saved = page.getByRole("group", { name, exact: true });
+        await expect(saved).toBeVisible();
+        expect(await saved.boundingBox()).toEqual(before);
+        expect(await me.evaluate((el) => el.getBoundingClientRect().height)).toBe(
+            await saved.evaluate((el) => el.getBoundingClientRect().height)
+        );
+    }
+    await awaitVaultPersistence(page);
+    await reloadPage(page);
+    await expect(page.getByTitle("Person name").first()).toHaveText("Me");
+});
+
 test.describe("People page canonical settlement examples", () => {
     test("canonical example A: no explicit allocations produces no obligation", async ({
         page
@@ -428,7 +459,7 @@ test.describe("People page settlement journey", () => {
                 await expect(cell).toHaveText(/^0\.1%/);
             });
 
-            await test.step("explicit zero shows 0% and non-numeric text clears to a dash", async () => {
+            await test.step("explicit zero shows 0% and non-numeric text clears the allocation", async () => {
                 await activateBobAllocation();
                 await input.fill("0");
                 await input.press("Enter");
@@ -437,14 +468,16 @@ test.describe("People page settlement journey", () => {
                 await activateBobAllocation();
                 await input.fill("none");
                 await input.press("Enter");
-                await expect(cell).toHaveText(/^—/);
+                await expect(cell).toHaveText(/^Explicit: not stored/);
             });
 
             await test.step("blank and explicit zero survive reload", async () => {
                 await setAllocation(row, "Me", "0");
                 await reloadPage(page);
                 const reloadedRow = rowById(page, transactionId);
-                await expect(await allocationGridCell(reloadedRow, "Bob")).toHaveText(/^—/);
+                await expect(await allocationGridCell(reloadedRow, "Bob")).toHaveText(
+                    /^Explicit: not stored/
+                );
                 await expect(await allocationGridCell(reloadedRow, "Me")).toHaveText(/^0%/);
             });
 

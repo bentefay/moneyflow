@@ -291,6 +291,115 @@ describe("transaction cursor ordering within a day bucket", () => {
     });
 });
 
+describe("transaction cursor amount ranges", () => {
+    it("rolls up signed amounts and combines partial date branches without visiting rows", () => {
+        const row = (date: string, amount: number) =>
+            makeTransaction({
+                id: date,
+                date: Temporal.PlainDate.from(date),
+                amount: asMinorUnits(amount)
+            });
+        const index = buildTransactionIndex(
+            populateStore([
+                row("2023-12-01", -900),
+                row("2023-12-02", -300),
+                row("2024-02-03", 400),
+                row("2024-02-04", 500),
+                row("2025-01-03", -100),
+                row("2025-02-03", 800),
+                makeTransaction({ id: "other", accountId: "other", amount: asMinorUnits(9999) }),
+                makeTransaction({ id: SHADOW_ID, amount: asMinorUnits(-9999) }),
+                makeTransaction({
+                    id: "deleted",
+                    amount: asMinorUnits(9999),
+                    deletedAt: Temporal.Instant.fromEpochMilliseconds(100)
+                })
+            ])
+        );
+        const account = index.amountsByAccount.get("acc-1");
+        expect(account).toMatchObject({ min: -900, max: 800, count: 6 });
+        const year = account?.years.get(2024);
+        expect(year).toMatchObject({ min: 400, max: 500, count: 2 });
+        const month = year?.months.get(2);
+        expect(month).toMatchObject({ min: 400, max: 500, count: 2 });
+        expect(month?.days.get(3)).toMatchObject({ min: 400, max: 400, count: 1 });
+        let visits = 0;
+        const cursor = createTransactionCursor(
+            index,
+            {
+                accountIds: ["acc-1"],
+                dateRange: {
+                    start: Temporal.PlainDate.from("2023-12-02"),
+                    end: Temporal.PlainDate.from("2025-01-03")
+                }
+            },
+            {
+                onTransactionVisited: () => {
+                    visits += 1;
+                }
+            }
+        );
+        expect(cursor.count).toBe(4);
+        expect(cursor.amountRangesByAccount).toEqual(
+            new Map([["acc-1", { debit: 300, credit: 500 }]])
+        );
+        expect(visits).toBe(0);
+    });
+
+    it("replaces the earlier account's maximum when a later copy wins a concurrent move", () => {
+        const index = buildTransactionIndex(
+            populateStore([
+                makeTransaction({ id: "moved", accountId: "z", amount: asMinorUnits(9999) }),
+                makeTransaction({ id: "stays", accountId: "z", amount: asMinorUnits(10) }),
+                makeTransaction({ id: "moved", accountId: "a", amount: asMinorUnits(-75) })
+            ])
+        );
+        expect(index.amountsByAccount.get("z")).toMatchObject({ count: 1, min: 10, max: 10 });
+        expect(index.amountsByAccount.get("a")).toMatchObject({ count: 1, min: -75, max: -75 });
+        expect(createTransactionCursor(index).count).toBe(2);
+    });
+
+    it("keeps separate debit and credit maxima by account for the entire matching set", () => {
+        const store = populateStore([
+            makeTransaction({ id: "small", amount: asMinorUnits(-20) }),
+            makeTransaction({ id: "refund", amount: asMinorUnits(200) }),
+            makeTransaction({
+                id: "large",
+                date: Temporal.PlainDate.from("2024-03-01"),
+                amount: asMinorUnits(-800)
+            }),
+            makeTransaction({ id: "blank", accountId: "empty", amount: undefined }),
+            makeTransaction({ id: "zero", accountId: "empty", amount: asMinorUnits(0) }),
+            makeTransaction({ id: "salary", accountId: "other", amount: asMinorUnits(10000) }),
+            makeTransaction({ id: "excluded", amount: asMinorUnits(-1200), statusId: "paid" }),
+            makeTransaction({
+                id: "deleted",
+                amount: asMinorUnits(4000),
+                deletedAt: Temporal.Instant.fromEpochMilliseconds(100)
+            }),
+            makeTransaction({ id: SHADOW_ID, amount: asMinorUnits(-5000) })
+        ]);
+        const index = buildTransactionIndex(store);
+        const cursor = createTransactionCursor(index, { statusIds: ["status-for-review"] });
+        expect(cursor.amountRangesByAccount).toEqual(
+            new Map([
+                ["acc-1", { debit: 800, credit: 200 }],
+                ["other", { debit: 0, credit: 10000 }],
+                ["empty", { debit: 0, credit: 0 }]
+            ])
+        );
+
+        const narrower = createTransactionCursor(index, {
+            statusIds: ["status-for-review"],
+            dateRange: { start: Temporal.PlainDate.from("2024-03-10") },
+            accountIds: ["acc-1"]
+        });
+        expect(narrower.amountRangesByAccount).toEqual(
+            new Map([["acc-1", { debit: 20, credit: 200 }]])
+        );
+    });
+});
+
 describe("transaction cursor canonical copies", () => {
     it("collapses two physical copies of one id on different dates, keeping the same winner", () => {
         const store = createEmptyStore();
@@ -322,6 +431,10 @@ describe("transaction cursor canonical copies", () => {
             dateRange: { start: otherDate, end: otherDate }
         };
         expect(rowsFrom(store, otherDateOnly)).toHaveLength(0);
+        expect(
+            createTransactionCursor(buildTransactionIndex(store), otherDateOnly)
+                .amountRangesByAccount.size
+        ).toBe(0);
         expectMatchesArrayPipeline(store, otherDateOnly);
     });
 

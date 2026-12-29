@@ -13,6 +13,7 @@ import { describe, expect, it } from "vitest";
 import { asTransactionId } from "@/components/features/transactions/table-model/ids";
 import {
     createDescriptionAlias,
+    changeAllDescriptionAliases,
     assignDescriptionAlias,
     deleteDescriptionAliasedTransaction,
     deleteDescriptionAliasedTransactionsByImport
@@ -25,10 +26,16 @@ import {
     extendFieldRuleReachToTransaction,
     foldFieldRuleIntoHost,
     type RuleReachChange,
+    reapplyFieldRule,
     setFieldRuleOutput,
     setFieldRuleReach
 } from "@/lib/crdt/field-rule-mutations";
-import { applyFieldRulesToAllTransactions, readActiveFieldRules } from "@/lib/crdt/field-rules";
+import {
+    applyFieldRulesToAllTransactions,
+    readActiveFieldRules,
+    readRulePopulation,
+    rulesForReapplication
+} from "@/lib/crdt/field-rules";
 import { commitImportBatch, type ImportBatchTransactionInput } from "@/lib/crdt/import-commit";
 import {
     createVaultMaintenanceCursor,
@@ -40,6 +47,7 @@ import { insertTransaction, updateTransaction } from "@/lib/crdt/mutations";
 import { findTransactionById } from "@/lib/crdt/queries";
 import { type TransactionInput, type VaultState } from "@/lib/crdt/schema";
 import { type FieldRuleEdit } from "@/lib/domain/automation/output-edit";
+import { countRulePopulation } from "@/lib/domain/automation/population";
 import { type FieldRule, type RuleReach } from "@/lib/domain/automation/rules";
 import { asMinorUnits } from "@/lib/domain/currency";
 
@@ -189,7 +197,338 @@ function importRow(id: string, date: Temporal.PlainDate): ImportBatchTransaction
     };
 }
 
+describe("reapplyFieldRule", () => {
+    it("reapplies only the saved rule's differing winning fields, preserving its cutoff and exceptions", () => {
+        const vault = vaultWithRows([row({ id: "D", date: AUG_10 })]);
+        tagBAsR1(vault);
+        act(vault, (state) =>
+            createFieldRule(state, {
+                id: "saved",
+                descriptionText: TEXT,
+                outputs: { tags: { mode: "add", tagIds: ["coffee"] } },
+                reach: { kind: "from", date: JUL_25 },
+                createdAtEpochMs: 2000
+            })
+        );
+        act(vault, (state) =>
+            createFieldRule(state, {
+                id: "account-override",
+                descriptionText: TEXT,
+                accountId: ACCOUNT_B,
+                outputs: { tags: { mode: "add", tagIds: ["travel"] } },
+                reach: { kind: "from", date: JUL_25 },
+                createdAtEpochMs: 3000
+            })
+        );
+        act(vault, (state) =>
+            createFieldRule(state, {
+                id: "unrelated",
+                descriptionText: TEXT,
+                outputs: { allocation: { allocations: { person: 100 } } },
+                createdAtEpochMs: 4000
+            })
+        );
+        const before = vault.mirror.getState();
+        const rule = activeRule(vault, "saved");
+        if (!rule) throw Error("missing saved rule");
+        const count = countRulePopulation({
+            rule,
+            rules: readActiveFieldRules(before),
+            transactions: readRulePopulation(before.transactions, before.descriptionAliases),
+            scope: "all",
+            referenceDate: null
+        });
+        expect(count).toBe(1);
+        act(vault, (state) => {
+            const result = reapplyFieldRule(state, { id: "saved" });
+            expect(result).toMatchObject({ ok: true, value: { appliedCount: count } });
+            return result;
+        });
+        expect(tagsOf(vault, "A")).toEqual([]);
+        expect(tagsOf(vault, "B")).toEqual(["work"]);
+        expect(tagsOf(vault, "C")).toEqual([]);
+        expect(tagsOf(vault, "D")).toEqual(["coffee"]);
+        const after = vault.mirror.getState();
+        expect(after.fieldRules).toEqual(before.fieldRules);
+        expect(
+            findTransactionById(after.transactions, "D")?.transaction.allocations.person
+        ).toBeUndefined();
+        expectNoVaultWrite(vault, (state) => {
+            expect(reapplyFieldRule(state, { id: "saved" })).toMatchObject({
+                ok: true,
+                value: { appliedCount: 0 }
+            });
+        });
+    });
+
+    it("counts each row once and skips unavailable aliases and zero allocations on repeat", () => {
+        const vault = vaultWithRows();
+        act(vault, (state) =>
+            createFieldRule(state, {
+                id: "group",
+                descriptionText: TEXT,
+                outputs: {
+                    tags: { mode: "add", tagIds: ["work"] },
+                    allocation: { allocations: { alex: 60, sam: 0 } },
+                    descriptionAlias: { aliasId: "missing" }
+                },
+                createdAtEpochMs: 1000
+            })
+        );
+        const count = () => {
+            const state = vault.mirror.getState();
+            const rules = rulesForReapplication(
+                readActiveFieldRules(state),
+                "group",
+                state.descriptionAliases
+            );
+            const [rule] = rules;
+            return countRulePopulation({
+                rule,
+                rules,
+                transactions: readRulePopulation(state.transactions, state.descriptionAliases),
+                scope: "all",
+                referenceDate: null
+            });
+        };
+        expect(count()).toBe(3);
+        act(vault, (state) => {
+            const result = reapplyFieldRule(state, { id: "group" });
+            if (result.ok) {
+                expect(result.value.appliedCount).toBe(3);
+                expect(
+                    result.value.entries.flatMap((entry) =>
+                        entry.outcomes.map((outcome) => outcome.field)
+                    )
+                ).not.toContain("descriptionAlias");
+            }
+            return result;
+        });
+        expect(count()).toBe(0);
+        expectNoVaultWrite(vault, (state) => {
+            expect(reapplyFieldRule(state, { id: "group" })).toMatchObject({
+                ok: true,
+                value: { appliedCount: 0 }
+            });
+        });
+    });
+
+    it("does not rewrite an equivalent alias awaiting symlink maintenance", () => {
+        const vault = vaultWithRows();
+        act(vault, (state) => createDescriptionAlias(state, { aliasId: "old", name: "Old" }));
+        act(vault, (state) =>
+            assignDescriptionAlias(state, {
+                aliasId: "old",
+                location: { accountId: ACCOUNT_A, date: JUL_2, transactionId: "A" }
+            })
+        );
+        act(vault, (state) =>
+            changeAllDescriptionAliases(state, {
+                sourceAliasId: "old",
+                target: { kind: "new", aliasId: "new", name: "New" }
+            })
+        );
+        act(vault, (state) =>
+            createFieldRule(state, {
+                id: "alias",
+                descriptionText: TEXT,
+                reach: only("A"),
+                outputs: { descriptionAlias: { aliasId: "new" } },
+                createdAtEpochMs: 1000
+            })
+        );
+        expectNoVaultWrite(vault, (state) => {
+            expect(reapplyFieldRule(state, { id: "alias" })).toMatchObject({
+                ok: true,
+                value: { appliedCount: 0 }
+            });
+        });
+    });
+
+    it("keeps retained one-row rules in precedence and respects their exact membership", () => {
+        const vault = vaultWithRows();
+        for (const id of ["wide", "specific"]) {
+            act(vault, (state) =>
+                createFieldRule(state, {
+                    id,
+                    descriptionText: TEXT,
+                    outputs: { tags: { mode: "add", tagIds: ["coffee"] } },
+                    reach: id === "wide" ? { kind: "all" } : only("A"),
+                    createdAtEpochMs: 1000
+                })
+            );
+        }
+        const retainedRuleIds = new Set(["specific"]);
+        expectNoVaultWrite(vault, (state) => {
+            expect(reapplyFieldRule(state, { id: "specific" })).toMatchObject({
+                ok: false,
+                error: { type: "not-found" }
+            });
+        });
+        act(vault, (state) => reapplyFieldRule(state, { id: "wide", retainedRuleIds }));
+        expect(tagsOf(vault, "A")).toEqual([]);
+        expect(tagsOf(vault, "B")).toEqual(["work", "coffee"]);
+        expect(tagsOf(vault, "C")).toEqual(["coffee"]);
+        act(vault, (state) => reapplyFieldRule(state, { id: "specific", retainedRuleIds }));
+        expect(tagsOf(vault, "A")).toEqual(["coffee"]);
+    });
+});
+
+describe("grouping settled cell edits", () => {
+    const alias: FieldRuleEdit = {
+        field: "descriptionAlias",
+        edit: { value: { aliasId: "coffee" }, added: [], removed: [] }
+    };
+    const tags: FieldRuleEdit = {
+        field: "tags",
+        edit: { value: { mode: "add", tagIds: ["work"] }, added: ["work"], removed: [] }
+    };
+
+    function record(vault: Vault, edit: FieldRuleEdit) {
+        act(vault, (state) =>
+            createFieldRuleFromEdit(state, {
+                id: edit.field,
+                transactionId: "B",
+                descriptionText: TEXT,
+                createdAtEpochMs: 10,
+                ...edit
+            })
+        );
+    }
+    function settle(
+        vault: Vault,
+        edit: FieldRuleEdit,
+        choice: RuleReach["kind"],
+        pending?: string
+    ) {
+        act(vault, (state) =>
+            applyPendingFieldRule(state, {
+                ruleId: edit.field,
+                transactionId: "B",
+                choice,
+                edit,
+                deletedAtEpochMs: 20,
+                retainedRuleIds: new Set(pending == null ? [edit.field] : [edit.field, pending])
+            })
+        );
+    }
+
+    for (const choice of ["transactions", "from", "all"] as const) {
+        it.each([
+            [tags, alias],
+            [alias, tags]
+        ] as const)(
+            `groups compatible ${choice} edits in either order: %j first`,
+            (first, second) => {
+                const vault = vaultWithRows();
+                act(vault, (state) =>
+                    createDescriptionAlias(state, { aliasId: "coffee", name: "Coffee" })
+                );
+                record(vault, first);
+                record(vault, second);
+                settle(vault, first, choice, second.field);
+                expect(readActiveFieldRules(vault.mirror.getState())).toHaveLength(2);
+                settle(vault, second, choice);
+                const rules = readActiveFieldRules(vault.mirror.getState());
+                expect(rules).toHaveLength(1);
+                expect(rules[0]).toMatchObject({
+                    id: first.field,
+                    reach: { kind: choice },
+                    outputs: { descriptionAlias: alias.edit.value, tags: tags.edit.value }
+                });
+                expect(tagsOf(vault, "A")).toEqual(choice === "all" ? ["work"] : []);
+                expect(tagsOf(vault, "C")).toEqual(choice === "transactions" ? [] : ["work"]);
+            }
+        );
+    }
+
+    it.each([
+        { reach: only("B") },
+        { reach: { kind: "from", date: JUL_2 } },
+        { reach: { kind: "from", date: JUL_25 }, accountId: ACCOUNT_A },
+        { reach: { kind: "from", date: JUL_25 }, amount: asMinorUnits(-450) }
+    ] as const)("leaves a different reach or condition separate: %j", (conditions) => {
+        const vault = vaultWithRows();
+        act(vault, (state) =>
+            createFieldRule(state, {
+                id: "alias",
+                descriptionText: TEXT,
+                ...conditions,
+                outputs: { descriptionAlias: alias.edit.value },
+                createdAtEpochMs: 1
+            })
+        );
+        record(vault, tags);
+        settle(vault, tags, "from");
+        expect(activeRule(vault, "alias")?.outputs.tags).toBeUndefined();
+        expect(activeRule(vault, "tags")?.reach).toEqual({ kind: "from", date: JUL_25 });
+    });
+
+    it("replacing a tag exception preserves its grouped description", () => {
+        const vault = vaultWithRows();
+        act(vault, (state) =>
+            createFieldRule(state, {
+                id: "exception",
+                descriptionText: TEXT,
+                reach: only("C"),
+                createdAtEpochMs: 1,
+                outputs: {
+                    descriptionAlias: alias.edit.value,
+                    tags: { mode: "add", tagIds: ["personal"] }
+                }
+            })
+        );
+        record(vault, tags);
+        act(vault, (state) =>
+            applyPendingFieldRule(state, {
+                ruleId: "tags",
+                transactionId: "B",
+                choice: "all",
+                edit: tags,
+                replaceExceptions: true,
+                deletedAtEpochMs: 20
+            })
+        );
+        expect(activeRule(vault, "exception")?.outputs).toEqual({
+            descriptionAlias: alias.edit.value
+        });
+        expect(tagsOf(vault, "C")).toEqual(["work"]);
+    });
+});
+
 describe("createFieldRuleFromEdit", () => {
+    it("reads rows and rules created earlier in the same mirror action", () => {
+        const vault = vaultWithRows();
+        const edit: FieldRuleEdit = {
+            field: "tags",
+            edit: { value: { mode: "add", tagIds: ["work"] }, added: ["work"], removed: [] }
+        };
+        act(vault, (state) => {
+            insertTransaction(state.transactions, {
+                transaction: row({ id: "new", date: AUG_10 })
+            });
+            const created = createFieldRuleFromEdit(state, {
+                id: "pending",
+                transactionId: "new",
+                descriptionText: TEXT,
+                createdAtEpochMs: 1000,
+                ...edit
+            });
+            expect(created.ok).toBe(true);
+            expect(readActiveFieldRules(state).map((rule) => rule.id)).toEqual(["pending"]);
+            return applyPendingFieldRule(state, {
+                ruleId: "pending",
+                transactionId: "new",
+                choice: "all",
+                edit,
+                deletedAtEpochMs: 2000
+            });
+        });
+        expect(activeRule(vault, "pending")?.reach).toEqual({ kind: "all" });
+        expect(tagsOf(vault, "new")).toEqual(["work"]);
+        expect(tagsOf(vault, "A")).toEqual(["work"]);
+    });
+
     it("records an edit as a one-row rule and writes no transaction (E1)", () => {
         const vault = vaultWithRows();
         const transactionsBefore = JSON.stringify(vault.mirror.getState().transactions);

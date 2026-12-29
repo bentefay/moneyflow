@@ -37,7 +37,7 @@ export interface RuleEditorOptions {
     readonly aliases: readonly RuleEditorOption[];
 }
 
-/** Human label for each output field, shared by the badge, the Add output list and Split. */
+/** Human label for each output field, shared by the badge, the Add action list and Split. */
 export const RULE_FIELD_LABELS: Readonly<Record<RuleField, string>> = {
     descriptionAlias: "Description",
     tags: "Tags",
@@ -122,7 +122,7 @@ export function draftFromRule(
 export function mutationErrorMessage(error: FieldRuleMutationError): string {
     switch (error.type) {
         case "duplicate-key":
-            return "Another rule with these conditions already sets one of these outputs. Edit that rule instead.";
+            return "Another rule with these conditions already sets one of these fields. Edit that rule instead.";
         case "invalid-allocations":
             return "Enter a valid percentage set (each between -100 and 100).";
         case "invalid-rule":
@@ -130,13 +130,13 @@ export function mutationErrorMessage(error: FieldRuleMutationError): string {
         case "not-found":
             return "This rule no longer exists.";
         case "missing-output":
-            return "This rule no longer has that output.";
+            return "This rule no longer has that action.";
         case "single-output":
-            return "A rule with one output cannot be split.";
+            return "A rule with one action cannot be split.";
         case "predicate-mismatch":
-            return "The two rules have different conditions, so the output cannot move between them.";
+            return "The two rules have different conditions, so the action cannot move between them.";
         case "reach-mismatch":
-            return "The two rules apply to different transactions, so the output cannot move between them.";
+            return "The two rules apply to different transactions, so the action cannot move between them.";
         case "not-explicit-reach":
             return "Only a rule for specific transactions can be extended one transaction at a time.";
         case "transaction-not-found":
@@ -257,7 +257,7 @@ export function ruleOutputsLabel(rule: Pick<FieldRule, "outputs">): string {
         .join(" + ")} rule`;
 }
 
-/** Every output of a stored rule, summarised: "Description: rename to “Coffee” · Tags: add #coffee". */
+/** Every output of a stored rule, summarised: "Description: Coffee · Tags: add #coffee". */
 export function ruleOutputsSummary(
     rule: Pick<FieldRule, "outputs">,
     options: Pick<RuleEditorOptions, "aliases" | "tags" | "people">
@@ -271,7 +271,7 @@ export function ruleOutputsSummary(
 }
 
 /**
- * The one-line summary of a draft output: "rename to “Coffee”", "add #coffee #work",
+ * The one-line summary of a draft output: "Coffee", "add #coffee #work",
  * "Alex 50% / Sam —". Blank allocation cells read as an em dash: no answer, not zero.
  */
 export function outputValueSummary(
@@ -283,7 +283,7 @@ export function outputValueSummary(
         case "descriptionAlias": {
             const aliasId = outputs.descriptionAlias?.aliasId ?? "";
             if (aliasId.length === 0) return "no alias chosen";
-            return `rename to “${optionLabel(options.aliases, aliasId, "unknown alias")}”`;
+            return optionLabel(options.aliases, aliasId, "unknown alias");
         }
         case "tags": {
             const tags = outputs.tags;

@@ -40,6 +40,14 @@ function wordInputs(): HTMLInputElement[] {
 }
 
 describe("SeedPhraseInput canonical credential field", () => {
+    it("keeps local test imports separate from the unlock credential", () => {
+        render(<SeedPhraseInput allowAutofill={false} />);
+        expect(canonicalField()).toHaveAttribute("autocomplete", "off");
+        expect(canonicalField()).toHaveAttribute("data-1p-ignore", "true");
+        expect(canonicalField()).not.toHaveAttribute("id");
+        expect(screen.queryByTestId("recovery-phrase-account")).toBeNull();
+    });
+
     it("focuses the whole credential by default and respects the focus opt-out", () => {
         const { unmount } = render(<SeedPhraseInput />);
         expect(canonicalField()).toHaveFocus();
@@ -239,6 +247,21 @@ describe("SeedPhraseInput synchronizes the canonical field with the word grid", 
 });
 
 describe("SeedPhraseInput validation is preserved through the canonical field", () => {
+    it("rejects a valid prefix with extra words and accepts a corrected full paste", () => {
+        const onComplete = vi.fn();
+        render(<SeedPhraseInput onComplete={onComplete} />);
+        const extra = PUBLIC_TEST_VECTOR + " extra";
+        fireEvent.paste(wordInput(3), { clipboardData: { getData: () => extra } });
+        expect(canonicalField()).toHaveValue(extra);
+        expect(wordInputs()).toHaveLength(12);
+        expect(screen.getByText("Enter exactly 12 words")).toBeVisible();
+        expect(onComplete).not.toHaveBeenCalled();
+
+        fireEvent.paste(wordInput(3), { clipboardData: { getData: () => PUBLIC_TEST_VECTOR } });
+        expect(wordInput(11)).toHaveValue("about");
+        expect(onComplete).toHaveBeenCalledExactlyOnceWith(PUBLIC_TEST_VECTOR);
+    });
+
     it("does not report completion for an invalid phrase filled canonically", () => {
         const onComplete = vi.fn();
         const onChange = vi.fn();

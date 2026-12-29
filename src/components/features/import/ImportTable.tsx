@@ -17,17 +17,19 @@ import { useLayoutEffect, useRef, useMemo, useState } from "react";
 import { useDateLocale } from "@/components/providers/date-locale-provider";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { getMinorUnitMultiplier } from "@/lib/domain/currency";
+import { personPercentField } from "@/lib/import/person-percent";
 import type { ImportSummaryStats, PreviewTransaction } from "@/lib/import/types";
 import { cn } from "@/lib/utils";
 import { formatTransactionDate } from "@/lib/utils/date-format";
 
-import { TARGET_FIELDS } from "./tabs/MappingTab";
+import { mappingFields, type ImportPerson } from "./tabs/MappingTab";
 
 // ============================================================================
 // Types
 // ============================================================================
 
 export interface ImportTableProps {
+    people?: readonly ImportPerson[];
     /** Raw CSV/OFX rows (including headers if present) */
     rawRows: string[][];
     /** Column headers for raw data */
@@ -39,7 +41,7 @@ export interface ImportTableProps {
     /** Whether raw data has headers row */
     hasHeaders: boolean;
     /** Column mapping for highlighting mapped columns */
-    columnMappings: Record<string, number>;
+    columnMappings: Record<string, string>;
     /** Currency code for amount formatting */
     currency?: string;
     /** Whether to show filtered (old) transactions */
@@ -122,6 +124,7 @@ function isExcludedAsOld(status: RowStatus): boolean {
  */
 export function ImportTable({
     rawRows,
+    people = [],
     rawHeaders,
     previewTransactions,
     stats,
@@ -136,8 +139,7 @@ export function ImportTable({
     // Preview dates read the same way as the transaction grid they are about to become.
     const locale = useDateLocale();
 
-    // Build set of mapped column indices for highlighting
-    const mappedIndices = useMemo(() => new Set(Object.values(columnMappings)), [columnMappings]);
+    const mappedFields = new Set(Object.values(columnMappings));
 
     // Get decimal places for the currency (for amount formatting)
     const multiplier = getMinorUnitMultiplier(currency);
@@ -180,7 +182,10 @@ export function ImportTable({
 
     // Calculate number of columns for each section
     const rawColCount = rawHeaders.length;
-    const previewColCount = 4; // Status, Date, Description, Amount
+    const fields = mappingFields(people);
+    const splitPeople = people.filter((person) => mappedFields.has(personPercentField(person.id)));
+    const showSplit = splitPeople.length > 0;
+    const previewColCount = showSplit ? 5 : 4;
 
     return (
         <div className={cn("flex flex-col", className)}>
@@ -218,7 +223,7 @@ export function ImportTable({
             >
                 <table
                     className="w-full table-fixed text-sm"
-                    style={{ minWidth: rawColCount * 160 + 580 }}
+                    style={{ minWidth: rawColCount * 160 + 580 + (showSplit ? 192 : 0) }}
                 >
                     <colgroup>
                         <col className="w-16" />
@@ -230,6 +235,7 @@ export function ImportTable({
                         <col className="w-32" />
                         <col className="w-48" />
                         <col className="w-32" />
+                        {showSplit && <col className="w-48" />}
                     </colgroup>
                     <thead className="bg-muted sticky top-0 z-10">
                         {/* Section header row */}
@@ -261,7 +267,7 @@ export function ImportTable({
                                     key={`raw-${idx}`}
                                     className={cn(
                                         "px-2 py-1.5 text-left text-xs font-medium whitespace-nowrap",
-                                        mappedIndices.has(idx)
+                                        columnMappings[idx] != null
                                             ? "text-foreground bg-primary/10"
                                             : "text-muted-foreground"
                                     )}
@@ -273,16 +279,12 @@ export function ImportTable({
                                         <select
                                             aria-label={`Map column ${idx + 1}: ${header}`}
                                             className="bg-background mt-1 h-7 w-full rounded border px-1"
-                                            value={
-                                                Object.keys(columnMappings).find(
-                                                    (field) => columnMappings[field] === idx
-                                                ) ?? "__ignore__"
-                                            }
+                                            value={columnMappings[idx] ?? "__ignore__"}
                                             onChange={(event) =>
                                                 onMapColumn(idx, event.target.value)
                                             }
                                         >
-                                            {TARGET_FIELDS.map((field) => (
+                                            {fields.map((field) => (
                                                 <option key={field.id} value={field.id}>
                                                     {field.label}
                                                 </option>
@@ -306,13 +308,18 @@ export function ImportTable({
                             <th className="text-muted-foreground bg-muted/50 px-2 py-1.5 text-right text-xs font-medium">
                                 Amount
                             </th>
+                            {showSplit && (
+                                <th className="text-muted-foreground bg-muted/50 px-2 py-1.5 text-left text-xs font-medium">
+                                    Split
+                                </th>
+                            )}
                         </tr>
                     </thead>
                     <tbody className="divide-border/50 divide-y">
                         {start > 0 && (
                             <tr aria-hidden="true">
                                 <td
-                                    colSpan={rawColCount + 6}
+                                    colSpan={rawColCount + 2 + previewColCount}
                                     className="p-0"
                                     style={{ height: start * rowHeight }}
                                 />
@@ -325,6 +332,15 @@ export function ImportTable({
                                 status != null &&
                                 (isExcludedAsOld(status) || status === "duplicate");
 
+                            const splitLabel =
+                                splitPeople
+                                    .flatMap((person) => {
+                                        const share = preview?.allocations?.[person.id];
+                                        return share == null
+                                            ? []
+                                            : [person.name + " " + share + "%"];
+                                    })
+                                    .join(" · ") || "—";
                             return (
                                 <tr
                                     key={rowIndex}
@@ -346,7 +362,8 @@ export function ImportTable({
                                                 key={`raw-${cellIdx}`}
                                                 className={cn(
                                                     "max-w-[150px] truncate px-2 py-1",
-                                                    mappedIndices.has(cellIdx) && "bg-primary/5"
+                                                    columnMappings[cellIdx] != null &&
+                                                        "bg-primary/5"
                                                 )}
                                                 title={cell}
                                             >
@@ -443,13 +460,20 @@ export function ImportTable({
                                             <span className="text-muted-foreground">—</span>
                                         )}
                                     </td>
+                                    {showSplit && (
+                                        <td className="px-2 text-xs">
+                                            <div className="truncate" title={splitLabel}>
+                                                {splitLabel}
+                                            </div>
+                                        </td>
+                                    )}
                                 </tr>
                             );
                         })}
                         {end < displayData.length && (
                             <tr aria-hidden="true">
                                 <td
-                                    colSpan={rawColCount + 6}
+                                    colSpan={rawColCount + 2 + previewColCount}
                                     className="p-0"
                                     style={{ height: (displayData.length - end) * rowHeight }}
                                 />

@@ -17,7 +17,10 @@ const nextCommand = <const Name extends "dev" | "build" | "start">(
         { description }
     );
 
-export const devCommand = nextCommand("dev", message`Runs the Next.js dev server with Turbopack`);
+export const devCommand = nextCommand(
+    "dev",
+    message`Starts local Next.js, or manages test data with dev seed list and dev identity list`
+);
 export const buildCommand = nextCommand("build", message`Builds the app for production`);
 export const startCommand = nextCommand("start", message`Serves the production build`);
 

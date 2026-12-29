@@ -42,9 +42,14 @@ export function usePasteTransactions(grid?: RefObject<HTMLElement | null>) {
                 });
                 return false;
             }
-            const { account, accounts, template, existingTransactions, defaultCurrency } = read(
-                parsed.rows
-            );
+            const {
+                account,
+                accounts,
+                template,
+                existingTransactions,
+                defaultCurrency,
+                activePersonIds
+            } = read(parsed.rows);
             const session = createImportSession(
                 "",
                 "Clipboard",
@@ -58,7 +63,8 @@ export function usePasteTransactions(grid?: RefObject<HTMLElement | null>) {
                     session,
                     accounts,
                     defaultCurrency,
-                    existingTransactions.filter((row) => row.accountId === account.id)
+                    existingTransactions.filter((row) => row.accountId === account.id),
+                    activePersonIds
                 );
                 if (canImport && !validationErrors.length) {
                     try {

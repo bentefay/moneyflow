@@ -232,7 +232,7 @@ export function TransactionFilters({
                     data-testid="duplicates-filter"
                     className={cn(
                         "flex items-center gap-2 rounded-md border px-3 py-2 text-sm",
-                        "hover:bg-accent focus:ring-primary focus:ring-2 focus:outline-none",
+                        "hover:bg-accent focus:filter-ring",
                         filters.showDuplicatesOnly && "border-primary bg-primary/10"
                     )}
                 >

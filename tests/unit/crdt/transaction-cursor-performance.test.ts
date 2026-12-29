@@ -112,13 +112,17 @@ describe("transaction cursor traversal cost", () => {
         const counter = createVisitCounter();
         const cursor = createTransactionCursor(index, { excludeDeleted: true }, counter);
 
-        // Building the census reads every row once, because `excludeDeleted` is a per-row test.
+        // The document index already holds canonical live counts and amounts.
+        const ranges = cursor.amountRangesByAccount;
+        expect(ranges.get("acc-1")).toEqual({ debit: 100 * TRANSACTION_COUNT, credit: 0 });
         const censusVisits = counter.read();
         expect(cursor.count).toBe(TRANSACTION_COUNT);
-        expect(censusVisits).toBe(TRANSACTION_COUNT);
+        expect(censusVisits).toBe(0);
 
         counter.reset();
         const window = cursor.slice(9_000, 50);
+        expect(cursor.amountRangesByAccount).toBe(ranges);
+        expect(ranges.get("acc-1")).toEqual({ debit: 100 * TRANSACTION_COUNT, credit: 0 });
         const sliceVisits = counter.read();
 
         // The slice is correct: without this the visit count below would just measure doing nothing.
@@ -161,9 +165,12 @@ describe("transaction cursor traversal cost", () => {
 
         const counter = createVisitCounter();
         const cursor = createTransactionCursor(index, filter, counter);
-        const censusVisits = counter.read();
-
         expect(cursor.count).toBe(rangeDays * ROWS_PER_DAY);
+        expect(counter.read()).toBe(0);
+
+        const searched = createTransactionCursor(index, { ...filter, search: "Rent" }, counter);
+        expect(searched.count).toBe(rangeDays);
+        const censusVisits = counter.read();
         // Only the surviving buckets are read; the other 900 days cost a binary search.
         expect(censusVisits).toBe(rangeDays * ROWS_PER_DAY);
         expect(censusVisits).toBeLessThan(TRANSACTION_COUNT / 5);

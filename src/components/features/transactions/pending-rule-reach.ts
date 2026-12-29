@@ -5,6 +5,7 @@ import type { TransactionGridAutomationEditorContext } from "./cells/editor-life
 import type { TransactionAutomationOwner } from "./hooks/useTransactionGridController";
 
 export interface PendingRuleReach {
+    readonly keepSeparate?: boolean;
     readonly ruleId: FieldRuleId;
     readonly owner: TransactionAutomationOwner;
     readonly subject: RuleMatchSubject;

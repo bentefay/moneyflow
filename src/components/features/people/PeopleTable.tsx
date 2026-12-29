@@ -7,13 +7,14 @@
  * Includes list of people, add new person, and invite link generation.
  */
 
-import { Plus, Users } from "lucide-react";
+import { Check, Plus, Users, X } from "lucide-react";
 import { useCallback, useMemo, useState } from "react";
 import { Temporal } from "temporal-polyfill";
 
 import { useDescriptionAliasLookup } from "@/components/features/description-aliases/useDescriptionAliasLookup";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { useNewRowsFirst } from "@/hooks/use-new-rows-first";
 import { useDescriptionAliases, useVaultAction, useVaultSelector } from "@/lib/crdt/context";
 import { resolvePersonDisplayName } from "@/lib/crdt/person";
 import { getAllTransactions } from "@/lib/crdt/queries";
@@ -24,7 +25,7 @@ import { cn } from "@/lib/utils";
 
 import { insertIntoDraftRecord } from "../draft-record";
 import { BalanceSummary } from "./BalanceSummary";
-import { PersonRow } from "./PersonRow";
+import { PersonRow, PersonRowFrame } from "./PersonRow";
 
 export interface PeopleTableProps {
     /** Additional CSS classes */
@@ -38,6 +39,7 @@ export interface PeopleTableProps {
  * this table manages only the vault's encrypted people/financial state.
  */
 export function PeopleTable({ className }: PeopleTableProps) {
+    const { pin, orderRows } = useNewRowsFirst();
     const [isAdding, setIsAdding] = useState(false);
     const [newPersonName, setNewPersonName] = useState("");
 
@@ -142,9 +144,10 @@ export function PeopleTable({ className }: PeopleTableProps) {
             }
         });
 
+        pin(id);
         setNewPersonName("");
         setIsAdding(false);
-    }, [newPersonName, updateVault]);
+    }, [newPersonName, updateVault, pin]);
 
     // Handle updating a person
     const handleUpdate = useCallback(
@@ -187,54 +190,51 @@ export function PeopleTable({ className }: PeopleTableProps) {
                     <span className="text-muted-foreground text-sm">({activePeople.length})</span>
                 </div>
 
-                {!isAdding && (
-                    <Button variant="brand" onClick={() => setIsAdding(true)}>
-                        <Plus className="size-4" />
-                        Add Person
-                    </Button>
-                )}
+                <Button disabled={isAdding} variant="brand" onClick={() => setIsAdding(true)}>
+                    <Plus className="size-4" />
+                    Add Person
+                </Button>
             </div>
-
-            {/* Add new person form */}
-            {isAdding && (
-                <div className="bg-card flex flex-wrap items-center gap-2 rounded-lg border p-4">
-                    <Input
-                        value={newPersonName}
-                        onChange={(e) => setNewPersonName(e.target.value)}
-                        onKeyDown={handleAddKeyDown}
-                        placeholder="Enter person's name"
-                        aria-label="New person name"
-                        className="min-h-[44px] sm:max-w-xs"
-                        autoFocus
-                    />
-                    <Button
-                        className="min-h-[44px]"
-                        onClick={handleAdd}
-                        disabled={!newPersonName.trim()}
-                    >
-                        Add
-                    </Button>
-                    <Button
-                        className="min-h-[44px]"
-                        variant="ghost"
-                        onClick={() => {
-                            setIsAdding(false);
-                            setNewPersonName("");
-                        }}
-                    >
-                        Cancel
-                    </Button>
-                </div>
-            )}
-
-            {/* People list */}
             <div className="space-y-2">
-                {activePeople.length === 0 ? (
+                {isAdding && (
+                    <PersonRowFrame label="New person">
+                        <Input
+                            value={newPersonName}
+                            onChange={(e) => setNewPersonName(e.target.value)}
+                            onKeyDown={handleAddKeyDown}
+                            placeholder="Enter person's name"
+                            aria-label="New person name"
+                            className="min-h-[44px] min-w-0 flex-1 px-1 font-medium"
+                            autoFocus
+                        />
+                        <Button
+                            className="min-h-[44px] max-sm:size-[44px] max-sm:p-0"
+                            variant="brand"
+                            onClick={handleAdd}
+                            disabled={!newPersonName.trim()}
+                        >
+                            <Check className="sm:hidden" aria-hidden="true" />
+                            <span className="max-sm:sr-only">Add</span>
+                        </Button>
+                        <Button
+                            className="min-h-[44px] max-sm:size-[44px] max-sm:p-0"
+                            variant="ghost"
+                            onClick={() => {
+                                setIsAdding(false);
+                                setNewPersonName("");
+                            }}
+                        >
+                            <X className="sm:hidden" aria-hidden="true" />
+                            <span className="max-sm:sr-only">Cancel</span>
+                        </Button>
+                    </PersonRowFrame>
+                )}
+                {activePeople.length === 0 && !isAdding ? (
                     <p className="text-muted-foreground rounded-lg border border-dashed p-8 text-center text-sm">
                         No people added yet. Add a person to track expenses and allocations.
                     </p>
                 ) : (
-                    activePeople.map((person) => (
+                    orderRows(activePeople).map((person) => (
                         <PersonRow
                             key={person.id}
                             person={person}

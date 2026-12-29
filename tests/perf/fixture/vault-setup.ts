@@ -585,7 +585,7 @@ export interface FixtureDomEvidence {
  * ASSERTS ON CONTENT, NOT ON PRESENCE. The first version of this sweep counted a
  * row as tagged whenever its tags cell held any text and as allocated whenever an
  * allocation cell held any digit. Both were true of EVERY row — the empty tags
- * cell renders the placeholder "Add tags...", and an unallocated cell carries an
+ * cell showed a prompt, and an unallocated cell carried an
  * sr-only description reading "Explicit: not stored. Effective: 0%. Owner
  * remainder: 100%." So it reported 915 of 915 rows tagged and allocated on a
  * vault where the real rate is about a quarter, and it could not have failed.
@@ -643,7 +643,7 @@ export async function readFixtureDomEvidence(page: Page): Promise<FixtureDomEvid
                 if (account.length > 0) accountsSeen.add(account);
 
                 // A tag is present only when the cell names one of the fixture's
-                // tags. "Add tags..." is the empty state, not a tag.
+                // tags.
                 const tagsCell = row.querySelector('[data-cell="tags"]');
                 const tagsText = (tagsCell?.textContent ?? "").trim();
                 const namedTags = tagNames.filter((name) => tagsText.includes(name));

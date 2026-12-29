@@ -85,7 +85,7 @@ export function TagRow({
                 <PopoverTrigger asChild>
                     <button
                         type="button"
-                        className="focus-visible:ring-ring flex size-[44px] shrink-0 cursor-pointer items-center justify-center rounded-full hover:ring-2 hover:ring-offset-2 focus-visible:ring-2"
+                        className="focus-visible:ring-ring dark:hover:ring-ring dark:ring-offset-background flex size-[44px] shrink-0 cursor-pointer items-center justify-center rounded-full hover:ring-2 hover:ring-offset-2 focus-visible:ring-2"
                         style={{
                             backgroundColor: displayColor,
                             color: getContrastingTextColor(displayColor)

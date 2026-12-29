@@ -54,6 +54,7 @@ import {
     type RetainedHistoricalAllocationPeople,
     retainHistoricalAllocationPersonIds
 } from "@/components/features/transactions/allocation-columns";
+import { rangesByCurrency } from "@/components/features/transactions/amount-tint";
 import { editedTagIds, type BulkTagEdit } from "@/components/features/transactions/bulk-tag-edit";
 import {
     TRANSACTION_GRID_EDITOR_COMMIT_FAILURE,
@@ -64,6 +65,7 @@ import {
 import { formatOriginalAmount } from "@/components/features/transactions/cells/InlineEditableAmount";
 import { restoreDescriptionAliasEditOrigin } from "@/components/features/transactions/cells/InlineEditableDescriptionAlias";
 import type { DescriptionAliasEditOrigin } from "@/components/features/transactions/cells/InlineEditableDescriptionAlias";
+import type { TagOption } from "@/components/features/transactions/cells/InlineEditableTags";
 import { transactionRowOrderFromCursor } from "@/components/features/transactions/cursor-row-order";
 import { DeleteTransactionsDialog } from "@/components/features/transactions/DeleteTransactionsDialog";
 import {
@@ -772,6 +774,17 @@ function TransactionsPageContent() {
         );
     }, [gridController, pendingReveal, pendingRevealRowIndex]);
 
+    const amountRanges = useMemo(
+        () =>
+            rangesByCurrency(cursor.amountRangesByAccount, (id) => {
+                const account = accounts[id];
+                return (
+                    (typeof account === "object" ? account.currency : undefined) ?? defaultCurrency
+                );
+            }),
+        [cursor, accounts, defaultCurrency]
+    );
+
     // Convert to row data format. The absolute positions travel with the rows: they are what the
     // grid and the virtualizer address rows by, and the window is contiguous only up to the pin.
     const rowWindow = useMemo(
@@ -780,6 +793,8 @@ function TransactionsPageContent() {
             rows: windowTransactions.rows.map((tx) => {
                 const acc = accounts[tx.accountId];
                 const stat = statuses[tx.statusId];
+                const currencyCode =
+                    (typeof acc === "object" ? acc.currency : undefined) ?? defaultCurrency;
                 const copies = tx.suspectedDuplicates.filter((copy) => copy.deletedAt == null);
                 function comparisonRow(row: NestedDuplicate) {
                     const account = accounts[row.accountId];
@@ -840,7 +855,8 @@ function TransactionsPageContent() {
                     originalAmount: tx.originalAmount as number | undefined,
                     account: typeof acc === "object" ? acc.name : "Unknown",
                     accountId: tx.accountId,
-                    currency: typeof acc === "object" ? acc.currency : undefined,
+                    currency: currencyCode,
+                    amountRange: amountRanges.get(currencyCode),
                     status: typeof stat === "object" ? stat.name : "Unknown",
                     statusId: tx.statusId,
                     tags: (tx.tagIds ?? []).map((id) => {
@@ -865,7 +881,16 @@ function TransactionsPageContent() {
                 };
             })
         }),
-        [windowTransactions, accounts, statuses, tags, aliasLookup, people, defaultCurrency]
+        [
+            windowTransactions,
+            accounts,
+            statuses,
+            tags,
+            aliasLookup,
+            people,
+            defaultCurrency,
+            amountRanges
+        ]
     );
 
     const automationContextFor = useCallback(
@@ -921,14 +946,10 @@ function TransactionsPageContent() {
             ? null
             : {
                   automation: automationContextFor(transaction),
-                  description:
-                      (transaction.descriptionAliasId
-                          ? aliasLookup.resolve(transaction.descriptionAliasId)?.name
-                          : undefined) ?? transaction.description,
                   id: transaction.id,
                   notes: transaction.notes
               };
-    }, [aliasLookup, automationContextFor, findTransaction, gridSnapshot.activeTransactionId]);
+    }, [automationContextFor, findTransaction, gridSnapshot.activeTransactionId]);
     const retained = useMemo(
         () => new Set(gridSnapshot.automation.pending.keys()),
         [gridSnapshot.automation.pending]
@@ -1091,7 +1112,11 @@ function TransactionsPageContent() {
     // Apply the selection in one vault action so Undo restores each row's own tags.
     const handleBulkSetTags = useVaultAction(
         (state, edit: BulkTagEdit) => {
-            for (const tx of collectSelectedTransactions()) {
+            const selected = collectSelectedTransactions();
+            if (!selected.length) return;
+            const tagsDraft: Record<string, TagInput> = state.tags;
+            for (const tag of edit.createdTags) tagsDraft[tag.id] = materializeCreatedTag(tag);
+            for (const tx of selected) {
                 const tagIds = editedTagIds(tx.tagIds, edit);
                 if (!tagSetChanged(tagIds, tx.tagIds)) continue;
                 updateTransactionInStore(state.transactions, {
@@ -1180,17 +1205,18 @@ function TransactionsPageContent() {
     );
 
     // Handle creating a new tag
-    const handleCreateTag = useCallback(
-        async (name: string): Promise<{ id: string; name: string; color?: string }> => {
+    const draftTag = useCallback(
+        (name: string, drafts: readonly TagOption[] = []): TagOption => {
             const id = generateId();
             const usedColors = Object.values(tags)
                 .filter((t): t is Tag & { $cid: string } => typeof t === "object")
                 .map((t) => t.color);
-            const color = getNextTagColor(usedColors);
+            const color = getNextTagColor([...usedColors, ...drafts.map((tag) => tag.color)]);
             return { id, name, color };
         },
         [tags]
     );
+    const handleCreateTag = useCallback(async (name: string) => draftTag(name), [draftTag]);
     const handleTransactionTagsCommit = useCallback(
         (
             transactionId: TransactionId,
@@ -1807,7 +1833,7 @@ function TransactionsPageContent() {
     );
     useCommands(pageCommands);
 
-    // Tag options for filter/bulk edit (with label for FilterOption)
+    // Tag options for filters (with label for FilterOption)
     const tagOptions = useMemo(
         () =>
             Object.values(tags)
@@ -1819,7 +1845,7 @@ function TransactionsPageContent() {
         [tags]
     );
 
-    // Tag options for inline editing (with name for TagOption)
+    // Inline and bulk editors share the same names and colours.
     const tagOptionsForInlineEdit = useMemo(
         () =>
             Object.values(tags)
@@ -2025,12 +2051,16 @@ function TransactionsPageContent() {
                         />
                     }
                     onDelete={handleBulkDelete}
-                    onSetTags={handleBulkSetTags}
+                    tagActions={{
+                        tags: tagOptionsForInlineEdit,
+                        collect: collectSelectedTransactions,
+                        create: draftTag,
+                        apply: handleBulkSetTags
+                    }}
                     onSetStatus={handleBulkSetStatus}
                     onSetAccount={handleBulkSetAccount}
                     onSetNotes={handleBulkSetNotes}
                     onSetAmount={handleBulkSetAmount}
-                    availableTags={tagOptions}
                     availableStatuses={statusOptions}
                     availableAccounts={accountOptionsForFilter}
                 />

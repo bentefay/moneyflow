@@ -34,7 +34,7 @@ export interface RecoveryPhraseCredentialFieldsProps {
      * Which credential this is. `new-password` during vault creation so managers offer to save,
      * `current-password` during unlock so they offer to fill.
      */
-    autoComplete: "new-password" | "current-password";
+    autoComplete: "new-password" | "current-password" | "off";
 
     /** Accessible name for the credential field. */
     label: string;
@@ -80,7 +80,8 @@ export function RecoveryPhraseCredentialFields({
     fieldRef,
     disabled = false
 }: RecoveryPhraseCredentialFieldsProps) {
-    const isEntry = autoComplete === "current-password";
+    const isEntry = autoComplete !== "new-password";
+    const localOnly = autoComplete === "off";
     // Keep the separator while typing. The word grid normalises away trailing spaces.
     const [draft, setDraft] = useState<string | null>(null);
     return (
@@ -90,29 +91,40 @@ export function RecoveryPhraseCredentialFields({
              * anchor is what links the phrase saved at creation to the fill offered at unlock. It
              * carries no secret and is kept out of the tab order and the accessibility tree.
              */}
-            <input
-                id={RECOVERY_PHRASE_ACCOUNT_FIELD_ID}
-                name="username"
-                type="text"
-                autoComplete="username"
-                value={RECOVERY_PHRASE_ACCOUNT_NAME}
-                readOnly
-                tabIndex={-1}
-                aria-hidden="true"
-                className={offScreenUntilFocused}
-                data-testid="recovery-phrase-account"
-                onChange={() => {}}
-            />
+            {!localOnly && (
+                <input
+                    id={RECOVERY_PHRASE_ACCOUNT_FIELD_ID}
+                    name="username"
+                    type="text"
+                    autoComplete="username"
+                    value={RECOVERY_PHRASE_ACCOUNT_NAME}
+                    readOnly
+                    tabIndex={-1}
+                    aria-hidden="true"
+                    className={offScreenUntilFocused}
+                    data-testid="recovery-phrase-account"
+                    onChange={() => {}}
+                />
+            )}
 
             <Input
                 ref={fieldRef}
-                id={RECOVERY_PHRASE_FIELD_ID}
-                name="recovery-phrase"
+                id={localOnly ? undefined : RECOVERY_PHRASE_FIELD_ID}
+                name={localOnly ? "phrase" : "recovery-phrase"}
+                data-1p-ignore={localOnly || undefined}
+                data-bwignore={localOnly || undefined}
+                data-lpignore={localOnly || undefined}
                 type="password"
                 autoComplete={autoComplete}
                 value={draft ?? value}
                 disabled={disabled}
-                placeholder={isEntry ? "Type, paste or autofill all 12 words" : undefined}
+                placeholder={
+                    localOnly
+                        ? "Paste a test recovery phrase"
+                        : isEntry
+                          ? "Type, paste or autofill all 12 words"
+                          : undefined
+                }
                 onChange={(event) => {
                     if (isEntry && event.currentTarget === document.activeElement) {
                         setDraft(event.currentTarget.value);

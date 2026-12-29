@@ -160,9 +160,12 @@ export function wouldCreateCircularReference<T extends TagLike>(
 /**
  * Build a hierarchical list of tags sorted by tree order.
  * Tags are ordered so that parents appear before children,
- * and siblings are sorted alphabetically.
+ * and siblings are sorted alphabetically before optional display ordering.
  */
-export function buildHierarchicalTagList<T extends TagLike>(tags: T[]): TagWithDepth<T>[] {
+export function buildHierarchicalTagList<T extends TagLike>(
+    tags: T[],
+    orderSiblings?: (siblings: readonly T[]) => T[]
+): TagWithDepth<T>[] {
     const result: TagWithDepth<T>[] = [];
     const tagMap = new Map(tags.map((t) => [t.id, t]));
     const childrenMap = new Map<string, T[]>();
@@ -176,8 +179,10 @@ export function buildHierarchicalTagList<T extends TagLike>(tags: T[]): TagWithD
     }
 
     // Sort children alphabetically
-    for (const children of childrenMap.values()) {
+    for (const [parentId, children] of childrenMap) {
         children.sort((a, b) => a.name.localeCompare(b.name));
+        if (orderSiblings && children.length > 1)
+            childrenMap.set(parentId, orderSiblings(children));
     }
 
     // DFS traversal

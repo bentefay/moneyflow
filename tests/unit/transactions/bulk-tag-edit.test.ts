@@ -1,28 +1,34 @@
 import { describe, expect, it } from "vitest";
 
-import { editedTagIds } from "@/components/features/transactions/bulk-tag-edit";
+import { editedTagIds, tagCounts } from "@/components/features/transactions/bulk-tag-edit";
 
 describe("bulk tag edits", () => {
-    it("adds to each row independently in display order without repeated tags", () => {
-        const edit = { kind: "add", tagIds: ["work", "travel", "work"] } as const;
-        expect(editedTagIds(["food", "travel"], edit)).toEqual(["food", "travel", "work"]);
+    it("counts transactions per tag, even with repeated ids or untagged rows", () => {
+        expect(
+            tagCounts([
+                { tagIds: ["food", "food", "travel"] },
+                { tagIds: ["travel"] },
+                { tagIds: [] }
+            ])
+        ).toEqual(
+            new Map([
+                ["food", 1],
+                ["travel", 2]
+            ])
+        );
+    });
+    it("adds and removes in one pass while preserving mixed assignments", () => {
+        const edit = { add: ["work", "travel"], remove: new Set(["old"]), createdTags: [] };
+        expect(editedTagIds(["food", "travel", "old", "old"], edit)).toEqual([
+            "food",
+            "travel",
+            "work"
+        ]);
         expect(editedTagIds([], edit)).toEqual(["work", "travel"]);
     });
-
-    it("removes every occurrence of chosen tags and keeps the rest", () => {
-        expect(
-            editedTagIds(["travel", "food", "travel", "personal"], {
-                kind: "remove",
-                tagIds: ["travel", "work", "personal"]
-            })
-        ).toEqual(["food"]);
-    });
-
-    it("replaces the complete set or explicitly clears it", () => {
-        expect(editedTagIds(["food"], { kind: "replace", tagIds: ["work", "travel"] })).toEqual([
-            "work",
-            "travel"
-        ]);
-        expect(editedTagIds(["work", "food"], { kind: "clear" })).toEqual([]);
+    it("can clear the union and optionally replace it", () => {
+        const clear = { remove: new Set(["food", "travel"]), createdTags: [], add: [] };
+        expect(editedTagIds(["food"], clear)).toEqual([]);
+        expect(editedTagIds(["travel"], { ...clear, add: ["work"] })).toEqual(["work"]);
     });
 });

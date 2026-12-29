@@ -16,6 +16,7 @@
  * (P09). Everything here is bounded (one pass per transaction), idempotent and order-independent.
  */
 
+import { current, isDraft } from "immer";
 import { Temporal } from "temporal-polyfill";
 
 import {
@@ -35,6 +36,7 @@ import {
     encodeFieldRule,
     type FieldRule,
     isOnOrAfterTransactionDate,
+    nonEmptyRuleOutputs,
     projectRuleMatchSubject,
     selectWinningRule,
     type RuleField,
@@ -52,7 +54,11 @@ import {
     type DescriptionAliasMutationError
 } from "./description-aliases";
 import { type TransactionLocation } from "./mutations";
-import { iterateActivePublicTransactionRepresentations, getAllTransactions } from "./queries";
+import {
+    findTransactionById,
+    iterateActivePublicTransactionRepresentations,
+    getAllTransactions
+} from "./queries";
 import {
     type FieldRuleInput,
     type Transaction,
@@ -66,12 +72,28 @@ import { preferCanonicalTransaction } from "./transaction-canonical-key";
 // ============================================================================
 
 /**
+ * A full scan through an Immer draft creates a proxy and shallow copy for every row it reads.
+ * Scan the current values instead, including any edits made earlier in the same action.
+ * Only for read paths: apply changes by location on the original draft.
+ */
+function ruleScanSnapshot<T>(collection: T): T {
+    return isDraft(collection) ? current(collection) : collection;
+}
+
+export function findRuleTransaction(
+    state: VaultState,
+    transactionId: string
+): Transaction | undefined {
+    return findTransactionById(ruleScanSnapshot(state.transactions), transactionId)?.transaction;
+}
+
+/**
  * Decode the active (non-deleted, valid) field rules from vault state. Invalid or soft-deleted
  * wire entries are skipped so a single malformed rule can never break application for the rest.
  */
 export function readStoredFieldRules(state: VaultState): readonly FieldRule[] {
     const rules: FieldRule[] = [];
-    for (const [id, wire] of Object.entries(state.fieldRules)) {
+    for (const [id, wire] of Object.entries(ruleScanSnapshot(state.fieldRules))) {
         if (id === "$cid") continue;
         if (typeof wire !== "object" || wire == null) continue;
         if (wire.deletedAtEpochMs != null) continue;
@@ -99,7 +121,9 @@ export function readRuleReachSubjects(
     referenced: ReadonlySet<string>
 ): ReadonlyMap<string, RuleMatchSubject> {
     const transactions = new Map<string, Transaction>();
-    for (const transaction of iterateActivePublicTransactionRepresentations(state.transactions)) {
+    for (const transaction of iterateActivePublicTransactionRepresentations(
+        ruleScanSnapshot(state.transactions)
+    )) {
         if (!referenced.has(asTransactionId(transaction.id))) continue;
         const previous = transactions.get(transaction.id);
         transactions.set(
@@ -122,6 +146,36 @@ export function readActiveFieldRules(
     const rules = readStoredFieldRules(state);
     const garbage = readHiddenFieldRuleIds(state, rules);
     return rules.filter((rule) => retainedRuleIds?.has(rule.id) || !garbage.has(rule.id));
+}
+
+/**
+ * Compare against what the write boundaries can actually store. Alias targets can be merged or
+ * deleted after a rule was saved, and explicit allocation replacements omit zero percentages.
+ * Normalize only the requested rule, leaving the stored definition and competitors untouched.
+ */
+export function rulesForReapplication(
+    rules: readonly FieldRule[],
+    id: string,
+    aliases: VaultState["descriptionAliases"]
+): readonly FieldRule[] {
+    return rules.flatMap((rule) => {
+        if (rule.id !== id) return [rule];
+        const { descriptionAlias, allocation, tags } = rule.outputs;
+        const aliasId = descriptionAlias?.aliasId;
+        const resolved = aliasId ? resolveAlias(aliasId, aliases)?.id : aliasId;
+        const outputs = nonEmptyRuleOutputs({
+            tags,
+            ...(resolved != null && { descriptionAlias: { aliasId: resolved } }),
+            ...(allocation && {
+                allocation: {
+                    allocations: Object.fromEntries(
+                        Object.entries(allocation.allocations).filter(([, value]) => value !== 0)
+                    )
+                }
+            })
+        });
+        return outputs ? [{ ...rule, outputs }] : [];
+    });
 }
 
 // ============================================================================
@@ -263,14 +317,16 @@ export interface FieldRuleApplicationFilter {
  * Apply the winning rules to a single transaction, in place. Tag and allocation plans run through
  * the engine (`applyRulePlans`, allocation via P16C); the description-alias plan runs through the
  * P11 `assignDescriptionAlias` boundary. Idempotent: re-running with the same rules converges.
- * With `only`, applies just the plans that rule wins.
+ * A rule filter applies just the plans that rule wins. An imported split suppresses only
+ * allocation plans, leaving the rest of a grouped rule intact.
  */
 export function applyFieldRulesToTransaction(
     state: VaultState,
     rules: RuleSource,
     transaction: Transaction,
-    only?: FieldRuleApplicationFilter
+    filter?: FieldRuleApplicationFilter | "preserve-imported-split"
 ): readonly AppliedFieldRuleOutcome[] {
+    const only = filter === "preserve-imported-split" ? undefined : filter;
     const target = targetForTransaction(transaction, state.descriptionAliases);
     const plans = planRuleApplications(rules, target)
         .map((plan) => {
@@ -288,10 +344,18 @@ export function applyFieldRulesToTransaction(
             };
         })
         .filter((plan) => {
+            if (filter === "preserve-imported-split" && plan.field === "allocation") return false;
             if (only == null) return true;
             if (plan.field === "tags") return plan.changed;
-            if (plan.field === "descriptionAlias")
-                return (transaction.descriptionAliasId ?? "") !== plan.aliasId;
+            if (plan.field === "descriptionAlias") {
+                // A pending alias merge can leave a row pointing to the same target via a symlink.
+                const currentId = transaction.descriptionAliasId;
+                const currentAlias =
+                    currentId == null
+                        ? undefined
+                        : resolveAlias(currentId, state.descriptionAliases);
+                return (currentAlias?.id ?? "") !== plan.aliasId;
+            }
             const current = explicitAllocations(transaction.allocations);
             return (
                 Object.keys(current).length !== Object.keys(plan.allocations).length ||
@@ -363,7 +427,8 @@ export function applyFieldRulesToTransaction(
 
 function applyToTransactions(
     state: VaultState,
-    transactions: readonly Transaction[]
+    transactions: readonly Transaction[],
+    hasImportedSplit?: (id: string) => boolean
 ): readonly BulkFieldRuleEntry[] {
     const rules = readActiveFieldRules(state);
     if (rules.length === 0) return [];
@@ -375,7 +440,12 @@ function applyToTransactions(
             date: transaction.date,
             transactionId: transaction.id
         },
-        outcomes: applyFieldRulesToTransaction(state, index, transaction)
+        outcomes: applyFieldRulesToTransaction(
+            state,
+            index,
+            transaction,
+            hasImportedSplit?.(transaction.id) ? "preserve-imported-split" : undefined
+        )
     }));
 }
 
@@ -388,7 +458,7 @@ export function readActiveTransactionsWithSubjects(
     state: VaultState,
     isIncluded: (subject: RuleMatchSubject) => boolean
 ): readonly { readonly transaction: Transaction; readonly subject: RuleMatchSubject }[] {
-    return getAllTransactions(state.transactions)
+    return getAllTransactions(ruleScanSnapshot(state.transactions))
         .filter((transaction) => transaction.deletedAt == null)
         .map((transaction) => ({
             transaction,
@@ -433,12 +503,12 @@ export function applyOneFieldRuleToTransactions(
  */
 export function applyFieldRulesToImport(
     state: VaultState,
-    input: { readonly importId: string }
+    input: { readonly importId: string; readonly hasImportedSplit?: (id: string) => boolean }
 ): readonly BulkFieldRuleEntry[] {
     const transactions = getAllTransactions(state.transactions).filter(
         (transaction) => transaction.deletedAt == null && transaction.importId === input.importId
     );
-    return applyToTransactions(state, transactions);
+    return applyToTransactions(state, transactions, input.hasImportedSplit);
 }
 
 /** Explicit "apply to all" — apply active rules to every active transaction. */

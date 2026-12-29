@@ -8,7 +8,7 @@
  */
 
 import { CreditCard } from "lucide-react";
-import { useMemo } from "react";
+import { useMemo, type ReactNode } from "react";
 import { Temporal } from "temporal-polyfill";
 
 import {
@@ -23,6 +23,10 @@ import { cn } from "@/lib/utils";
 import { AccountRow, accountColumns } from "./AccountRow";
 
 export interface AccountsTableProps {
+    /** Account creation form shown in place of the next saved row. */
+    children?: ReactNode;
+    /** Keep accounts created during this visit ahead of the alphabetical list. */
+    orderRows: (accounts: Account[]) => readonly Account[];
     /** Additional CSS classes */
     className?: string;
 }
@@ -30,7 +34,7 @@ export interface AccountsTableProps {
 /**
  * Accounts table with inline editing and real-time sync.
  */
-export function AccountsTable({ className }: AccountsTableProps) {
+export function AccountsTable({ children, className, orderRows }: AccountsTableProps) {
     const accounts = useActiveAccounts();
     const people = useActivePeople();
     const preferences = useVaultPreferences();
@@ -102,7 +106,14 @@ export function AccountsTable({ className }: AccountsTableProps) {
 
             {/* Account rows */}
             <div className="divide-y" role="rowgroup">
-                {sortedAccounts.map((account) => (
+                {children && (
+                    <div role="row">
+                        <div role="cell" aria-colspan={6}>
+                            {children}
+                        </div>
+                    </div>
+                )}
+                {orderRows(sortedAccounts).map((account) => (
                     <AccountRow
                         key={account.id}
                         account={account}
@@ -115,7 +126,7 @@ export function AccountsTable({ className }: AccountsTableProps) {
                 ))}
             </div>
 
-            {sortedAccounts.length === 0 && (
+            {!children && sortedAccounts.length === 0 && (
                 <div role="row">
                     <div role="cell" className="text-muted-foreground py-12 text-center">
                         <CreditCard

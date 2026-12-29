@@ -7,14 +7,14 @@
 
 import { AlertTriangle, ArrowRight, CheckCircle2, KeyRound, Loader2, Sparkles } from "lucide-react";
 import Link from "next/link";
-import { type FormEvent, useCallback, useEffect, useRef, useState } from "react";
+import { type FormEvent, useCallback, useRef, useState } from "react";
 
 import {
     AuroraBackground,
     CredentialChoiceDivider,
     PasskeyBackupPhrase,
-    RecoveryPhraseCredentialFields,
-    SeedPhraseDisplay
+    SeedPhraseDisplay,
+    SeedPhraseInput
 } from "@/components/features/identity";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -451,21 +451,20 @@ function VerifyRecoveryPhrase({
     onVerified,
     children
 }: VerifyRecoveryPhraseProps) {
-    const field = useRef<HTMLInputElement>(null);
-    const [entry, setEntry] = useState("");
     const [mismatch, setMismatch] = useState(false);
-
-    useEffect(() => {
-        field.current?.focus({ preventScroll: true });
-    }, []);
+    const matchesSavedPhrase = useCallback(
+        (phrase: string) => normalizeMnemonic(phrase) === normalizeMnemonic(mnemonic),
+        [mnemonic]
+    );
 
     function verify(event: FormEvent<HTMLFormElement>) {
         event.preventDefault();
         if (busy) return;
         // Read the whole field, including any extra words or silent password manager fill.
-        if (normalizeMnemonic(field.current?.value ?? "") !== normalizeMnemonic(mnemonic)) {
+        const field = event.currentTarget.elements.namedItem("recovery-phrase");
+        if (!(field instanceof HTMLInputElement) || !matchesSavedPhrase(field.value)) {
             setMismatch(true);
-            field.current?.focus();
+            if (field instanceof HTMLInputElement) field.focus();
             return;
         }
         void onVerified();
@@ -479,19 +478,13 @@ function VerifyRecoveryPhrase({
                     Enter all 12 words in order from your saved copy.
                 </p>
             </div>
-            <div className="relative w-full">
-                <RecoveryPhraseCredentialFields
-                    value={entry}
-                    autoComplete="current-password"
-                    label="Recovery phrase"
-                    fieldRef={field}
-                    disabled={busy}
-                    onValueChange={(value) => {
-                        setMismatch(false);
-                        setEntry(value);
-                    }}
-                />
-            </div>
+            <SeedPhraseInput
+                className="w-full"
+                layout="3x4"
+                validatePhrase={matchesSavedPhrase}
+                disabled={busy}
+                onChange={() => setMismatch(false)}
+            />
             {mismatch && (
                 <p role="alert" className="text-destructive text-sm">
                     The recovery phrase doesn’t match. Check all 12 words and their order.

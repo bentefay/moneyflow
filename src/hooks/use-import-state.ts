@@ -28,6 +28,7 @@ import type { DuplicateCheckTransaction, DuplicateMatch } from "@/lib/import/dup
 import { DEFAULT_DUPLICATE_CONFIG, detectDuplicates } from "@/lib/import/duplicates";
 import { filterOldTransactions } from "@/lib/import/filter";
 import { isOFXFormat, parseOFX } from "@/lib/import/ofx";
+import { createSplitReader } from "@/lib/import/person-percent";
 import {
     DEFAULT_IMPORT_CONFIG,
     type DuplicateCheckResult,
@@ -48,6 +49,7 @@ import { toISODateString } from "@/types";
 
 export interface UseImportStateOptions {
     initialSession?: ImportSession;
+    activePersonIds?: ReadonlySet<string>;
     /** Existing transactions in the vault for duplicate detection */
     existingTransactions: Transaction[];
     /** Available accounts for selection */
@@ -205,7 +207,7 @@ function findNewestDate(transactions: Transaction[]): string | null {
 // ============================================================================
 
 export function useImportState(options: UseImportStateOptions): UseImportStateReturn {
-    const { existingTransactions, accounts, templates, defaultCurrency } = options;
+    const { existingTransactions, accounts, templates, defaultCurrency, activePersonIds } = options;
 
     // Core state
     const [session, setSession] = useState<ImportSession | null>(options.initialSession ?? null);
@@ -409,9 +411,10 @@ export function useImportState(options: UseImportStateOptions): UseImportStateRe
                     ? existingTransactions.filter(
                           (row) => row.accountId === session?.selectedAccountId
                       )
-                    : existingTransactions
+                    : existingTransactions,
+                activePersonIds
             ),
-        [session, accounts, defaultCurrency, existingTransactions, isPaste]
+        [session, accounts, defaultCurrency, existingTransactions, isPaste, activePersonIds]
     );
     const summaryStats = useMemo<ImportSummaryStats>(
         () => summarizePreview(computedPreview.previewTransactions),
@@ -504,13 +507,24 @@ export function createImportSession(
     const candidate = clipboard ? templates[0] : sortedTemplates[0];
     // Never apply a one-column template to the debit half of a split statement.
     const split = fileType === "csv" && fileHasHeaders ? splitAmountHeaders(headers) : null;
-    const mapped = candidate ? amountColumns(candidate.columnMappings) : null;
-    const incompatible = split
-        ? mapped?.kind !== "split" || mapped.debit !== split.debit || mapped.credit !== split.credit
-        : mapped?.kind === "split" &&
-          fileType === "csv" &&
-          fileHasHeaders &&
-          headers.some((header) => /^amount$/i.test(header));
+    const mapped = candidate ? amountColumns(candidate.columnMappings) : [];
+    const incompatible =
+        fileType === "csv" &&
+        fileHasHeaders &&
+        (mapped.some(({ index, field }) => {
+            const heading = headers[index]?.trim().toLowerCase();
+            if (heading == null) return true;
+            if (field === "credit" || field === "debit")
+                return (
+                    heading === "amount" ||
+                    ((heading === "credit" || heading === "debit") && field !== heading)
+                );
+            return false;
+        }) ||
+            (split != null &&
+                [split.debit, split.credit].some(
+                    (index) => !mapped.some((column) => column.index === index)
+                )));
     const recentTemplate = !clipboard && incompatible ? null : candidate;
 
     // Initialize config - for OFX, only apply common settings from template
@@ -670,7 +684,8 @@ export function computeImportPreview(
     session: ImportSession | null,
     accounts: Account[],
     defaultCurrency: string,
-    existingTransactions: Transaction[]
+    existingTransactions: Transaction[],
+    activePersonIds: ReadonlySet<string> = new Set()
 ): ComputedPreview {
     const existingForDuplicates = toDuplicateCheckFormat(existingTransactions);
     const newestExistingDate = findNewestDate(existingTransactions);
@@ -707,7 +722,13 @@ export function computeImportPreview(
         }
     }
 
-    const amounts = amountColumns(columnMappings);
+    const mappedAmounts = amountColumns(columnMappings);
+    const amounts = mappedAmounts.every(
+        ({ index }) => Number.isInteger(index) && index >= 0 && index < headers.length
+    )
+        ? mappedAmounts
+        : [];
+    const readSplit = createSplitReader(config, headers.length, activePersonIds);
     // Parse each row into preview transactions
     const previews: PreviewTransaction[] = [];
     const errors: ValidationError[] = [];
@@ -737,6 +758,8 @@ export function computeImportPreview(
 
         const amount = readAmount(row, amounts, formatting, accountCurrency);
         if (!amount.ok) rowErrors.push(amount.message);
+        const split = readSplit(row);
+        if (!split.ok) rowErrors.push(split.message);
 
         // Parse description
         const descIdx = columnMap.get("description");
@@ -752,6 +775,7 @@ export function computeImportPreview(
             // A row with no parseable amount always carries an error above, so
             // it is shown as invalid and this placeholder is never imported.
             amount: amount.ok ? amount.amount : asMinorUnits(0),
+            ...(split.ok && split.allocations && { allocations: split.allocations }),
             status: rowErrors.length > 0 ? "invalid" : "valid",
             duplicateOf: null,
             duplicateConfidence: 0,

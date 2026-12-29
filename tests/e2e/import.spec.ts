@@ -22,6 +22,8 @@ import { expect, test, type Locator, type Page } from "@playwright/test";
 
 import {
     activateTransactionEditor,
+    allocationGridCell,
+    goToPeople,
     createNewIdentity,
     expectTransactionCellDisplay,
     goToImportNew,
@@ -31,7 +33,7 @@ import {
     stableTransactionRow,
     transactionGridCell
 } from "./helpers";
-import { addEmptyTransaction } from "./helpers/settlement";
+import { addPerson, addEmptyTransaction } from "./helpers/settlement";
 
 const XML_OFX_CONTENT = `<?xml version="1.0" encoding="UTF-8"?>
 <?OFX OFXHEADER="200" VERSION="220" SECURITY="NONE" OLDFILEUID="NONE" NEWFILEUID="NONE"?>
@@ -442,6 +444,10 @@ async function measuredContrastRatio(element: Locator): Promise<number> {
 // ============================================================================
 
 test.describe("Import Panel", () => {
+    // New vaults infer their default currency from the browser time zone. The imported
+    // amount tooltip assertions below use USD on the account that inherits that default.
+    test.use({ timezoneId: "America/New_York" });
+
     test("transaction surface drop transfers one File without plaintext storage and cancel returns", async ({
         page
     }) => {
@@ -2125,6 +2131,7 @@ test("grid paste remembers the template and replaces only the unchanged batch", 
     await unrelated.press("Enter");
     const change = page.getByRole("button", { name: "Change template" });
     await change.click();
+    await page.getByLabel(/^Map column 3:/).selectOption("__ignore__");
     await page.getByLabel(/^Map column 4/).selectOption("amount");
     await confirm.click();
     await expect(page).toHaveURL(/transactions$/);
@@ -2191,23 +2198,43 @@ test("Imports Paste reads clipboard text on click and falls back to keyboard pas
 });
 
 for (const source of ["CSV", "paste"]) {
+    async function openStatement(page: Page, content: string) {
+        if (source === "paste") {
+            await goToTransactions(page);
+            await pasteTable(page.getByTestId("transaction-import-drop-target"), content);
+        } else {
+            await goToImportNew(page);
+            await page.locator("input[type=file]").setInputFiles({
+                name: "activity.csv",
+                mimeType: "text/csv",
+                buffer: Buffer.from(content.replaceAll("\t", ","))
+            });
+        }
+    }
+    test(`${source} maps person percentages to the preview and saved transaction`, async ({
+        page
+    }) => {
+        await createNewIdentity(page);
+        await goToPeople(page);
+        await addPerson(page, "Alex");
+        const content =
+            "Date\tDescription\tAmount\tMy share\tTheir share\n2026-07-02\tMarket\t-50.00\t60%\t40";
+        await openStatement(page, content);
+        await page.getByLabel(/^Map column 4:/).selectOption({ label: "Me %" });
+        await page.getByLabel(/^Map column 5:/).selectOption({ label: "Alex %" });
+        const preview = page.getByRole("region", { name: "Import preview" });
+        await expect(preview).toContainText("Me 60%");
+        await expect(preview).toContainText("Alex 40%");
+        await page.getByRole("button", { name: /Import 1 Transaction/ }).click();
+        await expect(page).toHaveURL(/transactions$/);
+        const row = await stableTransactionRow(page.getByRole("row", { name: /Market/ }));
+        await expect(await allocationGridCell(row, "Alex")).toContainText("40%");
+    });
     test(`${source} supports split debit and credit and both signed conventions`, async ({
         page
     }) => {
         await createNewIdentity(page);
-        const open = async (content: string) => {
-            if (source === "paste") {
-                await goToTransactions(page);
-                await pasteTable(page.getByTestId("transaction-import-drop-target"), content);
-            } else {
-                await goToImportNew(page);
-                await page.locator("input[type=file]").setInputFiles({
-                    name: "activity.csv",
-                    mimeType: "text/csv",
-                    buffer: Buffer.from(content.replaceAll("\t", ","))
-                });
-            }
-        };
+        const open = (content: string) => openStatement(page, content);
         const header = "   \tDescription\tDebit\tCredit\tBalance\tCategory";
         await open(
             header + "\n30/06/2026\tCafe\t-$16.08\t\t$0.00\n01/07/2026\tRefund\t\t$3.20\t$0.00"
@@ -2264,6 +2291,36 @@ for (const source of ["CSV", "paste"]) {
                 "10.00"
             );
         }
+    });
+    test(`${source} nets repeated debit and credit columns with both signed conventions`, async ({
+        page
+    }) => {
+        await createNewIdentity(page);
+        const preview = page.getByRole("region", { name: "Import preview" });
+        await openStatement(
+            page,
+            "Date\tDescription\tGoods\tFee\tRefund\tRebate\tAdjustment\tReversal\n" +
+                "2026-07-06\tMarket settlement\t-12.34\t3.23\t-4.20\t1.11\t-2.34\t-0.50"
+        );
+        const mappings = [
+            "Debit (Absolute Value)",
+            "Debit (Absolute Value)",
+            "Credit (Absolute Value)",
+            "Credit (Absolute Value)",
+            "Amount (− Debit)",
+            "Amount (− Credit)"
+        ];
+        for (const [index, label] of mappings.entries()) {
+            await page.getByLabel(new RegExp(`^Map column ${index + 3}:`)).selectOption({ label });
+        }
+        await expect(preview).toContainText("−12.10");
+        await page.getByRole("button", { name: /Import 1 Transaction/ }).click();
+        await expect(page).toHaveURL(/transactions$/);
+        await expectTransactionCellDisplay(
+            page.getByRole("row", { name: /Market settlement/ }),
+            "amount",
+            "-12.10"
+        );
     });
 }
 

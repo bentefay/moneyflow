@@ -1,7 +1,13 @@
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
 import { defineConfig, devices } from "@playwright/test";
 
 import { resolveRealtimeJwtSecret } from "./cli/lib/realtimeJwtSecret";
 import { E2E_BASE_URL, E2E_PORT } from "./tests/e2e/helpers/base-url";
+
+// Never load or change the developer’s own identity library in browser tests.
+process.env.MONEYTAG_DEV_DIR = join(tmpdir(), `moneytag-e2e-${E2E_PORT}`);
 
 const localRealtimeJwtSecret = (() => {
     const resolved = resolveRealtimeJwtSecret();

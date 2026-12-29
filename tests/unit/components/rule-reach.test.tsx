@@ -69,6 +69,42 @@ describe("Rule reach", () => {
         expect(previewReach(candidate, rules, rows, false, ["old"]).count).toBe(1);
         expect(previewReach(candidate, rules, rows, true, ["old"]).count).toBe(2);
     });
+    it("keeps concurrent winners and exceptions in force when reapplying an unchanged rule", () => {
+        const saved = rule("Shop", { kind: "all" });
+        const newer = {
+            ...saved,
+            id: FieldRuleIdSchema.parse("newer"),
+            createdAt: Temporal.Instant.fromEpochMilliseconds(2)
+        };
+        const exception = {
+            ...rule("exception", { kind: "transactions", ids: new Set([asTransactionId("a")]) }),
+            descriptionText: "Shop"
+        };
+        const date = Temporal.PlainDate.from("2026-07-25");
+        const rows = ["a", "b"].map((id) => ({
+            subject: {
+                descriptionText: "Shop",
+                transactionId: asTransactionId(id),
+                accountId: "bank",
+                amount: asMinorUnits(-450),
+                date,
+                isManual: false
+            },
+            tagIds: [],
+            date,
+            allocations: {},
+            aliasId: null
+        }));
+        expect(previewReach(saved, [saved, exception], rows, "reapply")).toMatchObject({
+            count: 1,
+            exceptions: 1
+        });
+        expect(previewReach(saved, [saved, exception, newer], rows, "reapply")).toMatchObject({
+            count: 0,
+            exceptions: 1
+        });
+    });
+
     it("groups by reach and collapses specific transactions with a count", () => {
         render(<FieldRulesManager />);
         expect(screen.getByTestId("rule-item-Anytime")).toBeVisible();

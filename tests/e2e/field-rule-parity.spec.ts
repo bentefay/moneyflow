@@ -56,7 +56,7 @@ async function chooseFromSelect(
     await page.getByRole("option", { name: optionName, exact: true }).click();
 }
 
-/** Add an output to the open editor through its Add output select. */
+/** Add an output to the open editor through its Add action select. */
 async function addOutput(page: Page, label: "Description" | "Tags" | "Allocation"): Promise<void> {
     await chooseFromSelect(page, "rule-add-output", label);
 }
@@ -154,7 +154,7 @@ test.describe("Allocation field-rule parity", () => {
         });
 
         await test.step("reopening the rule shows the persisted per-person columns", async () => {
-            await page.getByTestId("rule-cancel").click();
+            await page.getByTestId("rule-close").click();
             await ruleListItem(page, "SPLIT DINNER").click();
             await page.getByRole("button", { name: "Edit Allocation" }).click();
             const grid = page.getByTestId("rule-allocation-grid");
@@ -225,6 +225,17 @@ test.describe("Manual-row applicability", () => {
             });
         });
 
+        await test.step("Reapply rule fixes only the selected rule and is undoable", async () => {
+            await expect(tagsRule.getByTestId("rule-save")).toHaveCount(0);
+            await expect(tagsRule.getByTestId("rule-cancel")).toHaveCount(0);
+            await expect(tagsRule.getByTestId("rule-population")).toContainText("1 transaction");
+            await tagsRule.getByRole("button", { name: "Reapply rule" }).click();
+            await expect(tagsRule.getByTestId("transaction-rule-drift")).toHaveCount(0);
+            await expect(tagsRule.getByTestId("rule-reapply")).toHaveCount(0);
+            await expect(allocationRule.getByTestId("transaction-rule-drift")).toBeVisible();
+            await page.getByRole("button", { name: "Undo", exact: true }).click();
+            await expect(tagsRule.getByTestId("transaction-rule-drift")).toBeVisible();
+        });
         await test.step("apply-to-this reconciles every matching rule for the manual row", async () => {
             // Apply-this is whole-row: one click resolves drift on the other rule's card too.
             await tagsRule.getByTestId("rule-apply-this-tags").click();

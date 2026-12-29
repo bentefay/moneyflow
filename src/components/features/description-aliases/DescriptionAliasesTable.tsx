@@ -13,6 +13,7 @@ import { useCallback, useMemo, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { InlineTextField } from "@/components/ui/inline-text-field";
 import { Input } from "@/components/ui/input";
+import { useNewRowsFirst } from "@/hooks/use-new-rows-first";
 import { useDescriptionAliases, useDescriptionAliasActions } from "@/lib/crdt/context";
 import type { DescriptionAliasMutationResult } from "@/lib/crdt/description-aliases";
 import type { RealDescriptionAlias } from "@/lib/domain/description-aliases";
@@ -29,6 +30,7 @@ export interface DescriptionAliasesTableProps {
  * Description aliases table with flat display and inline editing.
  */
 export function DescriptionAliasesTable({ className }: DescriptionAliasesTableProps) {
+    const { pin, orderRows } = useNewRowsFirst();
     const [isAdding, setIsAdding] = useState(false);
     const [newAliasName, setNewAliasName] = useState("");
     const [addError, setAddError] = useState<string | null>(null);
@@ -42,8 +44,10 @@ export function DescriptionAliasesTable({ className }: DescriptionAliasesTablePr
 
     // Get list of active real aliases (not deleted, not symlinks)
     const activeAliases = useMemo(() => {
-        return [...aliasLookup.activeRealAliases].sort((a, b) => a.name.localeCompare(b.name));
-    }, [aliasLookup]);
+        return orderRows(
+            [...aliasLookup.activeRealAliases].sort((a, b) => a.name.localeCompare(b.name))
+        );
+    }, [aliasLookup, orderRows]);
 
     // Handle adding a new alias
     const handleAdd = useCallback(() => {
@@ -56,10 +60,11 @@ export function DescriptionAliasesTable({ className }: DescriptionAliasesTablePr
             return;
         }
 
+        pin(id);
         setAddError(null);
         setNewAliasName("");
         setIsAdding(false);
-    }, [createDescriptionAlias, newAliasName]);
+    }, [createDescriptionAlias, newAliasName, pin]);
 
     // Handle keyboard events for add input
     const handleAddKeyDown = useCallback(
@@ -93,7 +98,7 @@ export function DescriptionAliasesTable({ className }: DescriptionAliasesTablePr
         >
             {/* Add new alias form */}
             {isAdding && (
-                <div className="bg-card flex flex-col gap-3 rounded-lg border p-4">
+                <div className="bg-card flex flex-col gap-3 rounded-lg border p-2 sm:p-4">
                     <div className="flex items-center gap-2">
                         <Input
                             value={newAliasName}

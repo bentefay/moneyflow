@@ -9,6 +9,7 @@ const hooks = vi.hoisted(() => ({
     generateNew: vi.fn(),
     registerIdentity: vi.fn(),
     registerPasskey: vi.fn(),
+    lock: vi.fn(),
     unlockWithPasskey: vi.fn(),
     replace: vi.fn(),
     status: "locked"
@@ -34,7 +35,7 @@ vi.mock("@/components/features/identity", async () => ({
     UnlockCircle: ({ passkeyOption }: { passkeyOption: ReactNode }) => passkeyOption,
     ...(await import("@/components/features/identity/PasskeyUnlockButton")),
     ...(await import("@/components/features/identity/SeedPhraseDisplay")),
-    ...(await import("@/components/features/identity/RecoveryPhraseCredentialFields")),
+    ...(await import("@/components/features/identity/SeedPhraseInput")),
     ...(await import("@/components/features/identity/PasskeyBackupPhrase"))
 }));
 
@@ -82,7 +83,10 @@ it("keeps both creation options disabled before and after the passkey ceremony",
     expect(field).toHaveFocus();
     expect(field).toHaveValue("");
     expect(field).toHaveAttribute("autocomplete", "current-password");
+    expect(screen.getAllByTestId(/^seed-word-input-/)).toHaveLength(12);
     fireEvent.change(field, { target: { value: publicVector + " extra" } });
+    fireEvent.blur(field);
+    expect(screen.queryByText("Valid recovery phrase")).toBeNull();
     fireEvent.click(screen.getByTestId("verify-phrase-button"));
     expect(screen.getByRole("alert")).toBeVisible();
     expect(assign).not.toHaveBeenCalled();
@@ -92,9 +96,11 @@ it("keeps both creation options disabled before and after the passkey ceremony",
     expect(screen.getByText("about")).toBeVisible();
     fireEvent.click(screen.getByTestId("passkey-phrase-confirm-checkbox"));
     fireEvent.click(screen.getByTestId("passkey-phrase-continue-button"));
-    fireEvent.change(screen.getByTestId("recovery-phrase-credential"), {
-        target: { value: publicVector }
+    expect(screen.getByTestId("seed-word-input-11")).toHaveValue("");
+    fireEvent.paste(screen.getByTestId("seed-word-input-0"), {
+        clipboardData: { getData: () => publicVector }
     });
+    expect(screen.getByTestId("recovery-phrase-credential")).toHaveValue(publicVector);
     fireEvent.click(screen.getByTestId("verify-phrase-button"));
     expect(hooks.generateNew).toHaveBeenCalledOnce();
     expect(hooks.registerPasskey).toHaveBeenCalledOnce();
@@ -104,7 +110,30 @@ it("keeps both creation options disabled before and after the passkey ceremony",
     expect(screen.getByRole("status")).toBeVisible();
 });
 
-it("keeps passkey unlock busy until document navigation and suppresses client redirects", async () => {
+it("never mounts the unlock form during session restoration or its redirect", () => {
+    hooks.status = "loading";
+    const view = render(<UnlockPage />);
+    expect(screen.getByRole("status")).toBeVisible();
+    expect(screen.queryByTestId("passkey-unlock-button")).toBeNull();
+    expect(hooks.replace).not.toHaveBeenCalled();
+
+    hooks.status = "unlocked";
+    view.rerender(<UnlockPage />);
+    expect(hooks.replace).toHaveBeenCalledWith("/transactions");
+    expect(screen.getByRole("status")).toHaveTextContent("Opening your vault");
+    expect(screen.queryByTestId("passkey-unlock-button")).toBeNull();
+});
+
+it("shows the form when the tab has no active session", () => {
+    hooks.status = "loading";
+    const view = render(<UnlockPage />);
+    hooks.status = "locked";
+    view.rerender(<UnlockPage />);
+    expect(screen.getByTestId("passkey-unlock-button")).toBeEnabled();
+    expect(hooks.replace).not.toHaveBeenCalled();
+});
+
+it("clears the previous identity before passkey unlock and navigates once without a reload", async () => {
     const unlock = Promise.withResolvers<void>();
     hooks.unlockWithPasskey.mockReturnValue(unlock.promise);
     const assign = trackNavigation();
@@ -114,7 +143,9 @@ it("keeps passkey unlock busy until document navigation and suppresses client re
     view.rerender(<UnlockPage />);
     expect(hooks.replace).not.toHaveBeenCalled();
     await act(async () => unlock.resolve());
-    expect(assign).toHaveBeenCalledWith("/transactions");
+    expect(hooks.lock).toHaveBeenCalledBefore(hooks.unlockWithPasskey);
+    expect(hooks.replace).toHaveBeenCalledExactlyOnceWith("/transactions");
+    expect(assign).not.toHaveBeenCalled();
     expect(screen.getByTestId("passkey-unlock-button")).toBeDisabled();
     expect(screen.getByTestId("passkey-unlock-button")).toHaveAttribute("aria-busy", "true");
 });
@@ -168,6 +199,7 @@ it("registers the original phrase-only identity once after an exact normalized m
         publicVector.split(" ").reverse().join(" ")
     ]) {
         fireEvent.change(field, { target: { value } });
+        expect(screen.queryByText("Valid recovery phrase")).toBeNull();
         fireEvent.click(submit);
         expect(screen.getByRole("alert")).toBeVisible();
         expect(hooks.registerIdentity).not.toHaveBeenCalled();
@@ -177,11 +209,14 @@ it("registers the original phrase-only identity once after an exact normalized m
         target: { value: "  " + publicVector.toUpperCase().replaceAll(" ", "   ") + "  " }
     });
     expect(screen.queryByRole("alert")).toBeNull();
+    expect(screen.getByTestId("seed-word-input-11")).toHaveValue("about");
+    expect(screen.getByText("12 of 12 words entered")).toBeVisible();
     fireEvent.click(submit);
     expect(hooks.generateNew).toHaveBeenCalledOnce();
     expect(hooks.registerIdentity).toHaveBeenCalledExactlyOnceWith(identity);
     expect(field).toBeDisabled();
     expect(submit).toBeDisabled();
+    expect(screen.getByTestId("seed-word-input-0")).toBeDisabled();
     expect(screen.getByTestId("verify-phrase-back")).toBeDisabled();
     expect(assign).not.toHaveBeenCalled();
     await act(async () => registration.resolve());

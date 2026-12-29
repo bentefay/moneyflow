@@ -12,20 +12,21 @@
  * same batch and rules yields the same state). Callers invoke it inside ONE vault action so the
  * insert and the rule application share a single undo group (P09).
  *
- * The write boundaries are unchanged: tags go through `updateTransaction`, allocations EXCLUSIVELY
- * through P16C `replaceTransactionAllocations`, and description aliases EXCLUSIVELY through the P11
- * `assignDescriptionAlias` path — all inside {@link applyFieldRulesToImport}. This module never
- * writes an allocation key or an alias record directly.
+ * Explicit splits go through the same validated insertion boundary as manual transactions.
+ * They take precedence over allocation rules only for the corresponding row at import time.
  */
 
 import { Temporal } from "temporal-polyfill";
 
 import { type MoneyMinorUnits } from "@/lib/domain/currency";
 
+import { prepareInsertedAllocations } from "./allocations";
+import { deleteDescriptionAliasedTransactionsByImport } from "./description-aliases";
 import { applyFieldRulesToImport, type BulkFieldRuleEntry } from "./field-rules";
 import {
     type InsertTransactionInput,
     insertTransaction,
+    toPercentageRecord,
     type TransactionLocation
 } from "./mutations";
 import { findTransactionById } from "./queries";
@@ -40,6 +41,8 @@ export interface ImportBatchTransactionInput {
     readonly accountId: string;
     readonly statusId: string;
     readonly importRowIndex: number;
+    /** Explicit percentages keyed by person ID. Blank rows leave allocation rules in control. */
+    readonly allocations?: Readonly<Record<string, number>>;
     /** Id of an existing transaction this row is a suspected duplicate of, if any. */
     readonly duplicateOf: string | null;
 }
@@ -67,12 +70,32 @@ function suspectedDuplicateLocation(
 
 /**
  * Commit an import batch and apply active field rules to it, in place on the full vault draft.
- * Returns the per-transaction rule-application outcomes (empty when no rule matched or exists).
+ * Returns rule outcomes, or a validation error before any changes are made.
  */
 export function commitImportBatch(
     state: VaultState,
-    data: CommitImportBatchInput
-): readonly BulkFieldRuleEntry[] {
+    data: CommitImportBatchInput,
+    replacementImportId?: string
+): readonly BulkFieldRuleEntry[] | { readonly error: string } {
+    // A person can disappear between preview and confirmation. Validate the entire batch
+    // before inserting any rows or removing a previous clipboard import.
+    const splits = new Map<string, ReturnType<typeof toPercentageRecord>>();
+    for (const tx of data.transactions) {
+        if (tx.allocations == null) continue;
+        const prepared = prepareInsertedAllocations(tx.allocations);
+        if (!prepared.ok) return { error: "Check the imported percentages and try again." };
+        for (const personId of Object.keys(tx.allocations)) {
+            const person = state.people[personId];
+            if (!person || typeof person !== "object" || person.deletedAt)
+                return {
+                    error: "A mapped person is no longer available. Check the percentage columns."
+                };
+        }
+        splits.set(tx.id, toPercentageRecord(prepared.value));
+    }
+    if (replacementImportId)
+        deleteDescriptionAliasedTransactionsByImport(state, replacementImportId);
+
     // Write the import record through the input-typed view of the record so a plain (unbranded)
     // input object slots in without an unsafe cast (same technique as the field-rule migration).
     const importsDraft: Record<string, ImportInput> = state.imports;
@@ -97,7 +120,7 @@ export function commitImportBatch(
             tagIds: [],
             statusId: tx.statusId,
             importId: data.importId,
-            allocations: {},
+            allocations: splits.get(tx.id) ?? {},
             creationInstant: data.creationInstant,
             importRowIndex: tx.importRowIndex,
             deletedAt: undefined
@@ -110,5 +133,8 @@ export function commitImportBatch(
 
     // Apply the highest-precedence field rule to each freshly imported transaction. Description
     // aliases route through the P11 boundary inside this call, which needs the full VaultState.
-    return applyFieldRulesToImport(state, { importId: data.importId });
+    return applyFieldRulesToImport(state, {
+        importId: data.importId,
+        hasImportedSplit: (id) => splits.has(id)
+    });
 }

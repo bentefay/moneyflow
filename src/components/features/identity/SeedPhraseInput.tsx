@@ -2,7 +2,7 @@
  * SeedPhraseInput Component
  *
  * Input component for entering a 12-word BIP39 seed phrase.
- * Used during unlock flow for returning users.
+ * Used to unlock a vault and confirm a saved recovery phrase.
  *
  * Features:
  * - 12 individual input fields in a grid
@@ -30,10 +30,14 @@ import {
 } from "react";
 
 import { Input } from "@/components/ui/input";
-import { validateSeedPhrase } from "@/lib/crypto/seed";
+import { splitMnemonic, validateSeedPhrase } from "@/lib/crypto/seed";
 import { cn } from "@/lib/utils";
 
-import { joinWordSlotsIntoPhrase, splitPhraseIntoWordSlots } from "./recoveryPhraseCredential";
+import {
+    joinWordSlotsIntoPhrase,
+    splitPhraseIntoWordSlots,
+    WORD_SLOT_COUNT
+} from "./recoveryPhraseCredential";
 import { RecoveryPhraseCredentialFields } from "./RecoveryPhraseCredentialFields";
 
 // ============================================================================
@@ -49,6 +53,12 @@ export interface SeedPhraseInputProps {
 
     /** Called when the phrase is valid and complete */
     onComplete?: (phrase: string) => void;
+
+    /** Confirmation requires the exact saved phrase, even if another phrase has a valid checksum. */
+    validatePhrase?: (phrase: string) => boolean;
+
+    /** Opt out when saving a local debugging identity alongside the normal login form. */
+    allowAutofill?: boolean;
 
     /** Grid layout */
     layout?: "3x4" | "4x3";
@@ -84,17 +94,24 @@ function isValidBip39Word(word: string): boolean {
 // Component
 // ============================================================================
 
+// Keep excess words in the credential on blur. Dropping them would silently accept a valid prefix.
+function entryWords(phrase: string): string[] {
+    const words = splitMnemonic(phrase);
+    return words.length > WORD_SLOT_COUNT ? words : splitPhraseIntoWordSlots(phrase);
+}
+
 export function SeedPhraseInput({
     value = "",
     onChange,
     onComplete,
+    validatePhrase = validateSeedPhrase,
     layout = "3x4",
+    allowAutofill = true,
     className,
     autoFocus = true,
     disabled = false
 }: SeedPhraseInputProps) {
-    // Parse value into array of 12 words
-    const initialWords = useMemo(() => splitPhraseIntoWordSlots(value), [value]);
+    const initialWords = useMemo(() => entryWords(value), [value]);
 
     const [words, setWords] = useState<string[]>(initialWords);
     const inputRefs = useRef<(HTMLInputElement | null)[]>([]);
@@ -104,7 +121,7 @@ export function SeedPhraseInput({
     // Sync external value changes - intentional controlled input pattern
     useEffect(() => {
         // eslint-disable-next-line react-hooks/set-state-in-effect -- Syncing controlled input value
-        setWords(splitPhraseIntoWordSlots(value));
+        setWords(entryWords(value));
     }, [value]);
 
     // Managers offer a saved login on the password input, not the individual word slots.
@@ -131,9 +148,10 @@ export function SeedPhraseInput({
     // Mirrors the grid back into the canonical field so a manager sees the phrase the user typed.
     const canonicalPhrase = useMemo(() => joinWordSlotsIntoPhrase(words), [words]);
 
-    // The indicator must agree with what the unlock button accepts, so it uses the same full BIP39
-    // check - wordlist membership plus checksum - rather than per-word validity alone.
-    const isComplete = useMemo(() => validateSeedPhrase(canonicalPhrase), [canonicalPhrase]);
+    const isComplete = useMemo(
+        () => filledCount === WORD_SLOT_COUNT && validatePhrase(canonicalPhrase),
+        [canonicalPhrase, filledCount, validatePhrase]
+    );
 
     // -------------------------------------------------------------------------
     // Emit changes
@@ -144,14 +162,11 @@ export function SeedPhraseInput({
             const phrase = joinWordSlotsIntoPhrase(newWords);
             onChange?.(phrase);
 
-            // A phrase is only complete when the BIP39 checksum holds, not merely when all twelve
-            // words are in the wordlist. A password manager can fill a whole phrase at once, and a
-            // corrupted fill would otherwise be offered to the user as valid.
-            if (validateSeedPhrase(phrase)) {
+            if (newWords.length === WORD_SLOT_COUNT && validatePhrase(phrase)) {
                 onComplete?.(phrase);
             }
         },
-        [onChange, onComplete]
+        [onChange, onComplete, validatePhrase]
     );
 
     // -------------------------------------------------------------------------
@@ -163,7 +178,7 @@ export function SeedPhraseInput({
             // Normalize: lowercase, no spaces
             const normalized = newValue.toLowerCase().replace(/\s/g, "");
 
-            const newWords = [...words];
+            const newWords = words.slice(0, WORD_SLOT_COUNT);
             newWords[index] = normalized;
             setWords(newWords);
             emitChange(newWords);
@@ -186,7 +201,7 @@ export function SeedPhraseInput({
         if (!prefilled) return;
 
         setMaskWords(true);
-        const prefilledWords = splitPhraseIntoWordSlots(prefilled);
+        const prefilledWords = entryWords(prefilled);
         setWords(prefilledWords);
         emitChangeRef.current(prefilledWords);
     }, []);
@@ -198,7 +213,7 @@ export function SeedPhraseInput({
     const handleCanonicalChange = useCallback(
         (phrase: string) => {
             setMaskWords(Boolean(phrase));
-            const newWords = splitPhraseIntoWordSlots(phrase);
+            const newWords = entryWords(phrase);
             setWords(newWords);
             emitChange(newWords);
         },
@@ -218,19 +233,18 @@ export function SeedPhraseInput({
             if (pastedWords.length > 1) {
                 e.preventDefault();
 
-                const newWords = [...words];
+                // A full phrase replaces the whole grid, even when pasted in a later slot.
+                const newWords = words.slice(0, WORD_SLOT_COUNT);
+                const first = pastedWords.length >= WORD_SLOT_COUNT ? 0 : startIndex;
                 pastedWords.forEach((word, i) => {
-                    const targetIndex = startIndex + i;
-                    if (targetIndex < 12) {
-                        newWords[targetIndex] = word;
-                    }
+                    newWords[first + i] = word;
                 });
 
                 setWords(newWords);
                 emitChange(newWords);
 
                 // Focus the field after the last pasted word
-                const nextIndex = Math.min(startIndex + pastedWords.length, 11);
+                const nextIndex = Math.min(first + pastedWords.length, WORD_SLOT_COUNT - 1);
                 inputRefs.current[nextIndex]?.focus();
             }
         },
@@ -292,7 +306,7 @@ export function SeedPhraseInput({
              */}
             <RecoveryPhraseCredentialFields
                 value={canonicalPhrase}
-                autoComplete="current-password"
+                autoComplete={allowAutofill ? "current-password" : "off"}
                 label="Recovery phrase"
                 onValueChange={handleCanonicalChange}
                 fieldRef={canonicalRef}
@@ -308,17 +322,19 @@ export function SeedPhraseInput({
                         Valid recovery phrase
                     </span>
                 )}
-                {filledCount === 12 && !isComplete && (
+                {filledCount >= WORD_SLOT_COUNT && !isComplete && (
                     <span className="flex items-center gap-1 text-red-600 dark:text-red-400">
                         <XCircle className="h-4 w-4" />
-                        Invalid phrase
+                        {filledCount > WORD_SLOT_COUNT
+                            ? "Enter exactly 12 words"
+                            : "Invalid phrase"}
                     </span>
                 )}
             </div>
 
             {/* Input grid */}
             <div className={cn("grid gap-2", gridClasses)}>
-                {words.map((word, index) => {
+                {words.slice(0, WORD_SLOT_COUNT).map((word, index) => {
                     const validation = wordValidation[index];
                     const showError = word.length > 0 && validation === "invalid";
                     const showValid = validation === "valid";

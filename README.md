@@ -65,6 +65,36 @@ run dev
 
 Open [http://localhost:3000](http://localhost:3000).
 
+### Reproduce a bug as the same user
+
+With local Supabase running, use `run browser install` once, then `run dev seed all`. Open `/unlock`
+on the local dev server and click the lock above **Welcome back**. Choose **Shared household →
+Alex**. Another browser can open the same Alex or join the same vault as Sam. Share the identity ID
+with a local agent, keeping the recovery words private.
+
+```bash
+run dev seed list                    # Show built-in scenarios and saved state
+run dev identity list                # List IDs and names
+run dev identity open household/alex # Open a headless browser against the running dev server
+run browser -s=moneytag-dev snapshot # Inspect that browser
+run dev seed household --reset       # Generate fresh identities and a new household
+run dev seed raw                     # 1,000 unclassified rows across 23 repeated descriptions
+run dev seed large                   # Opt in to 20,000 transactions
+```
+
+The standard set includes fresh, personal, household, complex, automation and raw import scenarios.
+Seeding skips existing scenarios and starts a temporary server if needed. After a local database
+reset, use `run dev seed all --reset`. Reset replaces the saved keys for the chosen scenarios. It
+leaves manually saved identities and old database rows alone.
+
+**Use disposable test data only.** Create generates a new identity. Import saves an existing 12-word
+test phrase and opens that identity. Forget removes the local copy of the phrase. Anyone with access
+to the local library can use those identities. Phrases live in plain text in
+`~/.local/share/moneytag-dev/identities.json`, shared by this OS user's worktrees. Set
+`MONEYTAG_DEV_DIR` for both server and CLI to use a separate private directory. The picker requires
+a loopback dev listener and local Supabase. To serve other devices, use `run dev -H 0.0.0.0`, which
+disables the picker.
+
 ### Working in a git worktree
 
 `.env.local` is gitignored, so a fresh worktree does not have one. Several integration suites talk

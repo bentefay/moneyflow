@@ -103,7 +103,7 @@ export interface RuleEditorProps {
      */
     readonly pendingStoredSummary?: string;
     /**
-     * Lock every output except {@link pendingField}: Edit on the others and Add output are hidden.
+     * Lock every output except {@link pendingField}: Edit on the others and Add action are hidden.
      * The inspector's proposal card sets it because its Apply writes only the pending output; the
      * Automations page writes the whole draft and so never locks.
      */
@@ -122,6 +122,8 @@ export interface RuleEditorProps {
     readonly splitPreview?: RuleEditorSplitPreview;
     /** Adds an empty output for `field` to the draft. The editor expands its badge. */
     readonly onAddOutput: (field: RuleField) => void;
+    /** Only supplied for a saved rule with no draft changes. */
+    readonly onReapply?: () => void;
     readonly onApply: () => void;
     readonly onCancel: () => void;
     /** Rendered as Delete rule only when provided. */
@@ -192,6 +194,7 @@ export function RuleEditor(props: RuleEditorProps): React.JSX.Element {
         onSplit,
         splitPreview,
         onAddOutput,
+        onReapply,
         onApply,
         onCancel,
         onDelete,
@@ -240,12 +243,85 @@ export function RuleEditor(props: RuleEditorProps): React.JSX.Element {
             data-testid="field-rule-editor"
             role="group"
         >
-            <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
+            <div
+                className={
+                    context === "transaction" && title.kind === "rule"
+                        ? "sr-only"
+                        : "flex flex-wrap items-baseline gap-x-2 gap-y-1"
+                }
+            >
                 <h3 className="text-sm font-semibold">{heading}</h3>
-                {target == null ? null : (
+                {target == null || title.kind === "rule" || context === "transaction" ? null : (
                     <span className="text-muted-foreground text-xs break-all">{target}</span>
                 )}
             </div>
+
+            <RuleFieldset legend="Applies" standalone={context === "standalone"}>
+                {fields.length === 0 ? (
+                    <p className="text-muted-foreground text-xs">No actions yet.</p>
+                ) : (
+                    <div className="space-y-2">
+                        {fields.map((field) => (
+                            <OutputBadge
+                                aliases={aliases}
+                                divergence={divergence?.[field]}
+                                draft={draft}
+                                directEdit={context === "standalone"}
+                                editable={!locked || pendingField === field}
+                                errors={errors}
+                                expanded={expanded.includes(field)}
+                                field={field}
+                                idPrefix={idPrefix}
+                                key={field}
+                                onApplyThis={onApplyThis}
+                                onChange={set}
+                                onSplit={splitAvailable ? onSplit : undefined}
+                                onToggleExpanded={toggleExpanded}
+                                pending={pendingField === field}
+                                storedSummary={
+                                    pendingField === field ? pendingStoredSummary : undefined
+                                }
+                                people={people}
+                                registerPortal={registerPortal}
+                                tags={tags}
+                            />
+                        ))}
+                    </div>
+                )}
+                {absentFields.length === 0 ? null : (
+                    <div className="flex items-center gap-2">
+                        <Select onValueChange={addOutput} value="">
+                            <SelectTrigger
+                                aria-label="Add action"
+                                className={context === "transaction" ? "w-full" : "w-44"}
+                                data-testid="rule-add-output"
+                                id={`${idPrefix}-add-output`}
+                                size="sm"
+                            >
+                                <SelectValue placeholder="Add action…" />
+                            </SelectTrigger>
+                            <SelectContent ref={registerPortal}>
+                                {absentFields.map((field) => (
+                                    <SelectItem key={field} value={field}>
+                                        {RULE_FIELD_LABELS[field]}
+                                    </SelectItem>
+                                ))}
+                            </SelectContent>
+                        </Select>
+                    </div>
+                )}
+                <FieldError message={errors.outputs} testId="rule-outputs-error" />
+                {splitPreview == null ? null : (
+                    <SplitPreviewPanel
+                        accounts={accounts}
+                        aliases={aliases}
+                        draft={draft}
+                        people={people}
+                        preview={splitPreview}
+                        tags={tags}
+                    />
+                )}
+            </RuleFieldset>
 
             <RuleFieldset legend="Matches" standalone={context === "standalone"}>
                 <DescriptionCondition
@@ -282,73 +358,6 @@ export function RuleEditor(props: RuleEditorProps): React.JSX.Element {
                     >
                         {storedConditionsNote}
                     </p>
-                )}
-            </RuleFieldset>
-
-            <RuleFieldset legend="Outputs" standalone={context === "standalone"}>
-                {fields.length === 0 ? (
-                    <p className="text-muted-foreground text-xs">No outputs yet.</p>
-                ) : (
-                    <div className="space-y-2">
-                        {fields.map((field) => (
-                            <OutputBadge
-                                aliases={aliases}
-                                divergence={divergence?.[field]}
-                                draft={draft}
-                                directEdit={context === "standalone"}
-                                editable={!locked || pendingField === field}
-                                errors={errors}
-                                expanded={expanded.includes(field)}
-                                field={field}
-                                idPrefix={idPrefix}
-                                key={field}
-                                onApplyThis={onApplyThis}
-                                onChange={set}
-                                onSplit={splitAvailable ? onSplit : undefined}
-                                onToggleExpanded={toggleExpanded}
-                                pending={pendingField === field}
-                                storedSummary={
-                                    pendingField === field ? pendingStoredSummary : undefined
-                                }
-                                people={people}
-                                registerPortal={registerPortal}
-                                tags={tags}
-                            />
-                        ))}
-                    </div>
-                )}
-                {absentFields.length === 0 ? null : (
-                    <div className="flex items-center gap-2">
-                        <Select onValueChange={addOutput} value="">
-                            <SelectTrigger
-                                aria-label="Add output"
-                                className="w-44"
-                                data-testid="rule-add-output"
-                                id={`${idPrefix}-add-output`}
-                                size="sm"
-                            >
-                                <SelectValue placeholder="Add output…" />
-                            </SelectTrigger>
-                            <SelectContent ref={registerPortal}>
-                                {absentFields.map((field) => (
-                                    <SelectItem key={field} value={field}>
-                                        {RULE_FIELD_LABELS[field]}
-                                    </SelectItem>
-                                ))}
-                            </SelectContent>
-                        </Select>
-                    </div>
-                )}
-                <FieldError message={errors.outputs} testId="rule-outputs-error" />
-                {splitPreview == null ? null : (
-                    <SplitPreviewPanel
-                        accounts={accounts}
-                        aliases={aliases}
-                        draft={draft}
-                        people={people}
-                        preview={splitPreview}
-                        tags={tags}
-                    />
                 )}
             </RuleFieldset>
 
@@ -394,7 +403,7 @@ export function RuleEditor(props: RuleEditorProps): React.JSX.Element {
                         {props.narrower} more specific rules keep their rows.
                     </p>
                 ) : null}
-                {populationCount == null ? null : (
+                {populationCount == null || (onReapply && !populationCount) ? null : (
                     <p className="text-muted-foreground text-xs" data-testid="rule-population">
                         {populationCount} transaction{populationCount === 1 ? "" : "s"} would change
                         now
@@ -402,23 +411,51 @@ export function RuleEditor(props: RuleEditorProps): React.JSX.Element {
                 )}
             </RuleReachControl>
 
-            <div className="flex flex-wrap items-center gap-2 border-t pt-3">
-                <Button
-                    data-testid="rule-save"
-                    disabled={applyDisabled}
-                    onClick={onApply}
-                    type="button"
-                >
-                    {applyLabel}
-                </Button>
-                <Button
-                    data-testid="rule-cancel"
-                    onClick={onCancel}
-                    type="button"
-                    variant="outline"
-                >
-                    Cancel
-                </Button>
+            <div className="flex flex-wrap items-center gap-2 border-t pt-3 [&_button]:min-h-[44px]">
+                {onReapply ? (
+                    <>
+                        {populationCount != null && populationCount > 0 && (
+                            <Button
+                                variant="brand"
+                                type="button"
+                                data-testid="rule-reapply"
+                                onClick={onReapply}
+                            >
+                                Reapply rule
+                            </Button>
+                        )}
+                        {context === "standalone" && (
+                            <Button
+                                type="button"
+                                variant="outline"
+                                data-testid="rule-close"
+                                onClick={onCancel}
+                            >
+                                Close
+                            </Button>
+                        )}
+                    </>
+                ) : (
+                    <>
+                        <Button
+                            variant="brand"
+                            data-testid="rule-save"
+                            disabled={applyDisabled}
+                            onClick={onApply}
+                            type="button"
+                        >
+                            {applyLabel}
+                        </Button>
+                        <Button
+                            data-testid="rule-cancel"
+                            onClick={onCancel}
+                            type="button"
+                            variant="outline"
+                        >
+                            Cancel
+                        </Button>
+                    </>
+                )}
                 <span className="flex-1" />
                 {onDelete == null ? null : (
                     <Button
@@ -470,13 +507,13 @@ function ChoiceRow({
     readonly label: React.ReactNode;
 }): React.JSX.Element {
     return (
-        <div className="flex items-start gap-2">
-            <div className="pt-0.5">{children}</div>
-            <div className="grid gap-0.5">
-                <Label className="font-normal" htmlFor={id}>
+        <div className="flex items-center gap-2">
+            {children}
+            <div className="min-w-0">
+                <Label className="cursor-pointer leading-5 font-normal wrap-anywhere" htmlFor={id}>
                     {label}
                 </Label>
-                <span className="text-muted-foreground text-xs" id={`${id}-hint`}>
+                <span className="sr-only" id={`${id}-hint`}>
                     {hint}
                 </span>
             </div>
@@ -500,7 +537,7 @@ function DescriptionCondition({
     const id = `${idPrefix}-description`;
     const errorId = `${id}-error`;
     return (
-        <div className="space-y-1">
+        <div className="space-y-2">
             {editable ? (
                 <>
                     <Label htmlFor={id} className="mb-2">
@@ -518,12 +555,12 @@ function DescriptionCondition({
                 </>
             ) : (
                 <>
-                    <span className="text-muted-foreground text-xs" id={`${id}-label`}>
+                    <span className="text-muted-foreground block text-xs" id={`${id}-label`}>
                         Exact description text
                     </span>
                     <p
                         aria-labelledby={`${id}-label`}
-                        className="bg-muted border-input rounded-md border px-2 py-1.5 font-mono text-sm break-all"
+                        className="bg-muted rounded-md px-3 py-2 font-mono text-sm leading-5 wrap-anywhere"
                         data-testid="rule-description"
                         id={id}
                     >

@@ -20,8 +20,9 @@ import {
     SelectTrigger,
     SelectValue
 } from "@/components/ui/select";
-import { amountColumns, mapImportColumn } from "@/lib/import/amount-columns";
+import { amountColumns, isAmountField, mapImportColumn } from "@/lib/import/amount-columns";
 import { detectColumnMappingsFromValues } from "@/lib/import/detection";
+import { personPercentField } from "@/lib/import/person-percent";
 import { cn } from "@/lib/utils";
 
 // ============================================================================
@@ -31,10 +32,10 @@ import { cn } from "@/lib/utils";
 /** Target fields that can be mapped to */
 export const TARGET_FIELDS = [
     { id: "date", label: "Date", required: true },
-    { id: "amount", label: "Amount (− debit)", required: false },
-    { id: "invertedAmount", label: "Amount (− credit)", required: false },
-    { id: "debit", label: "Debit", required: false },
-    { id: "credit", label: "Credit", required: false },
+    { id: "credit", label: "Credit (Absolute Value)", required: false },
+    { id: "debit", label: "Debit (Absolute Value)", required: false },
+    { id: "amount", label: "Amount (− Debit)", required: false },
+    { id: "invertedAmount", label: "Amount (− Credit)", required: false },
     { id: "description", label: "Description", required: false },
     { id: "merchant", label: "Merchant", required: false },
     { id: "memo", label: "Memo", required: false },
@@ -45,7 +46,20 @@ export const TARGET_FIELDS = [
 
 export type TargetFieldId = (typeof TARGET_FIELDS)[number]["id"];
 
+export type ImportPerson = { id: string; name: string };
+export function mappingFields(people: readonly ImportPerson[]) {
+    return [
+        ...TARGET_FIELDS,
+        ...people.map((person) => ({
+            id: personPercentField(person.id),
+            label: person.name + " %",
+            required: false
+        }))
+    ];
+}
+
 export interface MappingTabProps {
+    people?: readonly ImportPerson[];
     /** Column headers from the raw file */
     availableHeaders: string[];
     /**
@@ -80,6 +94,7 @@ export interface MappingTabProps {
  * MappingTab component.
  */
 export function MappingTab({
+    people = [],
     availableHeaders,
     dataRows,
     hasRealHeaders,
@@ -97,15 +112,7 @@ export function MappingTab({
     const missingRequired: string[] = TARGET_FIELDS.filter(
         (field) => field.required && !usedFields.has(field.id)
     ).map((field) => field.label);
-    if (!amountColumns(columnMappings)) {
-        missingRequired.push(
-            usedFields.has("debit")
-                ? "Credit"
-                : usedFields.has("credit")
-                  ? "Debit"
-                  : "Amount or Debit and Credit"
-        );
-    }
+    if (amountColumns(columnMappings).length === 0) missingRequired.push("Amount, Debit or Credit");
 
     const handleMappingChange = useCallback(
         (columnIndex: number, fieldId: string) => {
@@ -148,8 +155,10 @@ export function MappingTab({
                     Auto-detect
                 </Button>
                 <p className="text-muted-foreground col-span-2 text-sm">
-                    Use Debit and Credit together, or choose whether negative amounts are debits or
-                    credits.
+                    Map one or more columns. Credits always add, debits always subtract. Amount uses
+                    the sign you choose. The preview shows the total.{" "}
+                    {people.length > 0 &&
+                        "Map one column per person for splits. Enter 40 or 40% for a 40% share."}
                 </p>
             </div>
 
@@ -208,8 +217,9 @@ export function MappingTab({
                                     </SelectTrigger>
                                     <SelectContent>
                                         <SelectItem value="__none__">Not mapped</SelectItem>
-                                        {TARGET_FIELDS.map((field) => {
+                                        {mappingFields(people).map((field) => {
                                             const isUsed =
+                                                !isAmountField(field.id) &&
                                                 usedFields.has(field.id) &&
                                                 currentMapping !== field.id;
                                             return (

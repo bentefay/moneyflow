@@ -100,8 +100,10 @@ test.describe("Accounts Page - Create Account", () => {
     });
 
     test("new account inherits currency from vault default", async ({ page }) => {
+        const firstRow = page.getByRole("rowgroup").getByRole("row").first();
         await test.step("click add account button", async () => {
             await page.getByRole("button", { name: /add account/i }).click();
+            await expect(firstRow.getByRole("textbox", { name: "Account name" })).toBeFocused();
         });
 
         await test.step("enter account name and submit", async () => {
@@ -111,6 +113,7 @@ test.describe("Accounts Page - Create Account", () => {
         });
 
         await test.step("verify new account shows inherited currency", async () => {
+            await expect(firstRow).toContainText("Test Account");
             // New account should show with (default) indicator since no explicit currency
             const currencyDisplay = await getAccountCurrencyDisplay(page, "Test Account");
             expect(currencyDisplay).toContain("USD");

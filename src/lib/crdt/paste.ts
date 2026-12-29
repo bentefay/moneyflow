@@ -5,7 +5,6 @@ import { z } from "zod";
 
 import type { ImportSession, PreviewTransaction } from "@/lib/import/types";
 
-import { deleteDescriptionAliasedTransactionsByImport } from "./description-aliases";
 import { commitImportBatch } from "./import-commit";
 import { getActiveItems, iterateActivePublicTransactionRepresentations } from "./queries";
 import type { ImportTemplateInput, VaultState } from "./schema";
@@ -127,6 +126,7 @@ export function commitPaste(
             id: crypto.randomUUID(),
             date: Temporal.PlainDate.from(tx.date),
             amount: tx.amount,
+            allocations: tx.allocations,
             description: tx.description,
             duplicateOf: tx.duplicateOf,
             importRowIndex: tx.rowIndex,
@@ -152,13 +152,17 @@ export function commitPaste(
         },
         lastUsedAt: typeof template === "object" ? template?.lastUsedAt : undefined
     };
-    if (replacement) deleteDescriptionAliasedTransactionsByImport(state, replacement.importId);
-    commitImportBatch(state, {
-        importId,
-        creationInstant,
-        fileName: session.fileName,
-        transactions
-    });
+    const result = commitImportBatch(
+        state,
+        {
+            importId,
+            creationInstant,
+            fileName: session.fileName,
+            transactions
+        },
+        replacement?.importId
+    );
+    if ("error" in result) return { error: result.error };
     const templates: Record<string, ImportTemplateInput> = state.importTemplates;
     templates[templateId] = settings;
     state.preferences.lastPaste = JSON.stringify({

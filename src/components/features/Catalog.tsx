@@ -37,17 +37,18 @@ export function Catalog({
                 title={title}
                 description={description}
                 action={
-                    onCreate && (
-                        <Button
-                            type="button"
-                            variant="brand"
-                            onClick={onCreate}
-                            data-testid={actionTestId}
-                        >
-                            <Plus aria-hidden="true" />
-                            {action}
-                        </Button>
-                    )
+                    <Button
+                        type="button"
+                        variant="brand"
+                        className={onCreate ? undefined : "invisible transition-none"}
+                        aria-hidden={!onCreate}
+                        disabled={!onCreate}
+                        onClick={onCreate}
+                        data-testid={onCreate ? actionTestId : undefined}
+                    >
+                        <Plus aria-hidden="true" />
+                        {action}
+                    </Button>
                 }
             />
             <div className="px-3 py-6 md:px-6">

@@ -1051,8 +1051,10 @@ export function createTransactionGridWorkspaceController(
         if (leaving == null || leaving === nextOwner) return;
         for (const entry of pendingReachAtom.get().values()) {
             if (entry.owner.transactionId !== leaving) continue;
-            if (entry.choice === "transactions") dismissPendingReach(entry.ruleId);
-            else if (reachHandlers?.automatic && !clearsField(entry.edit))
+            if (
+                entry.choice === "transactions" ||
+                (reachHandlers?.automatic && !clearsField(entry.edit))
+            )
                 applyPendingReach(entry.ruleId);
         }
     };

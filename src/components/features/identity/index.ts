@@ -19,7 +19,5 @@ export type { SeedPhraseDisplayProps } from "./SeedPhraseDisplay";
 export { SeedPhraseDisplay } from "./SeedPhraseDisplay";
 export type { SeedPhraseInputProps } from "./SeedPhraseInput";
 export { SeedPhraseInput } from "./SeedPhraseInput";
-export type { UnlockAnimationProps, UnlockAnimationStage } from "./UnlockAnimation";
-export { UnlockAnimation } from "./UnlockAnimation";
 export type { UnlockCircleProps } from "./UnlockCircle";
 export { UnlockCircle } from "./UnlockCircle";

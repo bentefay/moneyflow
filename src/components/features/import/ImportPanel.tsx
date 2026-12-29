@@ -13,14 +13,15 @@
  */
 
 import { FileSpreadsheet, Loader2, Upload, X } from "lucide-react";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { Button } from "@/components/ui/button";
 // Hooks and Types
 import { useImportState } from "@/hooks/use-import-state";
-import { useCommitPaste } from "@/lib/crdt/context";
+import { useActivePeople, useCommitPaste } from "@/lib/crdt/context";
 import type { PendingPaste } from "@/lib/crdt/paste";
-import type { Account, ImportTemplate, Transaction } from "@/lib/crdt/schema";
+import { resolvePersonDisplayName } from "@/lib/crdt/person";
+import type { Account, ImportTemplate, Person, Transaction } from "@/lib/crdt/schema";
 import { amountSamples, mapImportColumn } from "@/lib/import/amount-columns";
 import type { ImportConfig, OFXAccountAction } from "@/lib/import/types";
 import { cn } from "@/lib/utils";
@@ -51,6 +52,7 @@ export interface ImportTransactionData {
     description: string;
     amount: number;
     accountId: string;
+    allocations?: Readonly<Record<string, number>>;
     duplicateOf: string | null;
 }
 
@@ -78,7 +80,7 @@ export interface ImportPanelProps {
         transactions: ImportTransactionData[],
         fileName: string,
         context: ImportContext
-    ) => string;
+    ) => string | { error: string };
     /** Callback when import is complete */
     onImportComplete: () => void;
     /** Callback when cancel is clicked (defaults to reset) */
@@ -122,6 +124,19 @@ export function ImportPanel({
     const [isImporting, setIsImporting] = useState(false);
     const hasLoadedInitialFile = useRef(false);
 
+    const people = useActivePeople();
+    const activeAllocationPeople = useMemo(
+        () =>
+            Object.values(people)
+                .filter((person): person is Person & { $cid: string } => typeof person === "object")
+                .map((person) => ({ id: person.id, name: resolvePersonDisplayName(person) })),
+        [people]
+    );
+    const activeAllocationPersonIds = useMemo(
+        () => new Set(activeAllocationPeople.map((person) => person.id)),
+        [activeAllocationPeople]
+    );
+
     // Import state hook
     const {
         session,
@@ -138,6 +153,7 @@ export function ImportPanel({
         canImport: validPreview
     } = useImportState({
         initialSession: paste?.session,
+        activePersonIds: activeAllocationPersonIds,
         existingTransactions,
         accounts,
         templates,
@@ -217,6 +233,7 @@ export function ImportPanel({
                     description: tx.description,
                     amount: tx.amount,
                     accountId: selectedAccountId,
+                    allocations: tx.allocations,
                     duplicateOf: tx.duplicateOf
                 }));
 
@@ -226,9 +243,14 @@ export function ImportPanel({
             }
 
             // Create transactions in CRDT
-            onCreateTransactions(transactionsToImport, session.fileName, {
+            const result = onCreateTransactions(transactionsToImport, session.fileName, {
                 accountAction: session.accountAction
             });
+
+            if (typeof result !== "string") {
+                setFailure(result.error);
+                return;
+            }
 
             // Auto-save or auto-update template
             // Both CSV and OFX benefit from saved duplicate detection and filter settings
@@ -399,17 +421,13 @@ export function ImportPanel({
             <div className="grid min-w-0 flex-1 grid-cols-1 gap-4 lg:min-h-64 lg:grid-cols-[minmax(0,1fr)_350px] lg:grid-rows-[minmax(0,1fr)]">
                 {/* Split table */}
                 <ImportTable
+                    people={activeAllocationPeople}
                     rawRows={session.rawRows}
                     rawHeaders={session.headers}
                     previewTransactions={previewTransactions}
                     stats={summaryStats}
                     hasHeaders={session.config.formatting.hasHeaders}
-                    columnMappings={Object.fromEntries(
-                        Object.entries(session.config.columnMappings).map(([idx, field]) => [
-                            field,
-                            parseInt(idx, 10)
-                        ])
-                    )}
+                    columnMappings={session.config.columnMappings}
                     showFiltered={showFiltered}
                     onToggleFiltered={handleToggleFiltered}
                     onMapColumn={
@@ -458,6 +476,7 @@ export function ImportPanel({
                     {/* Mapping Tab (CSV only) */}
                     <TabsContent value="mapping">
                         <MappingTab
+                            people={activeAllocationPeople}
                             availableHeaders={session.headers}
                             dataRows={session.rawRows.slice(
                                 session.config.formatting.hasHeaders ? 1 : 0

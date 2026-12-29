@@ -242,6 +242,8 @@ export interface PreviewTransaction {
     description: string;
     /** Amount in minor units */
     amount: MoneyMinorUnits;
+    /** Explicit per-person percentages, omitted when no split is supplied. */
+    allocations?: Readonly<Record<string, number>>;
     /** Current status */
     status: PreviewTransactionStatus;
     /** ID of existing transaction this duplicates, if any */

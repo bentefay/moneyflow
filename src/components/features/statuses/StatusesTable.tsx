@@ -12,6 +12,7 @@ import { Temporal } from "temporal-polyfill";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { useNewRowsFirst } from "@/hooks/use-new-rows-first";
 import { useVaultAction, useVaultSelector } from "@/lib/crdt/context";
 import { getAllTransactions } from "@/lib/crdt/queries";
 import type { Status, StatusInput } from "@/lib/crdt/schema";
@@ -31,6 +32,7 @@ export interface StatusesTableProps {
  * Statuses table component with creation and management.
  */
 export function StatusesTable({ className }: StatusesTableProps) {
+    const { pin, orderRows } = useNewRowsFirst();
     const [isCreating, setIsCreating] = useState(false);
     const [newName, setNewName] = useState("");
     const [newBehavior, setNewBehavior] = useState<StatusBehavior | undefined>(undefined);
@@ -93,14 +95,15 @@ export function StatusesTable({ className }: StatusesTableProps) {
 
     // Sort statuses: default first, then alphabetically
     const sortedStatuses = useMemo(() => {
-        return [...activeStatuses].sort((a, b) => {
+        const sorted = [...activeStatuses].sort((a, b) => {
             // Default status first
             if (a.isDefault && !b.isDefault) return -1;
             if (!a.isDefault && b.isDefault) return 1;
             // Then alphabetically
             return a.name.localeCompare(b.name);
         });
-    }, [activeStatuses]);
+        return orderRows(sorted);
+    }, [activeStatuses, orderRows]);
 
     // Compute which statuses have transactions
     const statusesWithTransactions = useMemo(() => {
@@ -132,10 +135,11 @@ export function StatusesTable({ className }: StatusesTableProps) {
 
         updateVault({ type: "add", id, data: statusData as Partial<StatusInput> });
 
+        pin(id);
         setNewName("");
         setNewBehavior(undefined);
         setIsCreating(false);
-    }, [newName, newBehavior, updateVault]);
+    }, [newName, newBehavior, updateVault, pin]);
 
     // Handle canceling creation
     const handleCancelCreate = useCallback(() => {

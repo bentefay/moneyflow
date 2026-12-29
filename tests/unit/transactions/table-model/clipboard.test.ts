@@ -137,8 +137,6 @@ describe("what a copied cell says", () => {
                 rowId: "tx-0"
             }
         );
-        // An unstored allocation renders as an em dash in the cell. An em dash in a spreadsheet is
-        // a string, so it would poison a column of numbers.
         expect(transactionSelectionAsClipboardPayload(table).text).toBe("");
     });
 });

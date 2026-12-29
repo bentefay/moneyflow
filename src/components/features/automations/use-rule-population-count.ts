@@ -28,13 +28,14 @@ export interface RulePopulationCandidate {
     readonly replaceExceptions: boolean;
     readonly retained?: ReadonlySet<string>;
     readonly reachOnly?: boolean;
+    readonly reapply?: boolean;
 }
 
 export function previewReach(
     rule: FieldRule,
     rules: readonly FieldRule[],
     rows: readonly RulePopulationTransaction[],
-    replace: boolean,
+    replace: boolean | "reapply",
     removedTagIds: readonly string[] = [],
     exclude?: string,
     reachOnly?: FieldRule
@@ -71,14 +72,14 @@ export function previewReach(
             .map((candidate) => String(candidate.id))
     );
     if (exclude) excluded.add(exclude);
-    if (replace) for (const exception of exceptions) excluded.add(exception.id);
+    if (replace === true) for (const exception of exceptions) excluded.add(exception.id);
     const transactions =
         reachOnly == null
             ? covered
             : covered.filter(
                   (row) =>
                       !ruleGoverns(reachOnly, row.subject) ||
-                      (replace &&
+                      (replace === true &&
                           exceptions.some((exception) => ruleGoverns(exception, row.subject)))
               );
     return {
@@ -86,7 +87,7 @@ export function previewReach(
             rule,
             rules,
             transactions,
-            excludedRuleIds: excluded,
+            excludedRuleIds: replace === "reapply" ? undefined : excluded,
             removedTagIds,
             scope: "all",
             referenceDate: null
@@ -101,11 +102,20 @@ export function useRulePopulationCount({
 }: {
     readonly candidate: RulePopulationCandidate | null;
 }) {
-    const rules = useActiveFieldRules(candidate?.retained);
+    const rules = useActiveFieldRules(
+        candidate?.retained,
+        candidate?.reapply ? candidate.id : undefined
+    );
     const rows = useRulePopulation();
     return useMemo(() => {
         if (!candidate) return undefined;
         const previous = rules.find((rule) => rule.id === candidate.id);
+        if (candidate.reapply) {
+            // Reapplying a saved rule never displaces a competing rule, even in a shared slot.
+            return previous == null
+                ? { count: 0, exceptions: 0, narrower: 0 }
+                : previewReach(previous, rules, rows, "reapply");
+        }
         if (candidate.reach.kind === "transactions" && previous?.reach.kind !== "transactions")
             return { count: 0, exceptions: 0, narrower: 0 };
         const reach: RuleReach =

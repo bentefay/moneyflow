@@ -40,6 +40,7 @@
         "date-fns": "4.4.0",
         "decimal.js": "10.6.0",
         "idb": "8.0.4",
+        "immer": "10.2.0",
         "libsodium-wrappers": "0.9.0",
         "lodash-es": "4.18.1",
         "loro-crdt": "1.21.3",

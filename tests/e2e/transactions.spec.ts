@@ -248,7 +248,7 @@ test.describe("Transactions", () => {
         const scrollContainer = page.getByTestId("transaction-table").locator("..");
 
         await expect(page.getByText("Grid Person 00 %", { exact: true })).toBeVisible();
-        await expect(allocationDisplay).toContainText("—");
+        await expect(allocationDisplay).toHaveAccessibleDescription(/^Explicit: not stored/);
         await expect(allocationCell).toHaveAttribute("data-cell", /^allocation:/);
         expect(await scrollContainer.evaluate((element) => element.scrollWidth)).toBeGreaterThan(
             await scrollContainer.evaluate((element) => element.clientWidth)
@@ -265,7 +265,7 @@ test.describe("Transactions", () => {
         expect(Date.now() - startedAt).toBeLessThan(2_000);
 
         await page.getByRole("button", { name: "Undo" }).click();
-        await expect(allocationCell).toContainText("—");
+        await expect(allocationCell).toHaveText(/^Explicit: not stored/);
         await page.getByRole("button", { name: "Redo" }).click();
         await expect(allocationCell).toContainText("-35.125%");
 
@@ -340,6 +340,34 @@ test.describe("Transactions", () => {
         }
     });
 
+    test("amount tint distinguishes positive and negative amounts and leaves zero neutral", async ({
+        page
+    }) => {
+        await createNewIdentity(page);
+        await goToTransactions(page);
+        for (const [description, amount] of [
+            ["Rent", "-1000"],
+            ["Cafe", "-10"],
+            ["Refund", "10"],
+            ["Zero", "0"]
+        ] as const) {
+            await createTestTransaction(page, { description, amount });
+        }
+        await page.mouse.move(0, 0);
+        await transactionGridCell(page.getByRole("row", { name: /Rent/ }), "description").click();
+        const background = (name: RegExp) =>
+            transactionGridCell(page.getByRole("row", { name }), "amount").evaluate(
+                (el) => getComputedStyle(el).backgroundColor
+            );
+        const rent = await background(/Rent/);
+        const cafe = await background(/Cafe/);
+        const refund = await background(/Refund/);
+        expect(await paintsNothing(page, await background(/Zero/))).toBe(true);
+        for (const value of [rent, cafe, refund])
+            expect(await paintsNothing(page, value)).toBe(false);
+        expect(new Set([rent, cafe, refund]).size).toBe(3);
+    });
+
     test("mobile inspector opens the selected section and preserves the note", async ({ page }) => {
         await page.setViewportSize({ width: 393, height: 852 });
         await createNewIdentity(page);
@@ -351,9 +379,15 @@ test.describe("Transactions", () => {
         const inspector = await openTransactionInspector(page);
         const notesTab = inspector.getByRole("tab", { name: "Notes", exact: true });
         await notesTab.press("Enter");
-        await expect(inspector).toContainText("Market");
+        await expect(inspector.getByText("Market", { exact: true })).toHaveCount(0);
         const notes = inspector.getByTestId("notes-editable");
+        const height = () => notes.evaluate((el) => el.getBoundingClientRect().height);
+        const initialHeight = await height();
+        expect(initialHeight).toBeLessThan(48);
+        await notes.fill("Weekly shop\nSplit the groceries\nKeep the receipt");
+        await expect.poll(height).toBeGreaterThan(initialHeight + 25);
         await notes.fill("Weekly shop");
+        await expect.poll(height).toBe(initialHeight);
         await inspector.getByRole("button", { name: "Collapse inspector" }).click();
         await inspector.getByRole("tab", { name: "Automation", exact: true }).click();
         await expect(notes).toBeHidden();
@@ -384,7 +418,7 @@ test.describe("Transactions", () => {
         };
         await expectAligned();
         await page.getByTestId("add-transaction-button").click();
-        await expect(header).toContainText("No description");
+        await expect(header).not.toContainText("No description");
         await expectAligned();
     });
 
@@ -496,9 +530,9 @@ test.describe("Transactions", () => {
             await expect(paletteButton).toContainText(
                 process.platform === "darwin" ? "⌘K" : "Ctrl+K"
             );
-            await paletteButton.hover();
-            await expect(page.getByTestId("shortcut-tooltip").first()).toContainText(
-                process.platform === "darwin" ? "⌘K" : "Ctrl+K"
+            await expect(paletteButton).toHaveAttribute(
+                "aria-keyshortcuts",
+                process.platform === "darwin" ? "Meta+K" : "Control+K"
             );
             await paletteButton.click();
             await expect(palette).toBeVisible();
@@ -518,7 +552,7 @@ test.describe("Transactions", () => {
             await expect(cheatSheet).toHaveCount(0, { timeout: 3_000 });
             await search.fill("");
 
-            // Every control with a shortcut names it in its tooltip.
+            // The Add button shows its shortcut on hover.
             await page.getByTestId("add-transaction-button").hover();
             await expect(page.getByTestId("shortcut-tooltip").first()).toContainText(
                 process.platform === "darwin" ? "⌥N" : "Alt+N"
@@ -1785,14 +1819,21 @@ test.describe("Transactions", () => {
                 const row = page.locator('[data-testid="transaction-row"]').first();
                 const tagsCell = row.locator('[data-cell="tags"]');
                 await page.getByRole("option", { name: "Groceries" }).click();
-                await expect(row.getByTestId("tags-editable")).toContainText("Groceries");
+                await expect(
+                    tagsCell.getByRole("button", { name: "Remove Groceries" })
+                ).toBeVisible();
+                const pill = tagsCell.locator("[data-tag-pill]");
+                const colour = await pill.evaluate((el) => getComputedStyle(el).backgroundColor);
+                expect(await paintsNothing(page, colour)).toBe(false);
 
                 await row
                     .locator('[role="gridcell"][data-cell="description"]')
                     .click({ position: { x: 2, y: 2 } });
 
                 await expect(tagsCell).toHaveAttribute("data-cell-content", "display");
-                await expect(tagsCell).toContainText("Groceries");
+                await expect(pill).toHaveText("Groceries");
+                await expect(pill).toHaveCSS("background-color", colour);
+                await expect(tagsCell.getByRole("button")).toHaveCount(0);
             });
         });
 
@@ -2177,7 +2218,7 @@ test.describe("Transactions", () => {
                 await page.keyboard.type("x");
                 await expect(allocationInput(otherRow)).toHaveValue("x");
                 await page.keyboard.press("ArrowRight");
-                await expect(allocationCell(otherRow)).toHaveText(/^—/);
+                await expect(allocationCell(otherRow)).toHaveText(/^Explicit: not stored/);
                 await expect(amountCell(otherRow).getByTestId("amount-editable")).toBeFocused();
                 await page.keyboard.press("Escape");
                 await expect(amountCell(otherRow)).toBeFocused();
@@ -2983,66 +3024,80 @@ test.describe("Transactions", () => {
                 toggleCheckbox(rows.nth(index).getByTestId("row-checkbox").getByRole("checkbox"));
             const trigger = page.getByTestId("bulk-edit-tags-button");
             const panel = page.getByRole("group", { name: "Edit tags" });
-            const apply = async (
-                mode: "add" | "remove" | "replace" | "clear",
-                ...names: string[]
-            ) => {
-                await trigger.click();
-                await expect(panel.getByRole("button", { name: /^add$/i })).toHaveAttribute(
-                    "aria-pressed",
-                    "true"
-                );
-                if (mode !== "add")
-                    await panel.getByRole("button", { name: new RegExp(`^${mode}$`, "i") }).click();
-                for (const name of names) await panel.getByRole("checkbox", { name }).check();
-                await panel
-                    .getByRole("button", { name: mode === "clear" ? "Clear all tags" : "Apply" })
-                    .click();
+            const search = panel.getByRole("textbox", { name: "Search tags" });
+            const button = (name: string) => panel.getByRole("button", { name, exact: true });
+            const stage = async (name: string) => {
+                await search.fill(name);
+                await search.press("Enter");
             };
 
-            await test.step("the picker explains how to create the first tag", async () => {
+            await test.step("create tags inline without leaving the selection", async () => {
                 await select(0);
                 await trigger.click();
-                await expect(panel).toContainText("Create a tag");
-                await trigger.click();
-                await goToTags(page);
-                for (const name of ["Personal", "Travel", "Meals"]) await createTag(page, { name });
-                await goToTransactions(page);
+                await stage("Personal");
+                await stage("Travel");
+                await search.fill(" personal ");
+                await expect(panel.getByTestId("create-tag-button")).toHaveCount(0);
+                await search.clear();
+                await button("Apply").click();
+                await expect(tags(0)).toContainText("Personal");
+                await expect(tags(0)).toContainText("Travel");
             });
 
-            await test.step("adding multiple tags keeps existing tags on each selected row", async () => {
-                await select(0);
-                await apply("add", "Personal");
+            await test.step("show partial counts, cancel creation and preserve mixed tags", async () => {
                 await select(1);
-                await expect(page.getByText(/2 selected/i).first()).toBeVisible();
-                await apply("add", "Travel", "Meals");
+                await trigger.click();
+                await expect(panel.getByText("1 of 2")).toHaveCount(2);
+                await stage("Cancelled");
+                await button("Cancel").click();
+                await trigger.click();
+                await expect(panel.getByText("Cancelled")).toHaveCount(0);
+                await button("Add Travel to all").click();
+                await stage("Meals");
+                await button("Apply").click();
                 await expect(tags(0)).toContainText("Personal");
                 for (const name of ["Travel", "Meals"]) {
                     await expect(tags(0)).toContainText(name);
                     await expect(tags(1)).toContainText(name);
                 }
                 await expect(tags(1)).not.toContainText("Personal");
-                await expect(tags(2)).toContainText("Add tags");
+                await expect(tags(2)).toHaveText("");
             });
 
-            await test.step("undo and redo restore the whole batch together", async () => {
+            await test.step("undo and redo include the new tag and all assignments", async () => {
                 await page.getByRole("button", { name: "Undo", exact: true }).click();
-                await expect(tags(0)).toHaveText("Personal");
-                await expect(tags(1)).toContainText("Add tags");
+                await expect(tags(0)).not.toContainText("Meals");
+                await expect(tags(1)).toHaveText("");
+                await trigger.click();
+                await expect(panel.getByText("Meals")).toHaveCount(0);
+                await button("Cancel").click();
                 await page.getByRole("button", { name: "Redo", exact: true }).click();
-                await expect(tags(0)).toContainText("Travel");
-                await expect(tags(1)).toContainText("Travel");
+                await expect(tags(1)).toContainText("Meals");
             });
 
-            await test.step("remove only chosen tags, replace and clear", async () => {
-                await apply("remove", "Travel");
+            await test.step("remove shared and partial tags, reset, replace and clear", async () => {
+                await trigger.click();
+                await button("Remove Personal from all").click();
+                await button("Reset Personal").click();
+                await button("Remove Travel from all").click();
+                await button("Apply").click();
                 await expect(tags(0)).toContainText("Personal");
                 await expect(tags(0)).not.toContainText("Travel");
                 await expect(tags(1)).toHaveText("Meals");
-                await apply("replace", "Travel");
+                await trigger.click();
+                await button("Remove Personal from all").click();
+                await button("Add Travel to all").click();
+                await button("Apply").click();
+                await expect(tags(0)).not.toContainText("Personal");
+                await trigger.click();
+                await button("Clear all tags").click();
+                await stage("Travel");
+                await button("Apply").click();
                 for (const index of [0, 1]) await expect(tags(index)).toHaveText("Travel");
-                await apply("clear");
-                for (const index of [0, 1, 2]) await expect(tags(index)).toContainText("Add tags");
+                await trigger.click();
+                await button("Clear all tags").click();
+                await button("Apply").click();
+                for (const index of [0, 1, 2]) await expect(tags(index)).toHaveText("");
             });
         });
 
@@ -3307,7 +3362,7 @@ test.describe("Transactions", () => {
             const accountCell = row.locator('[role="gridcell"][data-cell="account"]');
 
             for (const theme of ["light", "dark"] as const) {
-                await test.step(`${theme} theme rests with no fill on any data cell`, async () => {
+                await test.step(`${theme} theme reserves resting fill for nonzero amounts`, async () => {
                     await page.emulateMedia({ colorScheme: theme });
                     // The row keeps its own resting paint only while nothing is hovered or focused,
                     // so park the pointer and the caret clear of the grid before measuring.
@@ -3317,7 +3372,7 @@ test.describe("Transactions", () => {
                     // A cell that was just hovered or focused fades its fill out over
                     // `transition-colors`, so every resting reading polls to the settled paint
                     // rather than sampling a mid-transition frame.
-                    const expectRestsClean = async (
+                    const expectRestingFill = async (
                         cell: import("@playwright/test").Locator,
                         label: string
                     ) => {
@@ -3329,13 +3384,13 @@ test.describe("Transactions", () => {
                                 },
                                 { message: `${label} resting fill in ${theme}` }
                             )
-                            .toBe(true);
+                            .toBe(label !== "amount");
                     };
 
                     for (const column of RESTING_CHROME_COLUMNS) {
                         const cell = row.locator(`[role="gridcell"][data-cell="${column}"]`);
                         await expect(cell).toHaveAttribute("data-cell-content", "display");
-                        await expectRestsClean(cell, column);
+                        await expectRestingFill(cell, column);
                         expect(
                             hasNoShadowExtent((await readCellPaint(cell)).boxShadow),
                             `${column} resting shadow in ${theme}`
@@ -3351,7 +3406,7 @@ test.describe("Transactions", () => {
                         .locator('[role="gridcell"][data-cell^="allocation:"]')
                         .first();
                     await expect(percentageCell).toHaveAttribute("data-cell-content", "display");
-                    await expectRestsClean(percentageCell, "percentage");
+                    await expectRestingFill(percentageCell, "percentage");
                 });
 
                 await test.step(`${theme} theme keeps square contiguous spreadsheet rules`, async () => {
@@ -3587,6 +3642,18 @@ test.describe("Transactions", () => {
                     await expect(amountCell).toHaveAttribute("data-cell-content", "display");
                 });
             }
+
+            await test.step("dark filters and grid cells share one subdued focus colour", async () => {
+                const search = page.getByTestId("search-filter");
+                await search.focus();
+                const edge = await search.evaluate((el) => getComputedStyle(el).borderColor);
+                expect(edge).not.toBe(await search.evaluate((el) => getComputedStyle(el).color));
+                await accountCell.focus();
+                await expect(page.getByTestId("cell-selection-outline")).toHaveCSS(
+                    "outline-color",
+                    edge
+                );
+            });
 
             await page.emulateMedia({ colorScheme: "light" });
         });
@@ -4170,14 +4237,16 @@ test.describe("Transactions", () => {
                 if (box == null) throw new Error("remove button is not laid out");
                 await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
 
-                await expect(tagsEditor).not.toContainText(tagName);
+                await expect(tagsEditor).toHaveText("");
+                await expect(tagsEditor.getByRole("button", { name: "Add tags" })).toBeVisible();
                 await expect(row.getByRole("button", { name: `Remove ${tagName}` })).toHaveCount(0);
                 await expect(searchInput).toBeVisible();
                 await searchInput.press("Escape");
                 await expect(tagsCell).toHaveAttribute("data-cell-content", "display");
                 await expect(tagsCell).toBeFocused();
                 await expect(tagsEditor).toHaveCount(0);
-                await expect(tagsCell).toContainText("Add tags...");
+                await expect(tagsCell).toHaveText("");
+                await expect(tagsCell).toHaveAccessibleDescription("No tags");
             });
         });
     });

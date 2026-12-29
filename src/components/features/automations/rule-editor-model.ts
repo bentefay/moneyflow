@@ -293,7 +293,7 @@ function parseOutputs(
     stored?: RuleEditorOutputsDraft
 ): FieldRuleOutputsInput {
     if (draftOutputFields({ outputs: draft }).length === 0) {
-        errors.outputs = "Add at least one output.";
+        errors.outputs = "Add at least one action.";
         return {};
     }
     const outputs: Mutable<FieldRuleOutputsInput> = {};

@@ -121,7 +121,7 @@ export function SearchFilter({
                 data-testid="search-filter"
                 className={cn(
                     "w-full rounded-md border py-2 pr-8 pl-9 text-sm",
-                    "focus:border-primary focus:ring-primary focus:ring-2 focus:outline-none",
+                    "focus:filter-ring focus:border-primary dark:focus:border-ring",
                     "placeholder:text-muted-foreground"
                 )}
             />

@@ -91,10 +91,12 @@ export interface TransactionRuleWorkflow {
     readonly resetDraft: () => void;
     /** Update the rule, then apply at the draft's scope. True when the update was written. */
     readonly save: () => boolean;
+    readonly reapply?: () => boolean;
     /** Soft-delete the rule. True when it was deleted. */
     readonly remove: () => boolean;
     /** Split `field` into a new rule with the same conditions. True when both were written. */
     readonly split: (field: RuleField) => boolean;
+    readonly combine: (field: RuleField, hostId: string) => boolean;
     /** Apply every winning rule to this one transaction, without linking it to any rule. */
     readonly applyThis: () => void;
 }
@@ -112,8 +114,8 @@ export function useTransactionRuleWorkflow(params: {
     const options = useRuleEditorOptions();
     const currencyCode = useTransactionCurrencyCode(accountId);
     const { remembered, remember } = useRememberedRuleChoice();
-    const { remove, split } = useFieldRuleActions();
-    const { setReach } = useFieldRuleReachActions();
+    const { remove, split, moveOutput } = useFieldRuleActions();
+    const { setReach, reapply } = useFieldRuleReachActions();
     const applyToTransaction = useApplyFieldRulesToTransaction();
 
     const [draftOverride, setDraftOverride] = useState<RuleEditorDraft | null>(null);
@@ -126,6 +128,7 @@ export function useTransactionRuleWorkflow(params: {
     );
     const draft = draftOverride ?? baselineDraft;
 
+    const unchanged = !draft.replaceExceptions && draftRuleContentEquals(draft, baselineDraft);
     const reachOnly = draftRuleContentEquals(
         { ...draft, reach: baselineDraft.reach, reachDate: baselineDraft.reachDate },
         baselineDraft
@@ -141,10 +144,11 @@ export function useTransactionRuleWorkflow(params: {
                   reach,
                   replaceExceptions: draft.replaceExceptions,
                   retained: params.retained,
-                  reachOnly
+                  reachOnly,
+                  reapply: unchanged
               }
             : null;
-    }, [currencyCode, draft, rule.descriptionText, rule.id, params.retained, reachOnly]);
+    }, [currencyCode, draft, rule.descriptionText, rule.id, params.retained, reachOnly, unchanged]);
     const population = useRulePopulationCount({ candidate: populationCandidate });
 
     const resetDraft = useCallback(() => {
@@ -232,8 +236,33 @@ export function useTransactionRuleWorkflow(params: {
         addOutput,
         resetDraft,
         save,
+        reapply: unchanged
+            ? () => {
+                  const result = reapply({ id: rule.id, retainedRuleIds: params.retained });
+                  if (!result.ok) {
+                      setErrors(mutationErrorToFieldErrors(result.error));
+                      return false;
+                  }
+                  resetDraft();
+                  return true;
+              }
+            : undefined,
         remove: removeRule,
         split: splitRule,
+        combine: (field, hostId) => {
+            const result = moveOutput({
+                sourceId: rule.id,
+                hostId,
+                field,
+                deletedAtEpochMs: Date.now()
+            });
+            if (!result.ok) {
+                setErrors(mutationErrorToFieldErrors(result.error));
+                return false;
+            }
+            resetDraft();
+            return true;
+        },
         applyThis
     };
 }

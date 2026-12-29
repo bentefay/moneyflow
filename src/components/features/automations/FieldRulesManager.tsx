@@ -6,6 +6,7 @@
  * Save applies the chosen reach in a single vault action after previewing changes.
  */
 
+import { ChevronDown } from "lucide-react";
 import { useRef, useState } from "react";
 import { Temporal } from "temporal-polyfill";
 
@@ -93,7 +94,7 @@ export function FieldRulesManager({ className }: FieldRulesManagerProps): React.
     const remembered = useUserAutomationChoice(pubkeyHash);
 
     const { remove, split } = useFieldRuleActions();
-    const { setReach, createAndApply } = useFieldRuleReachActions();
+    const { setReach, createAndApply, reapply } = useFieldRuleReachActions();
     const persistPreference = usePersistAutomationPreference();
 
     const currencyCode = preferences?.defaultCurrency ?? "USD";
@@ -140,6 +141,11 @@ export function FieldRulesManager({ className }: FieldRulesManagerProps): React.
 
     const storedDraft =
         selectedRule == null ? null : draftFromRule(selectedRule, currencyCode, remembered);
+    const unchanged =
+        draft != null &&
+        storedDraft != null &&
+        !draft.replaceExceptions &&
+        draftRuleContentEquals(draft, storedDraft);
     const reachOnly =
         draft != null &&
         storedDraft != null &&
@@ -158,6 +164,7 @@ export function FieldRulesManager({ className }: FieldRulesManagerProps): React.
             write: validation.value,
             reach,
             reachOnly,
+            reapply: unchanged,
             replaceExceptions: draft.replaceExceptions
         };
     };
@@ -204,6 +211,19 @@ export function FieldRulesManager({ className }: FieldRulesManagerProps): React.
         const choice = rememberedChoiceFromDraft(draft, remembered);
         if (pubkeyHash != null) persistPreference({ pubkeyHash, choice });
         openRule(result.value.rule, choice);
+    };
+
+    const handleReapply = () => {
+        if (target?.mode !== "edit" || !unchanged) return;
+        const result = reapply({ id: target.ruleId });
+        if (!result.ok) {
+            setErrors(mutationErrorToFieldErrors(result.error));
+            return;
+        }
+        const { rejected } = countOutcomes(result.value.entries);
+        setStatus(
+            `Reapplied. ${result.value.appliedCount} transactions updated, ${rejected} rejected.`
+        );
     };
 
     const handleDelete = (ruleId: string): void => {
@@ -277,26 +297,26 @@ export function FieldRulesManager({ className }: FieldRulesManagerProps): React.
     return (
         <Catalog
             wide
-            className={cn("@container", className)}
+            className={cn("@container space-y-3", className)}
             title="Automations"
             description="Apply rules to exact bank descriptions. More specific matches by account or amount take priority."
             action="New rule"
             actionTestId="new-rule-btn"
             onCreate={target?.mode === "create" ? undefined : openCreate}
         >
-            {rules.length > 0 && (
-                <p className="text-muted-foreground text-sm">
-                    {rules.length} active rule{rules.length === 1 ? "" : "s"}.
-                </p>
-            )}
-            {status == null ? null : (
-                <p
-                    className="text-muted-foreground text-sm"
-                    data-testid="apply-summary"
-                    role="status"
-                >
-                    {status}
-                </p>
+            {(rules.length > 0 || status != null) && (
+                <div className="text-muted-foreground flex flex-wrap items-baseline gap-x-4 gap-y-1 text-sm">
+                    {rules.length > 0 && (
+                        <p className="text-foreground font-medium tabular-nums">
+                            {rules.length} active rule{rules.length === 1 ? "" : "s"}
+                        </p>
+                    )}
+                    {status != null && (
+                        <p data-testid="apply-summary" role="status">
+                            {status}
+                        </p>
+                    )}
+                </div>
             )}
 
             <div className="grid grid-cols-1 gap-4 @2xl:grid-cols-[min(42%,calc(100%-26rem))_minmax(0,1fr)]">
@@ -307,7 +327,7 @@ export function FieldRulesManager({ className }: FieldRulesManagerProps): React.
                 ) : (
                     <div
                         aria-label="Automation rules"
-                        className="bg-background min-w-0 divide-y self-start overflow-hidden rounded-lg border"
+                        className="bg-card min-w-0 divide-y self-start overflow-hidden rounded-xl border"
                         data-testid="rule-list"
                     >
                         {REACH_GROUPS.map((kind) => {
@@ -327,7 +347,7 @@ export function FieldRulesManager({ className }: FieldRulesManagerProps): React.
                                                 <button
                                                     aria-current={selected ? "true" : undefined}
                                                     className={cn(
-                                                        "hover:bg-accent focus-visible:ring-ring/50 grid w-full cursor-pointer gap-1 px-4 py-3 text-left outline-none focus-visible:ring-[3px] focus-visible:ring-inset",
+                                                        "hover:bg-accent focus-visible:ring-ring/50 grid w-full cursor-pointer gap-1 p-3 text-left transition-colors outline-none focus-visible:ring-[3px] focus-visible:ring-inset sm:px-4",
                                                         selected &&
                                                             "bg-violet-500/10 shadow-[inset_3px_0_var(--color-violet-500)] hover:bg-violet-500/15"
                                                     )}
@@ -339,7 +359,7 @@ export function FieldRulesManager({ className }: FieldRulesManagerProps): React.
                                                     }}
                                                     type="button"
                                                 >
-                                                    <span className="text-sm wrap-anywhere">
+                                                    <span className="text-sm font-medium wrap-anywhere">
                                                         {ruleConditionsLabel(
                                                             rule,
                                                             options.accounts,
@@ -359,15 +379,19 @@ export function FieldRulesManager({ className }: FieldRulesManagerProps): React.
                                 </ul>
                             );
                             return kind === "transactions" ? (
-                                <details key={kind}>
-                                    <summary className="bg-muted/30 min-h-[44px] cursor-pointer px-4 py-3 text-sm font-medium">
+                                <details key={kind} className="group">
+                                    <summary className="bg-muted/50 hover:bg-muted focus-visible:ring-ring/50 flex min-h-[44px] cursor-pointer list-none items-center justify-between gap-2 p-3 text-sm font-medium outline-none focus-visible:ring-[3px] focus-visible:ring-inset sm:px-4 [&::-webkit-details-marker]:hidden">
                                         {label} ({group.length})
+                                        <ChevronDown
+                                            aria-hidden="true"
+                                            className="text-muted-foreground size-4 shrink-0 group-open:rotate-180"
+                                        />
                                     </summary>
                                     {items}
                                 </details>
                             ) : (
                                 <section key={kind}>
-                                    <h3 className="bg-muted/30 px-4 py-3 text-sm font-medium">
+                                    <h3 className="bg-muted/50 p-3 text-sm font-medium sm:px-4">
                                         {label} ({group.length})
                                     </h3>
                                     {items}
@@ -379,7 +403,7 @@ export function FieldRulesManager({ className }: FieldRulesManagerProps): React.
 
                 <div
                     ref={editorRef}
-                    className="bg-background min-w-0 rounded-lg border p-3 sm:p-5 [&_button:not([role=radio],[role=checkbox])]:min-h-[44px]"
+                    className="bg-card min-w-0 rounded-xl border p-3 sm:p-4 [&_button:not([role=radio],[role=checkbox])]:min-h-[44px]"
                 >
                     {draft != null && target != null ? (
                         <RuleEditor
@@ -396,6 +420,7 @@ export function FieldRulesManager({ className }: FieldRulesManagerProps): React.
                             mode={target.mode}
                             onAddOutput={handleAddOutput}
                             onApply={handleApply}
+                            onReapply={unchanged ? handleReapply : undefined}
                             onCancel={closeEditor}
                             onDelete={
                                 target.mode === "edit"
@@ -414,7 +439,7 @@ export function FieldRulesManager({ className }: FieldRulesManagerProps): React.
                             title={editorTitle}
                         />
                     ) : (
-                        <div className="flex h-full max-h-56 min-h-20 flex-col items-center justify-center gap-2 text-center @2xl:min-h-40">
+                        <div className="flex h-full max-h-72 min-h-20 flex-col items-center justify-center gap-1 text-center @2xl:min-h-40">
                             <h2 className="font-semibold">Rule details</h2>
                             <p className="text-muted-foreground text-sm">
                                 {rules.length === 0

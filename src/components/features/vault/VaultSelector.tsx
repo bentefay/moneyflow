@@ -127,7 +127,7 @@ export function VaultSelector({
                 onClick={() => setIsOpen(!isOpen)}
                 className={cn(
                     "flex h-8 w-8 cursor-pointer items-center justify-center rounded-full text-sm font-semibold transition-all",
-                    "hover:ring-ring focus:ring-ring hover:ring-2 hover:ring-offset-2 focus:ring-2 focus:ring-offset-2 focus:outline-none",
+                    "hover:ring-ring focus:ring-ring dark:ring-offset-background hover:ring-2 hover:ring-offset-2 focus:ring-2 focus:ring-offset-2 focus:outline-none",
                     vaultColor.bg,
                     vaultColor.text,
                     isLoading && "cursor-wait opacity-50"
@@ -168,7 +168,7 @@ export function VaultSelector({
                 onClick={() => setIsOpen(!isOpen)}
                 className={cn(
                     "flex cursor-pointer items-center gap-2 rounded-md border px-3 py-2 text-sm font-medium",
-                    "hover:bg-accent focus:ring-ring focus:ring-2 focus:ring-offset-2 focus:outline-none",
+                    "hover:bg-accent dark:ring-offset-background focus:ring-ring focus:ring-2 focus:ring-offset-2 focus:outline-none",
                     isLoading && "cursor-wait opacity-50",
                     classNames?.button
                 )}

@@ -78,6 +78,8 @@ export {
     type FieldRuleApplicationValue,
     foldFieldRuleIntoHost,
     type FoldFieldRuleIntoHostInput,
+    reapplyFieldRule,
+    type ReapplyFieldRuleInput,
     removeTransactionsFromRuleReach,
     type RuleReachChange,
     type SetFieldRuleReachInput,

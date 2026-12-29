@@ -319,8 +319,8 @@ test.describe("Pending rule reach", () => {
             await expect(firstMe).toBeFocused();
             await page.keyboard.press("Backspace");
 
-            await expect(firstMe).toContainText("—");
-            await expect(secondMe).toContainText("—");
+            await expect(firstMe).toHaveText(/^Explicit: not stored/);
+            await expect(secondMe).toHaveText(/^Explicit: not stored/);
             // Alex's 40% is left, which a one-cell edit would turn into a proposal.
             await expect(proposal).toHaveCount(0, { timeout: 3_000 });
 
@@ -336,7 +336,7 @@ test.describe("Pending rule reach", () => {
             await page.keyboard.press("Delete");
 
             await expect(meCell).toHaveAttribute("data-cell-content", "display");
-            await expect(meCell).toContainText("—");
+            await expect(meCell).toHaveText(/^Explicit: not stored/);
             await expect(proposal).toBeVisible();
         });
     });

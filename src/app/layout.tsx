@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 
 import { TRPCProvider } from "@/components/providers/trpc-provider";
+import { UnlockTransitionProvider } from "@/components/providers/unlock-transition";
 import { ToastProvider } from "@/components/ui/toast";
 
 import "./globals.css";
@@ -33,7 +34,9 @@ export default function RootLayout({
                 className={`${geistSans.variable} ${geistMono.variable} bg-background min-h-screen antialiased`}
             >
                 <TRPCProvider>
-                    <ToastProvider>{children}</ToastProvider>
+                    <ToastProvider>
+                        <UnlockTransitionProvider>{children}</UnlockTransitionProvider>
+                    </ToastProvider>
                 </TRPCProvider>
             </body>
         </html>

@@ -44,7 +44,7 @@ export interface TagOption {
     color?: string;
 }
 
-function normalizeTagName(name: string): string {
+export function normalizeTagName(name: string): string {
     return name.trim().toLowerCase();
 }
 
@@ -105,15 +105,15 @@ export interface InlineEditableTagsProps {
 }
 
 /**
- * Tag pill component with remove button.
+ * Only the editor supplies a removal action.
  */
-function TagPill({
+export function TagPill({
     tag,
     onRemove,
     disabled
 }: {
     tag: TagOption;
-    onRemove: () => void;
+    onRemove?: () => void;
     disabled?: boolean;
 }) {
     const bgColor = tag.color ?? DEFAULT_TAG_COLOR;
@@ -123,12 +123,14 @@ function TagPill({
         <span
             className={cn(
                 "relative inline-flex shrink-0 items-center gap-1 rounded-full px-2 py-0.5 text-xs font-medium",
+                onRemove == null && "max-w-full",
                 disabled && "opacity-50"
             )}
+            data-tag-pill
             style={{ backgroundColor: bgColor, color: textColor }}
         >
-            {tag.name}
-            {!disabled && (
+            <span className="truncate">{tag.name}</span>
+            {onRemove && !disabled && (
                 <button
                     type="button"
                     onClick={(e) => {
@@ -426,6 +428,8 @@ export function InlineEditableTags({
             {/* Display area */}
             <div
                 tabIndex={disabled ? -1 : 0}
+                role={selectedTags.length === 0 ? "button" : undefined}
+                aria-label={selectedTags.length === 0 ? "Add tags" : undefined}
                 aria-expanded={isOpen}
                 data-gridcell-interactive
                 data-legacy-edit-activation
@@ -438,18 +442,14 @@ export function InlineEditableTags({
                     disabled && "cursor-not-allowed opacity-50"
                 )}
             >
-                {selectedTags.length === 0 ? (
-                    <span className="text-muted-foreground text-sm">Add tags...</span>
-                ) : (
-                    selectedTags.map((tag) => (
-                        <TagPill
-                            key={tag.id}
-                            tag={tag}
-                            onRemove={() => removeTag(tag.id)}
-                            disabled={disabled}
-                        />
-                    ))
-                )}
+                {selectedTags.map((tag) => (
+                    <TagPill
+                        key={tag.id}
+                        tag={tag}
+                        onRemove={() => removeTag(tag.id)}
+                        disabled={disabled}
+                    />
+                ))}
             </div>
 
             {/* Dropdown - rendered in portal with fixed positioning */}

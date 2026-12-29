@@ -651,7 +651,6 @@ describe("TransactionGridCell", () => {
                         controller={controller}
                         open
                         transaction={{
-                            description: "Transaction 1",
                             id: "transaction-1",
                             notes: ""
                         }}
@@ -985,7 +984,6 @@ describe("TransactionGridCell", () => {
                         controller={controller}
                         open
                         transaction={{
-                            description: "Transaction 1",
                             id: "transaction-1",
                             notes: ""
                         }}

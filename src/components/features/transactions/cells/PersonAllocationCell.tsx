@@ -101,13 +101,11 @@ export function allocationPresentation(
     if (!derivation.ok) return describeDerivationFailure(explicitValue);
 
     const effective = derivation.value.effectiveAllocations[personId] ?? "0";
-    // An explicit 0 is an answered question, so only a blank allocation shows the dash.
-    const display = explicitStored ? (explicitDisplay ?? "Invalid") : "—";
     return {
         description: `${
             explicitStored ? `Explicit: ${explicitDisplay ?? "invalid"}.` : "Explicit: not stored."
         } Effective: ${effective}%. Owner remainder: ${derivation.value.ownerRemainder}%.`,
-        display,
+        display: explicitDisplay ?? "",
         invalid: false
     };
 }
@@ -148,7 +146,7 @@ export function PersonAllocationDisplay({
             aria-describedby={descriptionId}
             aria-invalid={presentation.invalid ? "true" : undefined}
             className={cn(
-                "w-full min-w-0 truncate text-right text-sm tabular-nums",
+                "min-h-5 w-full min-w-0 truncate text-right text-sm tabular-nums",
                 presentation.invalid ? "text-destructive font-medium" : "text-muted-foreground",
                 className
             )}

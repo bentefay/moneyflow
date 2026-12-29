@@ -17,6 +17,7 @@ import { cn } from "@/lib/utils";
 
 export interface AuroraBackgroundProps {
     children?: React.ReactNode;
+    stars?: boolean;
     isAnimating?: boolean;
     intensity?: number;
     variant?: "default" | "success" | "unlocking";
@@ -52,6 +53,7 @@ const ribbons = Array.from({ length: 36 }, (_, i) => {
 
 export function AuroraBackground({
     children,
+    stars = false,
     isAnimating = true,
     intensity = 0.7,
     variant = "default",
@@ -166,8 +168,38 @@ export function AuroraBackground({
                 />
             </div>
 
+            {stars && <StarField />}
             {/* Content */}
             <div className="relative z-10">{children}</div>
         </div>
+    );
+}
+
+// Repeatable positions keep the sky aligned across hydration and the transition.
+const points = Array.from({ length: 180 }, (_, index) => {
+    const sample = (offset: number) => {
+        const seed = Math.imul(index * 4 + offset, 0x9e3779b1);
+        return (Math.imul(seed ^ (seed >>> 16), 0x85ebca6b) >>> 0) / 2 ** 32;
+    };
+    return {
+        x: Math.floor(sample(1) * 1440),
+        y: Math.floor(sample(2) * 900),
+        r: 0.45 + sample(3) * 0.7,
+        opacity: 0.15 + sample(4) * 0.43
+    };
+});
+export function StarField() {
+    return (
+        <svg
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0 size-full text-slate-500 dark:text-sky-100"
+            viewBox="0 0 1440 900"
+            preserveAspectRatio="xMidYMid slice"
+            fill="currentColor"
+        >
+            {points.map(({ x, y, r, opacity }) => (
+                <circle key={x + "-" + y} cx={x} cy={y} r={r} opacity={opacity} />
+            ))}
+        </svg>
     );
 }
