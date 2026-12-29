@@ -24,6 +24,16 @@ description:
 - Reject unresolved dependencies and preserve encrypted pending edits throughout recovery. Keep
   normal synchronization selective and snapshots replaceable.
 
+## Historical recovery
+
+- Keep at most three previous encrypted snapshots per vault alongside the latest snapshot. Only the
+  database trigger writes history. Browser roles have no direct access.
+- During recovery, try earlier snapshots newest first. Import each into a separate document and use
+  its actual version to request missing changes. Include pending local changes and require causal
+  closure before using a replacement.
+- Fall back to the complete verified log if no compatible snapshot remains. Never treat a transport
+  error or denied session as authorization for a bulk recovery.
+
 ## Selective catch-up
 
 - A device can use its decrypted snapshot after pending local edits have been replayed. Display

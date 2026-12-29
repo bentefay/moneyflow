@@ -407,3 +407,71 @@ describe("atomic vault initialization", () => {
         expect(rpc).not.toHaveBeenCalledWith("create_vault_with_genesis", expect.anything());
     });
 });
+
+describe("vault recovery snapshots", () => {
+    it("scopes a delegated read to one live membership and returns only ciphertext and vector", async () => {
+        const input = { vaultId, index: 1 };
+        const { caller } = await signedContext("sync.getRecoverySnapshot", input);
+        const query = {
+            select: vi.fn(() => query),
+            eq: vi.fn(() => query),
+            is: vi.fn(() => query),
+            order: vi.fn(() => query),
+            range: vi.fn(() => query),
+            maybeSingle: async () => ({
+                data: { encrypted_data: wrapper, version_vector: "AA==", vaults: {} },
+                error: null
+            })
+        };
+        from.mockReturnValue(query);
+        await expect(caller.sync.getRecoverySnapshot(input)).resolves.toEqual({
+            encryptedData: wrapper,
+            versionVector: "AA=="
+        });
+        expect(from).toHaveBeenCalledWith("vault_snapshot_history");
+        expect(query.select).toHaveBeenCalledWith(
+            expect.stringContaining("vaults!inner(vault_memberships!inner(")
+        );
+        expect(query.eq).toHaveBeenCalledWith("vault_id", vaultId);
+        expect(query.eq).toHaveBeenCalledWith("vaults.vault_memberships.pubkey_hash", principal);
+        expect(query.is).toHaveBeenCalledWith("vaults.deleted_at", null);
+        expect(query.order).toHaveBeenCalledWith("id", { ascending: false });
+        expect(query.range).toHaveBeenCalledWith(1, 1);
+    });
+    it.each([
+        { vaultId: otherVault, index: 0 },
+        { vaultId, index: -1 },
+        { vaultId, index: 3 },
+        { vaultId, index: 0.5 }
+    ])("rejects another vault or out-of-range history index before reading", async (input) => {
+        const { caller } = await signedContext("sync.getRecoverySnapshot", input);
+        await expect(caller.sync.getRecoverySnapshot(input)).rejects.toThrow();
+        expect(from).not.toHaveBeenCalled();
+    });
+    it("avoids sending the full log when only a prior snapshot remains", async () => {
+        const input = { vaultId, versionVector: "AA==", hasUnpushed: false };
+        const { caller } = await signedContext("sync.getUpdates", input);
+        from.mockImplementation((table: string) => {
+            const query = {
+                select: () => query,
+                eq: () => query,
+                order: () => query,
+                limit: () => query,
+                single: async () => ({
+                    data: { vault_id: vaultId, vaults: { genesis_op_id: "0" } },
+                    error: null
+                }),
+                maybeSingle: async () => ({
+                    data: table === "vault_snapshot_history" ? { version_vector: "prior" } : null,
+                    error: null
+                })
+            };
+            return query;
+        });
+        await expect(caller.sync.getUpdates(input)).resolves.toEqual({
+            type: "use_snapshot",
+            snapshotVersionVector: "prior"
+        });
+        expect(from).not.toHaveBeenCalledWith("vault_ops");
+    });
+});

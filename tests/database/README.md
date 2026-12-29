@@ -65,8 +65,9 @@ synthetic rows inside test transactions; never run them on production.
 After checking 001, the script applies the later migrations in filename order to the same disposable
 database. `session-access.sql` checks default privileges, delegation scope and expiry, channel
 permissions, grant removal, transactional rotation, encrypted history and stale writes.
-`invite-access.sql` checks invitation authority. Keep historical assertions pinned to the schema
-they exercise. Add current access assertions to the post-migration checks.
+`invite-access.sql` checks invitation authority. `snapshot-history.sql` covers bounded encrypted
+snapshot retention, rollback, deletion and isolation. Keep historical assertions pinned to the
+schema they exercise. Add current access assertions to the post-migration checks.
 
 The function default migration revokes global PUBLIC execution for future routines created by
 `postgres`. Per-schema default privileges are additive. If a deployment uses a different migration

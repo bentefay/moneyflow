@@ -162,6 +162,11 @@ export function VaultProvider({ children, registerDisconnect }: VaultProviderPro
         (input: { vaultId: string }) => trpcUtilsRef.current.client.sync.getSnapshot.query(input),
         []
     );
+    const getRecoverySnapshot = useCallback(
+        (input: { vaultId: string; index: number }) =>
+            trpcUtilsRef.current.client.sync.getRecoverySnapshot.query(input),
+        []
+    );
     const getUpdates = useCallback(
         (input: { vaultId: string; versionVector: string; hasUnpushed: boolean }) =>
             trpcUtilsRef.current.client.sync.getUpdates.query(input),
@@ -289,6 +294,7 @@ export function VaultProvider({ children, registerDisconnect }: VaultProviderPro
                             getSnapshot: {
                                 query: getSnapshot
                             },
+                            getRecoverySnapshot: { query: getRecoverySnapshot },
                             getUpdates: {
                                 query: getUpdates
                             },
@@ -389,6 +395,7 @@ export function VaultProvider({ children, registerDisconnect }: VaultProviderPro
         encryptedVaultKey,
         pubkeyHash,
         getSnapshot,
+        getRecoverySnapshot,
         getUpdates,
         pushOps,
         pushSnapshot,

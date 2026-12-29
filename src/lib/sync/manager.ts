@@ -16,7 +16,7 @@
  */
 
 import { throttle } from "lodash-es";
-import { LoroDoc } from "loro-crdt";
+import { decodeImportBlobMeta, LoroDoc } from "loro-crdt";
 
 import { repairHydratedVaultDocument } from "@/lib/crdt/mirror";
 import {
@@ -119,6 +119,12 @@ export interface SyncManagerOptions {
                     encryptedData: string;
                     versionVector: string;
                     version?: number;
+                } | null>;
+            };
+            getRecoverySnapshot?: {
+                query: (input: { vaultId: string; index: number }) => Promise<{
+                    encryptedData: string;
+                    versionVector: string;
                 } | null>;
             };
             getUpdates: {
@@ -780,13 +786,53 @@ export class SyncManager {
         }
     }
 
-    /** Rebuild only from a complete genesis-bearing log, never a snapshot-only tail. */
+    /** Reconstruct off-screen. Never expose an incomplete lineage to the subscribed document. */
     private async reconstruct(
         pending: readonly { encryptedData: string }[],
         complete?: OperationPage
     ): Promise<void> {
         if (!this.trpc) throw new UnreadableVaultData("A complete vault history is unavailable");
         await this.awaitDurableEdits();
+        if (this.disconnectRequested) return;
+        const history = this.trpc.sync.getRecoverySnapshot;
+        if (history) {
+            for (let index = 0; index < 3; index++) {
+                if (this.disconnectRequested) return;
+                const snapshot = await this.readUntilDisconnect(
+                    history.query({ vaultId: this.vaultId, index })
+                );
+                if (this.disconnectRequested) return;
+                if (!snapshot) break;
+                const candidate = await this.recoverySnapshot(snapshot.encryptedData);
+                if (!candidate) continue;
+                try {
+                    if (this.disconnectRequested) return;
+                    // Only authenticated, imported bytes establish which operations are missing.
+                    const missing = await this.readUntilDisconnect(
+                        this.trpc.sync.getUpdates.query({
+                            vaultId: this.vaultId,
+                            versionVector: encodeBytesAsBase64(getVersionEncoded(candidate)),
+                            hasUnpushed: true
+                        })
+                    );
+                    if (this.disconnectRequested) return;
+                    if (missing?.type !== "ops") continue;
+                    try {
+                        await this.mergeRecoveryUpdates(candidate, missing, pending);
+                    } catch {
+                        // A shallower root may lack dependencies of a concurrent offline edit.
+                        if (this.disconnectRequested) return;
+                        continue;
+                    }
+                    await this.installRecovery(candidate);
+                    return;
+                } finally {
+                    if (this.doc !== candidate) candidate.free();
+                }
+            }
+        }
+
+        if (this.disconnectRequested) return;
         const log =
             complete ??
             (await this.readUntilDisconnect(
@@ -800,60 +846,93 @@ export class SyncManager {
         if (log?.type !== "ops" || !log.hasGenesis || !log.ops.length) {
             throw new UnreadableVaultData("A complete vault history is unavailable");
         }
-
         const restored = new LoroDoc();
         try {
-            const unresolved = new Set<string>();
-            await this.importUpdates(restored, [...log.ops, ...pending], unresolved);
-            if (this.disconnectRequested) return;
-            if (restored.isShallow() || !restored.version().length() || unresolved.size) {
-                throw new UnreadableVaultData("Incomplete vault history");
-            }
-
-            // Include edits committed while the log was in flight. Reject a replacement if
-            // it cannot account for the current document's complete causal history.
-            await this.awaitDurableEdits();
-            if (this.disconnectRequested) return;
-            const coverage = restored.version().compare(this.doc.shallowSinceVV());
-            if (coverage == null || coverage < 0)
-                throw new UnreadableVaultData("Incomplete vault history");
-            const changes = this.doc.export({ mode: "update", from: restored.version() });
-            const merged = restored.import(changes);
-            const comparison = restored.version().compare(this.doc.version());
-            if (merged.pending?.size || comparison == null || comparison < 0) {
-                throw new UnreadableVaultData("Missing local dependencies");
-            }
-
-            const snapshot = await createEncryptedShallowSnapshot(
-                restored,
-                this.vaultKey,
-                this.snapshotVersion
-            );
-            if (this.disconnectRequested) return;
-            const finalCoverage = restored.version().compare(this.doc.version());
-            if (
-                this.pendingLocalUpdates.size ||
-                this.memoryOps.size ||
-                finalCoverage == null ||
-                finalCoverage < 0
-            ) {
-                throw new UnreadableVaultData("Vault changed during recovery");
-            }
-            if (this.isInitialized) {
-                await this.cacheSnapshot(snapshot.encryptedData, snapshot.metadata.versionVector);
-                this.setReadState("error");
-                throw new TrimmedHistory("Reload required for recovered vault");
-            }
-            this.unsubscribeLocalUpdates?.();
-            this.remoteStagingDoc?.free();
-            this.remoteStagingDoc = null;
-            this.unresolvedOps.clear();
-            this.doc = restored;
-            this.setupAutoSync();
-            await this.cacheSnapshot(snapshot.encryptedData, snapshot.metadata.versionVector);
+            await this.mergeRecoveryUpdates(restored, log, pending);
+            if (restored.isShallow()) throw new UnreadableVaultData("Incomplete vault history");
+            await this.installRecovery(restored);
         } finally {
             if (this.doc !== restored) restored.free();
         }
+    }
+
+    private async recoverySnapshot(encryptedData: string): Promise<LoroDoc | null> {
+        const candidate = new LoroDoc();
+        try {
+            const bytes = await this.readWithHistory((key) =>
+                decryptUpdate({ encryptedData }, key)
+            );
+            try {
+                const { mode } = decodeImportBlobMeta(bytes, true);
+                if (mode !== "snapshot" && mode !== "shallow-snapshot")
+                    throw new UnreadableVaultData("Expected a snapshot");
+                const imported = candidate.import(bytes);
+                if (imported.pending?.size || !candidate.version().length())
+                    throw new UnreadableVaultData("Incomplete snapshot");
+                return candidate;
+            } finally {
+                bytes.fill(0);
+            }
+        } catch {
+            candidate.free();
+            return null;
+        }
+    }
+
+    private async mergeRecoveryUpdates(
+        restored: LoroDoc,
+        page: OperationPage,
+        pending: readonly { encryptedData: string }[]
+    ): Promise<void> {
+        const unresolved = new Set(this.unresolvedOps);
+        await this.importUpdates(restored, [...page.ops, ...pending], unresolved);
+        if (this.disconnectRequested) return;
+        if (!restored.version().length() || unresolved.size) {
+            throw new UnreadableVaultData("Incomplete vault history");
+        }
+        // Merge edits committed in flight only when the candidate covers the live shallow root.
+        const coverage = restored.version().compare(this.doc.shallowSinceVV());
+        if (coverage == null || coverage < 0)
+            throw new UnreadableVaultData("Incomplete vault history");
+        const changes = this.doc.export({ mode: "update", from: restored.version() });
+        const merged = restored.import(changes);
+        const comparison = restored.version().compare(this.doc.version());
+        if (merged.pending?.size || comparison == null || comparison < 0) {
+            throw new UnreadableVaultData("Missing local dependencies");
+        }
+    }
+
+    private async installRecovery(restored: LoroDoc): Promise<void> {
+        if (this.disconnectRequested) return;
+        await this.awaitDurableEdits();
+        if (this.disconnectRequested) return;
+        const snapshot = await createEncryptedShallowSnapshot(
+            restored,
+            this.vaultKey,
+            this.snapshotVersion
+        );
+        if (this.disconnectRequested) return;
+        const finalCoverage = restored.version().compare(this.doc.version());
+        if (
+            this.pendingLocalUpdates.size ||
+            this.memoryOps.size ||
+            finalCoverage == null ||
+            finalCoverage < 0
+        ) {
+            throw new UnreadableVaultData("Vault changed during recovery");
+        }
+        if (this.isInitialized) {
+            await this.cacheSnapshot(snapshot.encryptedData, snapshot.metadata.versionVector);
+            this.setReadState("error");
+            throw new TrimmedHistory("Reload required for recovered vault");
+        }
+        this.unsubscribeLocalUpdates?.();
+        this.remoteStagingDoc?.free();
+        this.remoteStagingDoc = null;
+        this.unresolvedOps.clear();
+        this.doc = restored;
+        this.setupAutoSync();
+        await this.cacheSnapshot(snapshot.encryptedData, snapshot.metadata.versionVector);
     }
 
     /** Existing snapshots and immutable ops predate key-version metadata. */

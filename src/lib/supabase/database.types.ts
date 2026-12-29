@@ -363,6 +363,36 @@ export type Database = {
                     }
                 ];
             };
+            vault_snapshot_history: {
+                Row: {
+                    encrypted_data: string;
+                    id: number;
+                    vault_id: string;
+                    version_vector: string;
+                };
+                ComputedFields: never;
+                Insert: {
+                    encrypted_data: string;
+                    id?: never;
+                    vault_id: string;
+                    version_vector: string;
+                };
+                Update: {
+                    encrypted_data?: string;
+                    id?: never;
+                    vault_id?: string;
+                    version_vector?: string;
+                };
+                Relationships: [
+                    {
+                        foreignKeyName: "vault_snapshot_history_vault_id_fkey";
+                        columns: ["vault_id"];
+                        isOneToOne: false;
+                        referencedRelation: "vaults";
+                        referencedColumns: ["id"];
+                    }
+                ];
+            };
             vault_snapshots: {
                 Row: {
                     created_at: string | null;

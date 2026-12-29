@@ -37,6 +37,7 @@ async function fixture() {
     base.getMap("edits").set("base", 1);
     base.commit();
     const genesis = await createEncryptedUpdate(base, oldKey, 1);
+    const previous = await createEncryptedShallowSnapshot(base, oldKey, 1);
     const offline = base.fork();
     const from = base.version();
     base.getMap("edits").set("server", 2);
@@ -90,7 +91,19 @@ async function fixture() {
             version_vector: "unsynced",
             key_version: 1
         });
-    return { base, shallow, currentKey, options, vaultId, log, query, local, queue, pending };
+    return {
+        base,
+        shallow,
+        previous,
+        currentKey,
+        options,
+        vaultId,
+        log,
+        query,
+        local,
+        queue,
+        pending
+    };
 }
 
 describe("complete operation log recovery", () => {
@@ -307,3 +320,167 @@ it.each(["update", "snapshot"] as const)(
         expect(withRecentHistory.toJSON()).toEqual(rebuilt.toJSON());
     }
 );
+
+describe("historical snapshot recovery", () => {
+    function withHistory(f: Awaited<ReturnType<typeof fixture>>, snapshots: string[]) {
+        const query = vi.fn(async ({ index }: { vaultId: string; index: number }) => {
+            const encryptedData = snapshots[index];
+            return encryptedData ? { encryptedData, versionVector: "untrusted" } : null;
+        });
+        f.options.trpc.sync.getRecoverySnapshot = { query };
+        return query;
+    }
+
+    it("uses the first compatible key-rotated snapshot and actual vector before merging queued edits", async () => {
+        const f = await fixture();
+        await f.local(f.shallow.encryptedData);
+        await f.queue();
+        const history = withHistory(f, [
+            "invalid",
+            f.shallow.encryptedData,
+            f.previous.encryptedData
+        ]);
+        f.query
+            .mockResolvedValueOnce({ type: "ops", ops: [], hasGenesis: false })
+            .mockResolvedValueOnce({ type: "ops", ops: [f.log.ops[0]], hasGenesis: false });
+        const manager = new SyncManager(f.options);
+        try {
+            await manager.initialize();
+            expect(history.mock.calls.map(([input]) => input.index)).toEqual([0, 1, 2]);
+            expect(f.query).toHaveBeenNthCalledWith(2, {
+                vaultId: f.vaultId,
+                versionVector: f.previous.metadata.versionVector,
+                hasUnpushed: true
+            });
+            expect(manager.document.getMap("edits").toJSON()).toEqual({
+                base: 1,
+                server: 2,
+                offline: 3
+            });
+            expect(f.query).not.toHaveBeenCalledWith(
+                expect.objectContaining({ versionVector: "AA==" })
+            );
+            await vi.waitFor(() =>
+                expect(f.options.trpc.sync.pushOps.mutate).toHaveBeenCalledOnce()
+            );
+        } finally {
+            await manager.disconnect();
+        }
+    });
+
+    it("restores a legacy vault missing its current snapshot without requesting the full log", async () => {
+        const f = await fixture();
+        const history = withHistory(f, [f.previous.encryptedData]);
+        f.query
+            .mockResolvedValueOnce({ type: "use_snapshot", snapshotVersionVector: "ignored" })
+            .mockResolvedValueOnce({ type: "ops", ops: [f.log.ops[0]], hasGenesis: false });
+        const manager = new SyncManager(f.options);
+        try {
+            await manager.initialize();
+            expect(history).toHaveBeenCalledOnce();
+            expect(manager.document.getMap("edits").toJSON()).toEqual({ base: 1, server: 2 });
+            expect(f.query).not.toHaveBeenCalledWith(
+                expect.objectContaining({ versionVector: "AA==", hasUnpushed: true })
+            );
+        } finally {
+            await manager.disconnect();
+        }
+    });
+
+    it("discards a causally incomplete candidate and bounds retries before full replay", async () => {
+        const f = await fixture();
+        const foreign = new LoroDoc();
+        foreign.getMap("edits").set("unrelated", 1);
+        foreign.commit();
+        const unrelated = await createEncryptedShallowSnapshot(foreign, f.currentKey, 1);
+        const history = withHistory(f, [
+            unrelated.encryptedData,
+            "invalid",
+            "invalid",
+            f.previous.encryptedData
+        ]);
+        f.query
+            .mockResolvedValueOnce({ type: "use_snapshot", snapshotVersionVector: "ignored" })
+            .mockResolvedValueOnce({ type: "ops", ops: [f.log.ops[0]], hasGenesis: false })
+            .mockResolvedValueOnce(f.log);
+        const manager = new SyncManager(f.options);
+        try {
+            await manager.initialize();
+            expect(history).toHaveBeenCalledTimes(3);
+            expect(f.query).toHaveBeenNthCalledWith(3, {
+                vaultId: f.vaultId,
+                versionVector: "AA==",
+                hasUnpushed: true
+            });
+            expect(manager.document.getMap("edits").toJSON()).toEqual({ base: 1, server: 2 });
+            expect(manager.document.isShallow()).toBe(false);
+        } finally {
+            await manager.disconnect();
+        }
+    });
+
+    it("retains mounted edits while caching a recovered prior snapshot for the next unlock", async () => {
+        const f = await fixture();
+        await f.local(f.shallow.encryptedData);
+        const history = withHistory(f, [f.previous.encryptedData]);
+        const manager = new SyncManager(f.options);
+        try {
+            await manager.initialize();
+            await vi.waitFor(() => expect(manager.state).toBe("idle"));
+            const live = manager.document;
+            const concurrent = {
+                id: "offline",
+                encryptedData: f.pending.encryptedData,
+                versionVector: "ignored"
+            };
+            f.query
+                .mockResolvedValueOnce({ type: "ops", hasGenesis: false, ops: [concurrent] })
+                .mockImplementationOnce(async () => {
+                    live.getMap("edits").set("live", 4);
+                    live.commit();
+                    return { type: "ops", hasGenesis: false, ops: [f.log.ops[0], concurrent] };
+                });
+            await expect(manager.forceSync()).rejects.toThrow("Reload required");
+            expect(manager.document).toBe(live);
+            expect(manager.state).toBe("error");
+            expect(history).toHaveBeenCalledOnce();
+            expect(f.query).not.toHaveBeenCalledWith(
+                expect.objectContaining({ versionVector: "AA==" })
+            );
+            const cached = await loadLocalSnapshot(f.vaultId);
+            if (!cached) throw new Error("Missing recovered snapshot");
+            const recovered = await loadEncryptedSnapshot(
+                {
+                    encryptedData: cached.encrypted_data,
+                    metadata: { version: 1, versionVector: cached.version_vector, createdAt: 0 }
+                },
+                f.currentKey
+            );
+            expect(recovered.isShallow()).toBe(true);
+            expect(recovered.getMap("edits").toJSON()).toEqual({
+                base: 1,
+                server: 2,
+                offline: 3,
+                live: 4
+            });
+        } finally {
+            await manager.disconnect();
+        }
+    });
+
+    it("stops after a denied history read", async () => {
+        const f = await fixture();
+        const history = withHistory(f, []).mockRejectedValueOnce(new Error("Denied"));
+        f.query
+            .mockResolvedValueOnce({ type: "use_snapshot", snapshotVersionVector: "ignored" })
+            .mockResolvedValueOnce(f.log);
+        const manager = new SyncManager(f.options);
+        try {
+            await expect(manager.initialize()).rejects.toThrow("Denied");
+            expect(history).toHaveBeenCalledOnce();
+            expect(f.query).toHaveBeenCalledOnce();
+        } finally {
+            await manager.disconnect();
+        }
+    });
+});

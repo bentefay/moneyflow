@@ -6,6 +6,7 @@
  * New architecture (Phase 6a):
  * - vault_ops: ALL ops stored forever (server source of truth)
  * - vault_snapshots: latest shallow snapshot per vault (fast cold start)
+ * - vault_snapshot_history: three prior encrypted snapshots for exceptional recovery
  * - Server decides whether to return ops or tell client to use snapshot
  * - Client creates snapshots (server can't decrypt)
  *
@@ -23,6 +24,7 @@ import { VersionVector } from "loro-crdt";
 import { createSupabaseClient } from "@/lib/supabase/server";
 
 import {
+    getRecoverySnapshotInput,
     getSnapshotInput,
     getUpdatesInput,
     pushOpsInput,
@@ -199,6 +201,31 @@ export const syncRouter = router({
         };
     }),
 
+    /** Return one prior snapshot. Check current membership in the same read as the ciphertext. */
+    getRecoverySnapshot: protectedProcedure
+        .input(getRecoverySnapshotInput)
+        .query(async ({ ctx, input }) => {
+            const supabase = await createSupabaseClient();
+            const { data, error } = await supabase
+                .from("vault_snapshot_history")
+                .select(
+                    "encrypted_data, version_vector, vaults!inner(vault_memberships!inner(pubkey_hash))"
+                )
+                .eq("vault_id", input.vaultId)
+                .is("vaults.deleted_at", null)
+                .eq("vaults.vault_memberships.pubkey_hash", ctx.pubkeyHash)
+                .order("id", { ascending: false })
+                .range(input.index, input.index)
+                .maybeSingle();
+            if (error)
+                throw new TRPCError({
+                    code: "INTERNAL_SERVER_ERROR",
+                    message: "Unable to load recovery snapshot"
+                });
+            if (!data) return null;
+            return { encryptedData: data.encrypted_data, versionVector: data.version_vector };
+        }),
+
     /** Only an empty client without pending edits may bootstrap from a snapshot. */
     getUpdates: protectedProcedure.input(getUpdatesInput).query(async ({ ctx, input }) => {
         const supabase = await createSupabaseClient();
@@ -224,10 +251,27 @@ export const syncRouter = router({
                 .select("version_vector")
                 .eq("vault_id", input.vaultId)
                 .maybeSingle();
-            if (snapshot?.version_vector) {
+            // If the current cache disappeared, let the client try archived snapshots
+            // before sending every encrypted operation to an empty document.
+            const previous = snapshot
+                ? null
+                : await supabase
+                      .from("vault_snapshot_history")
+                      .select("version_vector")
+                      .eq("vault_id", input.vaultId)
+                      .order("id", { ascending: false })
+                      .limit(1)
+                      .maybeSingle();
+            if (previous?.error)
+                throw new TRPCError({
+                    code: "INTERNAL_SERVER_ERROR",
+                    message: "Unable to check recovery snapshots"
+                });
+            const bootstrap = snapshot ?? previous?.data;
+            if (bootstrap) {
                 return {
                     type: "use_snapshot" as const,
-                    snapshotVersionVector: snapshot.version_vector
+                    snapshotVersionVector: bootstrap.version_vector
                 };
             }
         }

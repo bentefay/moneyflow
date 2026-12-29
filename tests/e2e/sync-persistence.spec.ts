@@ -11,6 +11,7 @@ import { expect, test } from "@playwright/test";
 
 import { createNewIdentity, createTag, goToTags, goToTransactions, reloadPage } from "./helpers";
 import { unlockFixture } from "./helpers/auth";
+import { createAdminClient, readActiveVaultId, readBrowserIdentity } from "./helpers/realtime";
 
 test.describe("Sync Persistence", () => {
     test.describe("Sync Status Indicator", () => {
@@ -164,3 +165,66 @@ for (const failure of ["missing", "damaged"] as const) {
         }
     );
 }
+
+test("an archived snapshot skips the initial operation when the latest cache is damaged", async ({
+    browser,
+    page
+}) => {
+    test.setTimeout(90000);
+    await createNewIdentity(page);
+    await goToTags(page);
+    const vaultId = await readActiveVaultId(page);
+    const { pubkeyHash } = await readBrowserIdentity(page);
+    const pushed = page.waitForResponse(
+        (response) => response.url().includes("sync.pushOps") && response.ok()
+    );
+    await createTag(page, { name: "AfterArchive" });
+    await pushed;
+    const db = createAdminClient();
+    const { data: vault } = await db
+        .from("vaults")
+        .select("genesis_op_id")
+        .eq("id", vaultId)
+        .single();
+    if (!vault?.genesis_op_id) throw new Error("Missing initial fixture operation");
+    const { data: saved, error } = await db.rpc("save_vault_snapshot", {
+        p_vault_id: vaultId,
+        p_pubkey_hash: pubkeyHash,
+        p_version: 2,
+        p_encrypted_data: "aW52YWxpZA==",
+        p_version_vector: "AA==",
+        p_hlc_timestamp: "2:0:fixture"
+    });
+    if (error || !saved) throw new Error("Could not replace fixture snapshot");
+    const device = await browser.newContext();
+    try {
+        const other = await device.newPage();
+        let archiveReads = 0;
+        let fetchedGenesis = false;
+        let returnedOps = 0;
+        other.on("response", (response) => {
+            if (response.url().includes("sync.getRecoverySnapshot") && response.ok())
+                archiveReads++;
+        });
+        await other.route("**/api/trpc/*sync.getUpdates**", async (route) => {
+            const response = await route.fetch();
+            const body = await response.json();
+            for (const entry of body) {
+                const ops = entry.result?.data?.json?.ops ?? [];
+                returnedOps += ops.length;
+                if (ops.some((op: { id: string }) => op.id === vault.genesis_op_id))
+                    fetchedGenesis = true;
+            }
+            await route.fulfill({ response });
+        });
+        await other.goto("/tags");
+        await unlockFixture(other, page);
+        await expect(other.getByText("AfterArchive", { exact: true })).toBeVisible();
+        await expect(other.getByRole("status", { name: "Saved" })).toBeVisible();
+        expect(archiveReads).toBe(1);
+        expect(returnedOps).toBeGreaterThan(0);
+        expect(fetchedGenesis).toBe(false);
+    } finally {
+        await device.close();
+    }
+});

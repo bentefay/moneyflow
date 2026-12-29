@@ -41,3 +41,8 @@ REVOKE ALL ON TABLE "public"."vault_snapshots" FROM "service_role";
 GRANT SELECT ON TABLE "public"."vault_snapshots" TO "service_role";
 
 REVOKE ALL ON TABLE "public"."vault_snapshots" FROM "anon", "authenticated";
+
+CREATE TRIGGER archive_vault_snapshot
+    AFTER UPDATE ON public.vault_snapshots
+    FOR EACH ROW WHEN (OLD.encrypted_data IS DISTINCT FROM NEW.encrypted_data)
+    EXECUTE FUNCTION public.archive_vault_snapshot();

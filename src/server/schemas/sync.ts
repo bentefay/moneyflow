@@ -46,6 +46,10 @@ export const getSnapshotInput = z.object({
     vaultId: vaultIdSchema
 });
 
+export const getRecoverySnapshotInput = getSnapshotInput.extend({
+    index: z.number().int().min(0).max(2)
+});
+
 export type GetSnapshotInput = z.infer<typeof getSnapshotInput>;
 
 export const snapshotSchema = z.object({
