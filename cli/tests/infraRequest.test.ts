@@ -43,7 +43,7 @@ describe("infrastructure credential requests", () => {
             expect(askForSecret).not.toHaveBeenCalled();
         }
     );
-    it("shows the caller's ID, purpose, operation, and attribution limits together", () => {
+    it("starts with the purpose and keeps a compact, attributable effect summary", () => {
         const result = createInfrastructureRequest(
             ["preview", "--stack", "production", "--diff"],
             metadata
@@ -51,14 +51,21 @@ describe("infrastructure credential requests", () => {
         expect(result.kind).toBe("ready");
         if (result.kind !== "ready") return;
         const prompt = infrastructureRequestPrompt(result.request);
-        expect(prompt.title).toContain(metadata.requestId);
+        expect(prompt.title).toBe("MoneyTag infrastructure");
+        expect(prompt.text.split("\n")[0]).toBe(metadata.reason);
+        expect(prompt.text.split("\n")).toHaveLength(4);
         expect(prompt.text).toContain(`Request ID: ${metadata.requestId}`);
-        expect(prompt.text).toContain(`Requester: ${metadata.requester}`);
-        expect(prompt.text).toContain(metadata.reason);
-        expect(prompt.text).toContain("run infra preview --stack production --diff");
-        expect(prompt.text).toContain("caller-supplied, not authenticated");
+        expect(prompt.text).toContain(metadata.requester);
         expect(prompt.text).toContain("no production changes are applied");
-        expect(prompt.text).toContain("Read six credentials");
+        expect(prompt.text).toContain("MoneyTag service-account token with read access");
+        for (const omitted of [
+            "Checkout:",
+            "Process:",
+            "caller-supplied",
+            "--stack",
+            "Read six credentials"
+        ])
+            expect(prompt.text).not.toContain(omitted);
     });
 
     it.each([
@@ -145,6 +152,9 @@ describe("infrastructure credential requests", () => {
     ])("does not print arbitrary command values: %j", (...args) => {
         expect(summarizeInfrastructureCommand(args)).not.toContain("do-not-print");
         expect(summarizeInfrastructureCommand(args)).toContain("omitted");
+        const result = createInfrastructureRequest(args, metadata);
+        if (result.kind !== "ready") throw new Error("Invalid fixture");
+        expect(infrastructureRequestPrompt(result.request).text).not.toContain("do-not-print");
     });
 
     it("escapes Pango markup in all dialog text", () => {

@@ -55,11 +55,11 @@ command, for example:
 run infra --request-id prod-config-preview-01 --requester production_config --reason "Preview production configuration before applying it" preview --stack production --diff --non-interactive
 ```
 
-The CLI prints a request summary before requesting credentials. The dialog repeats its ID, caller
-label, purpose, command summary, effect, vault access, checkout and process ID. The requester is
-caller-supplied attribution, not authenticated identity. Command summaries omit arbitrary arguments
-that could contain secrets. Manual callers may omit the metadata; the CLI generates an ID and uses
-an explicit unspecified-caller label and operation-derived purpose.
+The CLI and dialog show the same compact summary: purpose first, operation effect, requester and
+matching request ID, then the required MoneyTag 1Password token access. The requester remains a
+caller-supplied label, not authenticated identity. Checkout paths, process IDs and command arguments
+are omitted from the dialog. Manual callers may omit metadata; the CLI generates an ID and uses an
+unspecified-caller label and operation-derived purpose.
 
 Agents must supply all three metadata options. A worker sends the coordinator its request ID,
 requester, exact command, plain-language purpose, credential scope and production impact. The

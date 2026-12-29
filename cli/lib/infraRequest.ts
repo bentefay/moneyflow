@@ -2,7 +2,6 @@ import { randomUUID } from "node:crypto";
 
 import { z } from "zod";
 
-import { repoRoot } from "./paths";
 import type { SecretPrompt, SecretPromptResult } from "./secretPrompt";
 import { askForSecret } from "./secretPrompt";
 
@@ -149,21 +148,12 @@ export const createInfrastructureRequest = (
 };
 
 export const infrastructureRequestPrompt = (request: InfrastructureRequest): SecretPrompt => ({
-    title: `MoneyTag infrastructure | ${request.metadata.requestId}`,
+    title: "MoneyTag infrastructure",
     text: [
-        `Request ID: ${request.metadata.requestId}`,
-        `Requester: ${request.metadata.requester}`,
-        "Requester is caller-supplied, not authenticated. Match this ID with the chat or terminal request.",
-        "",
-        `Why: ${request.metadata.reason}`,
-        `Command: ${request.command}`,
-        `Effect: ${request.effect}`,
-        `1Password: ${request.command === "run infra inspect-vault-metadata" ? "Read sanitized item metadata only; no credential output or writes." : request.vaultAccess === "read" ? "Read six credentials from the MoneyTag vault." : "Update six item titles/notes and four nonsecret token-name labels; preserve credentials."}`,
-        `Checkout: ${repoRoot}`,
-        `Process: ${process.pid}`,
-        "",
-        `Paste the MoneyTag service-account token with ${request.vaultAccess === "read" ? "read" : "write"} access.`,
-        "Cancel if the ID or purpose does not match your request."
+        request.metadata.reason,
+        request.effect,
+        `${request.metadata.requester} · Request ID: ${request.metadata.requestId}`,
+        `1Password: MoneyTag service-account token with ${request.vaultAccess === "read" ? "read" : "write"} access.`
     ].join("\n")
 });
 
