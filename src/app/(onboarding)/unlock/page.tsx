@@ -105,7 +105,7 @@ export default function UnlockPage() {
             intensity={showAnimation ? 1 : 0.6}
             variant={showAnimation ? "success" : "default"}
         >
-            <div className="flex min-h-screen items-center justify-center p-4">
+            <div className="flex min-h-screen items-center justify-center px-4 py-16">
                 {/* Unlock animation overlay - wraps the unlock circle when animating */}
                 {showAnimation ? (
                     <UnlockAnimation

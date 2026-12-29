@@ -18,6 +18,7 @@
  * - Click outside to save
  */
 
+import { TriangleAlert } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { Button } from "@/components/ui/button";
@@ -624,7 +625,7 @@ export function AccountRow({
                         aria-label={showDeleteConfirm ? "Confirm delete" : "Delete account"}
                     >
                         {showDeleteConfirm ? (
-                            <span className="text-xs">!</span>
+                            <TriangleAlert aria-hidden="true" className="size-4" />
                         ) : (
                             <svg
                                 className="h-4 w-4"

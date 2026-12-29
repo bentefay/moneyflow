@@ -1,5 +1,6 @@
 "use client";
 
+import { CircleAlert } from "lucide-react";
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 
 import { Input } from "@/components/ui/input";
@@ -305,10 +306,11 @@ export function PersonAllocationCell({
                     <span
                         id={errorId}
                         role="alert"
-                        className="text-destructive pointer-events-none absolute right-1 text-xs font-bold"
+                        className="text-destructive pointer-events-none ml-1 shrink-0"
                         title={error}
                     >
-                        !<span className="sr-only">{error}</span>
+                        <CircleAlert aria-hidden="true" className="size-3" />
+                        <span className="sr-only">{error}</span>
                     </span>
                 )}
                 <span id={descriptionId} className="sr-only">

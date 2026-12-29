@@ -46,6 +46,10 @@ test.describe("Public landing page", () => {
     test("navigates to in-page sections from the header", async ({ page }) => {
         await page.setViewportSize(DESKTOP);
         await page.goto("/");
+        // Exercise client-side history once the header has hydrated.
+        await expect(
+            page.getByRole("button", { name: /open main menu/i, includeHidden: true })
+        ).toBeEnabled();
 
         await page
             .getByRole("banner")
@@ -53,18 +57,50 @@ test.describe("Public landing page", () => {
             .click();
 
         await expect(page).toHaveURL(/#features$/);
-        await expect(page.locator("#features")).toBeInViewport();
+        await expect(page.locator("#features h2")).toBeInViewport();
+
+        await test.step("restore the section and page through browser history", async () => {
+            const header = page.getByRole("banner");
+            await header.getByRole("link", { name: /security/i }).click();
+            await expect(page).toHaveURL(/#security$/);
+            await expect(page.locator("#security h2")).toBeInViewport();
+            await header.getByRole("link", { name: /create a vault/i }).click();
+            await expect(page.getByTestId("generate-button")).toBeVisible();
+
+            await page.goBack();
+            await expect(page).toHaveURL(/#security$/);
+            await expect(page.locator("#security h2")).toBeInViewport();
+            await page.goBack();
+            await expect(page).toHaveURL(/#features$/);
+            await expect(page.locator("#features h2")).toBeInViewport();
+            await page.goForward();
+            await expect(page.locator("#security h2")).toBeInViewport();
+            await page.goForward();
+            await expect(page.getByTestId("generate-button")).toBeVisible();
+        });
     });
 
     test("reaches vault creation through the mobile menu", async ({ page }) => {
         await page.setViewportSize(MOBILE);
         await page.goto("/");
 
-        await page.getByRole("button", { name: /open main menu/i }).click();
-        await page
-            .getByRole("link", { name: /create a vault/i })
-            .last()
-            .click();
+        const trigger = page.getByRole("button", { name: /open main menu/i });
+        const menu = page.getByRole("dialog", { name: /main menu/i });
+        await trigger.click();
+        await expect(menu.getByRole("link", { name: /security/i })).toBeInViewport();
+        await page.keyboard.press("Escape");
+        await expect(trigger).toBeFocused();
+        await test.step("reach every menu link on a short screen", async () => {
+            await page.setViewportSize({ width: 568, height: 240 });
+            await trigger.click();
+            const links = menu.getByRole("link");
+            await expect(links).toHaveCount(4);
+            for (const link of await links.all()) {
+                await link.scrollIntoViewIfNeeded();
+                await expect(link).toBeInViewport({ ratio: 1 });
+            }
+            await menu.getByRole("link", { name: /create a vault/i }).click();
+        });
 
         await page.waitForURL("**/new-user");
         await expect(page.locator('[data-testid="generate-button"]')).toBeVisible();
@@ -76,15 +112,111 @@ test.describe("Public landing page", () => {
         await page.setViewportSize(MOBILE);
         await page.goto("/");
 
+        await expect(
+            page
+                .getByRole("main")
+                .getByRole("link", { name: /create a vault/i })
+                .first()
+        ).toBeInViewport();
         const overflows = await page.evaluate(
             () => document.documentElement.scrollWidth > document.documentElement.clientWidth + 1
         );
         expect(overflows).toBe(false);
     });
 
+    test("the second statement reuses the tags and splits from the first", async ({ page }) => {
+        const start = new Date("2026-01-01T12:00:00Z");
+        await page.clock.install({ time: start });
+        await page.clock.pauseAt(new Date(start.getTime() + 5000));
+        await page.goto("/");
+        await expect(page.getByRole("button", { name: "Pause household preview" })).toBeEnabled();
+        const grid = page.getByRole("table", { name: /paid transactions/i });
+        const purchases = grid.getByRole("rowheader");
+        await test.step("start empty, then import two untagged payments", async () => {
+            await expect(purchases).toHaveCount(0);
+            await page.clock.runFor(3400);
+            await expect(purchases).toHaveCount(2);
+            await expect(grid.getByText("+ Tag")).toHaveCount(2);
+        });
+        await test.step("tag and split the first statement", async () => {
+            await page.clock.runFor(13000);
+            await expect(
+                grid.getByRole("row", { name: /Fresh Market.*Alex.*Groceries.*60%.*40%.*120/ })
+            ).toBeVisible();
+            await expect(page.getByText("Rules saved for matching purchases")).toBeVisible();
+        });
+        await test.step("see three new rows fill in automatically", async () => {
+            await page.clock.runFor(5100);
+            await expect(purchases).toHaveCount(5);
+            await expect(grid.getByText("+ Tag")).toHaveCount(3);
+            await page.clock.runFor(3000);
+            await expect(
+                grid.getByRole("row", { name: /Fresh Market.*Sam.*Groceries.*60%.*40%/ })
+            ).toHaveCount(2);
+            await expect(
+                grid.getByRole("row", { name: /City Power.*Sam.*Electricity.*50%.*50%/ })
+            ).toHaveCount(1);
+            await expect(page.locator("summary")).toContainText("$39.00");
+        });
+    });
+
+    test("explores the household balance and encryption on a narrow phone", async ({ page }) => {
+        await page.setViewportSize({ width: 320, height: 750 });
+        await page.goto("/");
+        await test.step("pause and resume the household preview", async () => {
+            await page.getByRole("button", { name: "Pause household preview" }).click();
+            await page.getByRole("button", { name: "Play household preview" }).click();
+        });
+        await test.step("respect reduced motion", async () => {
+            await page.emulateMedia({ reducedMotion: "reduce" });
+            await expect(
+                page.getByRole("button", { name: "Play household preview" })
+            ).toBeVisible();
+        });
+        await test.step("open the balance breakdown with the keyboard", async () => {
+            const balance = page.locator("summary").filter({ hasText: "Sam owes Alex" });
+            await expect(balance).toContainText("$39.00");
+            await balance.press("Enter");
+            await expect(page.locator("details[open]")).toContainText("+$48");
+            await expect(page.locator("details[open]")).toContainText("−$12");
+        });
+        await test.step("follow each path without horizontal scrolling", async () => {
+            const diagram = page.locator("#security figure");
+            for (const [name, algorithm] of [
+                ["Live", "XChaCha20"],
+                ["Unlock", "WebAuthn"],
+                ["Share", "X25519"],
+                ["Sync", "Ed25519"]
+            ] as const) {
+                const button = diagram.getByRole("button", { name });
+                await button.click();
+                await expect(button).toHaveAttribute("aria-pressed", "true");
+                await expect(diagram).toContainText(algorithm);
+                await expect(diagram.getByRole("listitem")).toHaveCount(3);
+                for (const figure of await page.locator("main figure").all()) {
+                    expect(await figure.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(
+                        true
+                    );
+                }
+            }
+        });
+    });
+
     test("exposes no dead placeholder links", async ({ page }) => {
         await page.setViewportSize(DESKTOP);
         await page.goto("/");
+
+        await test.step("both brand links have a single name and a working mark", async () => {
+            for (const region of [page.getByRole("banner"), page.getByRole("contentinfo")]) {
+                const home = region.getByRole("link", { name: "MoneyTag", exact: true });
+                await expect(home).toHaveAttribute("href", "/");
+                const mark = home.locator("img");
+                await mark.scrollIntoViewIfNeeded();
+                await expect
+                    .poll(() => mark.evaluate((image: HTMLImageElement) => image.naturalWidth))
+                    .toBeGreaterThan(0);
+            }
+        });
 
         // A `href="#"` link is focusable and clickable but goes nowhere.
         await expect(page.locator('a[href="#"]')).toHaveCount(0);

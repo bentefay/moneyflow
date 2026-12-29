@@ -53,14 +53,13 @@ export function PasskeyBackupPhrase({ mnemonic, onContinue }: PasskeyBackupPhras
             </div>
 
             <div>
-                <h1 className="text-2xl font-bold">Your passkey is ready</h1>
+                <h1 className="text-2xl font-bold">Save your recovery phrase</h1>
                 <p
                     data-testid="passkey-phrase-rationale"
                     className="text-muted-foreground mt-2 max-w-md"
                 >
-                    Save these 12 words somewhere safe. They&apos;re the only way back into your
-                    vault if you ever lose access to this device, and they can&apos;t be shown
-                    again.
+                    Your passkey is ready. If you lose access to your passkey, you can use these 12
+                    words to unlock your vault. Save them in order before you leave this page.
                 </p>
             </div>
 

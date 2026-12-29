@@ -38,7 +38,7 @@ const features = [
     {
         name: "Allocations to people",
         description:
-            "Split a transaction across the people in your vault by percentage. Balances roll up into who owes whom, so you can settle up without a spreadsheet.",
+            "Split a transaction across the people in your vault by percentage. See who owes whom and open a balance to see the transactions behind it.",
         icon: SplitSquareHorizontal,
         color: "text-cyan-600 dark:text-cyan-400",
         bgColor: "bg-cyan-100 dark:bg-cyan-900/30"
@@ -54,15 +54,15 @@ const features = [
     {
         name: "Shared vaults",
         description:
-            "Invite the people you share money with. Several of you can work in the same vault at once and see who is editing what.",
+            "Invite your partner or housemates to a shared vault. Each person unlocks it with their own credentials.",
         icon: Users,
         color: "text-blue-600 dark:text-blue-400",
         bgColor: "bg-blue-100 dark:bg-blue-900/30"
     },
     {
-        name: "Edits merge cleanly",
+        name: "Edit together in real time",
         description:
-            "Two people can edit at the same time, and their changes are merged with conflict-free replicated data types rather than last-write-wins.",
+            "Work in the same vault at once and see which transactions others are editing.",
         icon: RefreshCw,
         color: "text-teal-600 dark:text-teal-400",
         bgColor: "bg-teal-100 dark:bg-teal-900/30"
@@ -70,7 +70,7 @@ const features = [
     {
         name: "Encrypted on your device",
         description:
-            "Your transactions are encrypted in your browser before they are stored. The server keeps blobs it has no key for, so nobody there can read what you spent.",
+            "Your browser encrypts transactions before syncing them. The server stores encrypted changes without seeing the amounts or tags.",
         icon: Lock,
         color: "text-green-600 dark:text-green-400",
         bgColor: "bg-green-100 dark:bg-green-900/30"
@@ -87,7 +87,7 @@ const features = [
 
 export function FeaturesSection() {
     return (
-        <section id="features" className="py-20 sm:py-32">
+        <section id="features" className="scroll-mt-16 py-12 sm:py-20">
             <div className="mx-auto max-w-7xl px-6 lg:px-8">
                 {/* Section Header */}
                 <div className="mx-auto max-w-2xl text-center">
@@ -102,13 +102,13 @@ export function FeaturesSection() {
                 </div>
 
                 {/* Features Grid */}
-                <div className="mx-auto mt-16 max-w-5xl sm:mt-20 lg:mt-24">
-                    <dl className="grid max-w-xl grid-cols-1 gap-x-8 gap-y-10 lg:max-w-none lg:grid-cols-2 lg:gap-y-16">
+                <div className="mx-auto mt-10 max-w-5xl sm:mt-14">
+                    <dl className="grid grid-cols-1 gap-x-10 gap-y-8 md:grid-cols-2">
                         {features.map((feature) => (
-                            <div key={feature.name} className="relative pl-16">
-                                <dt className="text-base leading-7 font-semibold text-zinc-900 dark:text-white">
+                            <div key={feature.name}>
+                                <dt className="flex items-center gap-3 text-lg leading-7 font-semibold text-zinc-900 dark:text-white">
                                     <div
-                                        className={`absolute top-0 left-0 flex h-10 w-10 items-center justify-center rounded-lg ${feature.bgColor}`}
+                                        className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-lg ${feature.bgColor}`}
                                     >
                                         <feature.icon
                                             className={`h-6 w-6 ${feature.color}`}

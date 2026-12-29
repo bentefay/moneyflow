@@ -40,11 +40,16 @@ describe("PasskeyBackupPhrase", () => {
         expect(onContinue).toHaveBeenCalledOnce();
     });
 
-    it("explains that this phrase is the only way back in without the passkey", () => {
+    it("explains how to recover access if the passkey is lost", () => {
         render(<PasskeyBackupPhrase mnemonic={PUBLIC_TEST_VECTOR} onContinue={vi.fn()} />);
 
         // The user chose the passkey branch precisely to avoid a phrase, so the reason they are
         // being handed one anyway has to be on screen.
-        expect(screen.getByTestId("passkey-phrase-rationale")).toBeInTheDocument();
+        expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent(
+            /save your recovery phrase/i
+        );
+        expect(screen.getByTestId("passkey-phrase-rationale")).toHaveTextContent(
+            /lose access to your passkey/i
+        );
     });
 });

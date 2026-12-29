@@ -268,9 +268,9 @@ export function TagsTable({ className }: TagsTableProps) {
             {/* Help text */}
             <div className="text-muted-foreground text-sm">
                 <p>
-                    <strong>Tip:</strong> Use hierarchical tags (e.g., Food → Groceries, Food →
-                    Restaurants) to organize categories. Mark tags as &quot;Transfer&quot; to
-                    exclude internal money movements from expense reports.
+                    <strong>Tip:</strong> Group related tags by nesting Groceries and Restaurants
+                    under Food. Mark tags as &quot;Transfer&quot; to exclude internal money
+                    movements from expense reports.
                 </p>
             </div>
         </div>

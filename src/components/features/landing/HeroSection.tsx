@@ -1,137 +1,51 @@
 "use client";
 
-/**
- * Hero Section Component
- *
- * The main hero section for the landing page with headline,
- * subheadline, and call-to-action buttons.
- */
-
-import { FileUp, Lock, Users } from "lucide-react";
+import { ArrowRight, Lock } from "lucide-react";
 import Link from "next/link";
 
 import { Button } from "@/components/ui/button";
 
-/**
- * The three steps a real user actually takes, in order. This stands in for a product screenshot:
- * a truthful description of the flow is more useful than a placeholder that shows nothing.
- */
-const howItWorks = [
-    {
-        step: "1",
-        title: "Import a statement",
-        detail: "Drop in a CSV or OFX file. Columns are mapped for you and duplicates are flagged."
-    },
-    {
-        step: "2",
-        title: "Tag and allocate",
-        detail: "Sort transactions with nested tags and split them across the people in your vault."
-    },
-    {
-        step: "3",
-        title: "Let it repeat itself",
-        detail: "Save that as a rule and the next import arrives already tagged and allocated."
-    }
-];
+import { HouseholdPreview } from "./HouseholdPreview";
 
 export function HeroSection() {
     return (
-        <section className="relative overflow-hidden py-20 sm:py-32">
-            {/* Background gradient */}
-            <div className="absolute inset-0 -z-10">
-                <div className="absolute inset-0 bg-gradient-to-br from-violet-50 via-white to-cyan-50 dark:from-violet-950/20 dark:via-zinc-950 dark:to-cyan-950/20" />
-                <div
-                    className="absolute top-0 left-1/2 -z-10 -translate-x-1/2 blur-3xl"
-                    aria-hidden="true"
-                >
-                    <div
-                        className="aspect-[1155/678] w-[72.1875rem] bg-gradient-to-tr from-violet-500 to-cyan-500 opacity-20 dark:opacity-10"
-                        style={{
-                            clipPath:
-                                "polygon(74.1% 44.1%, 100% 61.6%, 97.5% 26.9%, 85.5% 0.1%, 80.7% 2%, 72.5% 32.5%, 60.2% 62.4%, 52.4% 68.1%, 47.5% 58.3%, 45.2% 34.5%, 27.5% 76.7%, 0.1% 64.9%, 17.9% 100%, 27.6% 76.8%, 76.1% 97.7%, 74.1% 44.1%)"
-                        }}
-                    />
-                </div>
-            </div>
-
-            <div className="mx-auto max-w-7xl px-6 lg:px-8">
-                <div className="mx-auto max-w-3xl text-center">
-                    {/* Badge */}
-                    <div className="mb-8 flex justify-center">
-                        <div className="rounded-full bg-violet-100 px-4 py-1.5 text-sm font-medium text-violet-700 ring-1 ring-violet-200 ring-inset dark:bg-violet-900/30 dark:text-violet-300 dark:ring-violet-800">
-                            Encrypted in your browser before it is stored
-                        </div>
-                    </div>
-
-                    {/* Headline */}
-                    <h1 className="text-4xl font-bold tracking-tight text-zinc-900 sm:text-6xl dark:text-white">
+        <section className="bg-gradient-to-br from-violet-50 via-white to-cyan-50 dark:from-violet-950/40 dark:via-zinc-950 dark:to-cyan-950/40">
+            <div className="mx-auto grid max-w-7xl items-center gap-7 px-5 py-8 sm:px-8 sm:py-16 lg:grid-cols-[0.95fr_1.05fr] lg:gap-10 lg:py-24">
+                <div className="mx-auto max-w-xl">
+                    <h1 className="text-4xl leading-tight font-bold tracking-tight text-balance text-zinc-900 sm:text-5xl xl:text-6xl dark:text-white">
                         Categorise and allocate{" "}
-                        <span className="bg-gradient-to-r from-violet-600 to-cyan-600 bg-clip-text text-transparent">
-                            shared money
+                        <span className="bg-gradient-to-r from-violet-700 to-cyan-700 bg-clip-text text-transparent dark:from-violet-400 dark:to-cyan-300 forced-colors:text-current">
+                            household costs
                         </span>
                     </h1>
-
-                    {/* Subheadline */}
-                    <p className="mt-6 text-lg leading-8 text-zinc-600 dark:text-zinc-400">
-                        MoneyTag imports your CSV and OFX statements, sorts transactions into tags,
-                        and splits them across the people who shared the cost. Several people can
-                        work in the same vault at once. It is not a budgeting app — there are no
-                        limits to set and no spending targets to miss.
+                    <p className="mt-5 text-base leading-6 text-zinc-700 sm:text-lg sm:leading-7 dark:text-zinc-300">
+                        Import a CSV or OFX statement, tag groceries and bills, and split each cost
+                        with your partner or housemates. See who owes whom in one shared vault.
                     </p>
-
-                    {/* CTA Buttons */}
-                    <div className="mt-10 flex flex-col items-center justify-center gap-4 sm:flex-row">
-                        <Button asChild size="lg" className="rounded-full px-8">
-                            <Link href="/new-user">Create a vault</Link>
+                    <p className="mt-3 text-base leading-6 text-zinc-700 sm:text-lg sm:leading-7 dark:text-zinc-300">
+                        Next time, drag and drop your statement. MoneyTag applies your saved rules
+                        automatically.
+                    </p>
+                    <div className="mt-7 flex flex-wrap items-center gap-x-6 gap-y-2">
+                        <Button asChild size="lg" className="h-12 rounded-full px-6">
+                            <Link href="/new-user">
+                                Create a vault <ArrowRight aria-hidden="true" />
+                            </Link>
                         </Button>
-                        <Button asChild variant="outline" size="lg" className="rounded-full px-8">
-                            <Link href="#features">See what it does</Link>
-                        </Button>
+                        <Link
+                            className="py-3 text-sm font-semibold underline underline-offset-4"
+                            href="#features"
+                        >
+                            See how it works
+                        </Link>
                     </div>
-
-                    {/* Trust indicators */}
-                    <div className="mt-12 flex flex-col items-center justify-center gap-4 text-sm text-zinc-600 sm:flex-row sm:gap-8 dark:text-zinc-400">
-                        <div className="flex items-center gap-2">
-                            <Lock className="h-4 w-4 text-green-600 dark:text-green-500" />
-                            <span>Encrypted on your device</span>
-                        </div>
-                        <div className="flex items-center gap-2">
-                            <FileUp className="h-4 w-4 text-amber-600 dark:text-amber-500" />
-                            <span>CSV and OFX import</span>
-                        </div>
-                        <div className="flex items-center gap-2">
-                            <Users className="h-4 w-4 text-violet-600 dark:text-violet-400" />
-                            <span>Real-time collaboration</span>
-                        </div>
-                    </div>
+                    <p className="mt-4 flex items-center gap-2 text-sm text-zinc-600 dark:text-zinc-400">
+                        <Lock className="size-4 shrink-0" aria-hidden="true" />
+                        Encrypted in your browser
+                    </p>
                 </div>
 
-                {/* How it works */}
-                <div className="mt-16 sm:mt-24">
-                    <div className="relative mx-auto max-w-5xl">
-                        <div className="absolute -inset-4 rounded-2xl bg-gradient-to-r from-violet-500/20 to-cyan-500/20 blur-xl" />
-                        <div className="relative rounded-xl border border-zinc-200 bg-white/80 p-8 shadow-2xl backdrop-blur sm:p-10 dark:border-zinc-800 dark:bg-zinc-900/80">
-                            <h2 className="text-center text-lg font-semibold text-zinc-900 dark:text-white">
-                                How it works
-                            </h2>
-                            <ol className="mt-8 grid grid-cols-1 gap-8 sm:grid-cols-3">
-                                {howItWorks.map((item) => (
-                                    <li key={item.step}>
-                                        <div className="flex h-8 w-8 items-center justify-center rounded-full bg-violet-100 text-sm font-semibold text-violet-700 dark:bg-violet-900/30 dark:text-violet-300">
-                                            {item.step}
-                                        </div>
-                                        <h3 className="mt-4 font-semibold text-zinc-900 dark:text-white">
-                                            {item.title}
-                                        </h3>
-                                        <p className="mt-2 text-sm leading-6 text-zinc-600 dark:text-zinc-400">
-                                            {item.detail}
-                                        </p>
-                                    </li>
-                                ))}
-                            </ol>
-                        </div>
-                    </div>
-                </div>
+                <HouseholdPreview />
             </div>
         </section>
     );
