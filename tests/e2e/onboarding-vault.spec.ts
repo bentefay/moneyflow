@@ -6,6 +6,7 @@ import { type Browser, type Page, expect, test } from "@playwright/test";
 
 import {
     createNewIdentity,
+    confirmRecoveryPhrase,
     goToAccounts,
     goToPeople,
     goToSettings,
@@ -89,13 +90,15 @@ test.describe("Onboarding", () => {
         await page.goto("/new-user");
         await page.getByTestId("generate-button").click();
         await page.getByTestId("seed-phrase-word").first().waitFor({ state: "visible" });
+        const saved = await page.getByTestId("recovery-phrase-credential").inputValue();
         await page.getByTestId("confirm-checkbox").check();
         await page.getByTestId("continue-button").click();
+        await confirmRecoveryPhrase(page, saved);
 
         await expect(
             page.getByRole("alert").filter({ hasText: "Unable to create account" })
         ).toBeVisible();
-        await expect(page.getByTestId("continue-button")).toBeEnabled();
+        await expect(page.getByTestId("verify-phrase-button")).toBeEnabled();
         await expect(page).toHaveURL(/\/new-user$/);
 
         const retainedIdentityState = await page.evaluate(() => ({
@@ -150,6 +153,7 @@ test.describe("Onboarding", () => {
 
         await test.step("submitting completes registration without a page reload", async () => {
             await page.getByTestId("continue-button").click();
+            await confirmRecoveryPhrase(page, generatedPhrase);
             await page.waitForURL("**/settings", { timeout: 15000 });
         });
 

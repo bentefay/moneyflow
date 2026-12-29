@@ -72,8 +72,12 @@ export async function createIdentity(page: Page, baseUrl: string): Promise<Ident
     const reveal = page.getByRole("button", { name: /click to reveal/i });
     await reveal.waitFor({ state: "visible", timeout: 30_000 });
     await reveal.click();
+    const savedPhrase = await page.getByTestId("recovery-phrase-credential").inputValue();
     await page.locator('[data-testid="confirm-checkbox"]').check({ timeout: 30_000 });
     await page.locator('[data-testid="continue-button"]').click({ timeout: 30_000 });
+    await page.getByTestId("verify-phrase-button").waitFor();
+    await page.getByTestId("recovery-phrase-credential").fill(savedPhrase);
+    await page.getByTestId("verify-phrase-button").click();
     await page.waitForURL("**/settings", { timeout: 60_000 });
     await page.waitForFunction(
         () => localStorage.getItem("moneyflow_active_vault") != null,

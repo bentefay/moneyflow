@@ -6,6 +6,7 @@
 
 export {
     clearSession,
+    confirmRecoveryPhrase,
     createNewIdentity,
     enterSeedPhrase,
     extractSeedPhrase,

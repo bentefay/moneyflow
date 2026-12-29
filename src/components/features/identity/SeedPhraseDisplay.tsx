@@ -105,6 +105,7 @@ export function SeedPhraseDisplay({
 
     const copyToClipboardButton = showCopyButton && (
         <Button
+            type="button"
             data-testid="copy-button"
             variant="outline"
             size="sm"
@@ -171,14 +172,26 @@ export function SeedPhraseDisplay({
             {/* Action buttons */}
             <div className="flex items-center justify-between">
                 {!isRevealed ? (
-                    <Button variant="outline" size="sm" onClick={toggleReveal} className="gap-2">
+                    <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        onClick={toggleReveal}
+                        className="gap-2"
+                    >
                         <Eye className="h-4 w-4" />
                         Click to reveal
                     </Button>
                 ) : (
                     showRevealToggle &&
                     isRevealed && (
-                        <Button variant="ghost" size="sm" onClick={toggleReveal} className="gap-2">
+                        <Button
+                            type="button"
+                            variant="ghost"
+                            size="sm"
+                            onClick={toggleReveal}
+                            className="gap-2"
+                        >
                             <EyeOff className="h-4 w-4" />
                             Hide words
                         </Button>
