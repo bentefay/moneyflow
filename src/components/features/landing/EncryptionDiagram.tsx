@@ -17,6 +17,22 @@ import { useId, useState } from "react";
 import { useIsHydrated } from "@/hooks/use-is-hydrated";
 import { cn } from "@/lib/utils";
 
+function Mention({ name, possessive }: { name: "Alex" | "Sam"; possessive?: boolean }) {
+    return (
+        <span
+            className={cn(
+                "rounded-md px-1 py-px font-sans font-semibold whitespace-nowrap",
+                name === "Alex"
+                    ? "bg-violet-400/20 text-violet-200"
+                    : "bg-cyan-400/15 text-cyan-200"
+            )}
+        >
+            {name}
+            {possessive && "’s"}
+        </span>
+    );
+}
+
 const journeys = [
     {
         label: "Sync",
@@ -29,9 +45,10 @@ const journeys = [
                 data: "Fresh Market · $120",
                 description: (
                     <>
-                        Alex adds the Groceries tag. The browser encrypts the change with the shared
-                        vault key using <strong>XSalsa20-Poly1305</strong>, then signs the sync
-                        request with Alex’s private signing key.
+                        <Mention name="Alex" /> adds the Groceries tag. The browser encrypts the
+                        change with the shared vault key using <strong>XSalsa20-Poly1305</strong>,
+                        then signs the sync request with <Mention name="Alex" possessive /> private
+                        signing key.
                     </>
                 )
             },
@@ -42,9 +59,9 @@ const journeys = [
                 data: "Encrypted change",
                 description: (
                     <>
-                        MoneyTag checks the <strong>Ed25519</strong> signature against Alex’s public
-                        key. The server stores encrypted changes and snapshots. It can’t read the
-                        payment amount or the tag.
+                        MoneyTag checks the <strong>Ed25519</strong> signature against{" "}
+                        <Mention name="Alex" possessive /> public key. The server stores encrypted
+                        changes and snapshots. It can’t read the payment amount or the tag.
                     </>
                 )
             },
@@ -55,10 +72,11 @@ const journeys = [
                 data: "Fresh Market · $120",
                 description: (
                     <>
-                        When Sam unlocks the vault, the browser derives Sam’s private key from an
-                        identity seed. That key decrypts Sam’s copy of the{" "}
-                        <strong>vault key</strong>. The browser downloads Alex’s edit and uses the
-                        vault key to decrypt it.
+                        When <Mention name="Sam" /> unlocks the vault, the browser derives a private
+                        key from <Mention name="Sam" possessive /> identity seed. That key unlocks
+                        the encrypted copy of the <strong>vault key</strong>. The browser downloads{" "}
+                        <Mention name="Alex" possessive /> edit and uses the vault key to decrypt
+                        it.
                     </>
                 )
             }
@@ -75,8 +93,9 @@ const journeys = [
                 data: "Editing Fresh Market",
                 description: (
                     <>
-                        Alex selects the grocery row. The browser uses <strong>HKDF-SHA256</strong>{" "}
-                        to derive a separate key for live activity from the vault key.
+                        <Mention name="Alex" /> selects the grocery row. The browser uses{" "}
+                        <strong>HKDF-SHA256</strong> to derive a separate key for live activity from
+                        the vault key.
                     </>
                 )
             },
@@ -87,7 +106,7 @@ const journeys = [
                 data: "Encrypted signal",
                 description: (
                     <>
-                        Alex’s browser encrypts the row indicator with{" "}
+                        <Mention name="Alex" possessive /> browser encrypts the row indicator with{" "}
                         <strong>XChaCha20-Poly1305</strong>. MoneyTag relays the encrypted signal to
                         other members without saving a transaction change.
                     </>
@@ -97,15 +116,28 @@ const journeys = [
                 icon: Smartphone,
                 person: "Sam",
                 location: "Show the indicator",
-                data: "Alex is editing",
-                description:
-                    "Sam’s browser derives the same activity key from the shared vault key. It verifies and decrypts the signal, then shows Alex’s name beside the row."
+                data: (
+                    <>
+                        <Mention name="Alex" /> is editing
+                    </>
+                ),
+                description: (
+                    <>
+                        <Mention name="Sam" possessive /> browser derives the same activity key from
+                        the shared vault key. It verifies and decrypts the signal, then shows{" "}
+                        <Mention name="Alex" possessive /> name beside the row.
+                    </>
+                )
             }
         ]
     },
     {
         label: "Unlock",
-        title: "How Sam opens the vault",
+        title: (
+            <>
+                How <Mention name="Sam" /> opens the vault
+            </>
+        ),
         steps: [
             {
                 icon: Fingerprint,
@@ -114,9 +146,10 @@ const journeys = [
                 data: "Passkey secret",
                 description: (
                     <>
-                        Sam approves the passkey prompt. The browser uses{" "}
+                        <Mention name="Sam" /> approves the passkey prompt. The browser uses{" "}
                         <strong>HKDF-SHA256</strong> to turn the <strong>WebAuthn PRF</strong>{" "}
-                        secret into a key that can decrypt Sam’s identity seed.
+                        secret into a key that can decrypt <Mention name="Sam" possessive />{" "}
+                        identity seed.
                     </>
                 )
             },
@@ -127,9 +160,9 @@ const journeys = [
                 data: "Identity seed",
                 description: (
                     <>
-                        Sam’s browser decrypts the seed backup from the server using{" "}
-                        <strong>XSalsa20-Poly1305</strong>. If Sam loses the passkey,{" "}
-                        <strong>PBKDF2</strong> recreates the same seed from 12{" "}
+                        <Mention name="Sam" possessive /> browser decrypts the seed backup from the
+                        server using <strong>XSalsa20-Poly1305</strong>. If <Mention name="Sam" />{" "}
+                        loses the passkey, <strong>PBKDF2</strong> recreates the same seed from 12{" "}
                         <strong>BIP-39</strong> recovery words.
                     </>
                 )
@@ -141,9 +174,10 @@ const journeys = [
                 data: "Shared vault key",
                 description: (
                     <>
-                        From the seed, Sam’s browser derives separate signing and encryption keys.
-                        The private encryption key opens Sam’s copy of the{" "}
-                        <strong>vault key</strong>, which decrypts transactions and new edits.
+                        From the seed, <Mention name="Sam" possessive /> browser derives separate
+                        signing and encryption keys. The private encryption key opens{" "}
+                        <Mention name="Sam" possessive /> copy of the <strong>vault key</strong>,
+                        which decrypts transactions and new edits.
                     </>
                 )
             }
@@ -160,9 +194,10 @@ const journeys = [
                 data: "Protected vault key",
                 description: (
                     <>
-                        Alex’s browser creates a temporary key pair for the invite. It uses{" "}
-                        <strong>X25519</strong> and <strong>XSalsa20-Poly1305</strong> to encrypt a
-                        copy of the vault key for that invitation.
+                        <Mention name="Alex" possessive /> browser creates a temporary key pair for
+                        the invite. It uses <strong>X25519</strong> and{" "}
+                        <strong>XSalsa20-Poly1305</strong> to encrypt a copy of the vault key for
+                        that invitation.
                     </>
                 )
             },
@@ -171,16 +206,31 @@ const journeys = [
                 person: null,
                 location: "Send the link privately",
                 data: "One-time link",
-                description:
-                    "Alex sends the link directly to Sam. It carries the secret needed to open the invitation. Anyone with the link could use it before Sam does."
+                description: (
+                    <>
+                        <Mention name="Alex" /> sends the link directly to <Mention name="Sam" />.
+                        It carries the secret needed to open the invitation. Anyone with the link
+                        could redeem it first.
+                    </>
+                )
             },
             {
                 icon: MailOpen,
                 person: "Sam",
                 location: "Accept the invite",
-                data: "Sam’s own copy",
-                description:
-                    "Sam’s browser uses the invitation secret to open the vault key, then encrypts a copy for Sam’s own identity. Alex and Sam share the vault without sharing recovery phrases."
+                data: (
+                    <>
+                        <Mention name="Sam" possessive /> own copy
+                    </>
+                ),
+                description: (
+                    <>
+                        <Mention name="Sam" possessive /> browser uses the invitation secret to
+                        decrypt the same vault key <Mention name="Alex" /> uses. It protects a copy
+                        with <Mention name="Sam" possessive /> own keys. Both recovery phrases stay
+                        private.
+                    </>
+                )
             }
         ]
     }

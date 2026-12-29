@@ -16,13 +16,13 @@ const securityFeatures = [
     {
         title: "What the server can still see",
         description:
-            "The server sees vault membership, who made a change, when it happened and the size of the encrypted update. Amounts, descriptions, tags and allocations stay encrypted.",
+            "Membership and edit records identify you by a stable ID derived from your public key, without your name or email address. The server can link that ID across vaults and see update times and sizes. Names in your vault stay encrypted.",
         icon: Server
     },
     {
-        title: "What happens when someone leaves",
+        title: "What happens when you remove a member",
         description:
-            "Removing a member stops their access to new changes through MoneyTag. It does not change the vault key or erase data they already downloaded.",
+            "Every member’s browser gets the same vault key. Removing someone stops sync but leaves that key unchanged. They keep any copies they saved. If they kept the key, they can also decrypt later updates they obtain elsewhere.",
         icon: Users
     }
 ];

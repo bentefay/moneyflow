@@ -250,6 +250,14 @@ describe("landing page truthfulness guards", () => {
 
         // The privacy story is only honest if the limits are stated alongside the guarantee.
         expect(visibleText()).toMatch(/what the server can still see/i);
+        expect(visibleText()).toMatch(/stable ID derived from your public key/i);
+        expect(visibleText()).toMatch(/names in your vault stay encrypted/i);
+    });
+
+    it("distinguishes loss of sync access from rotating the shared vault key", () => {
+        renderLanding();
+        expect(visibleText()).toMatch(/same vault key/i);
+        expect(visibleText()).toMatch(/stops sync but leaves that key unchanged/i);
     });
 
     it("does not claim an open-source or MIT licence", () => {
