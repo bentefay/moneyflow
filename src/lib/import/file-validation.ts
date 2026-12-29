@@ -4,6 +4,7 @@
 
 import Papa from "papaparse";
 
+import { matchingRowWidths } from "./detection";
 import type { ImportFileType } from "./types";
 
 export const MAX_IMPORT_FILE_BYTES = 10 * 1024 * 1024;
@@ -104,7 +105,7 @@ function hasCSVSignature(content: string, mayEndMidRecord: boolean): boolean {
         return false;
     }
 
-    const parsed = Papa.parse<string[]>(normalized, {
+    const parsed = Papa.parse<string[]>(content, {
         delimiter: "",
         header: false,
         preview: 12,
@@ -116,7 +117,7 @@ function hasCSVSignature(content: string, mayEndMidRecord: boolean): boolean {
     if (firstRow == null) return false;
 
     if (firstRow.length > 1) {
-        return completeRows.slice(1).every((row) => row.length === firstRow.length);
+        return matchingRowWidths(firstRow, completeRows);
     }
 
     return completeRows.length > 1 && completeRows.every((row) => row.length === 1);

@@ -40,7 +40,7 @@ export function usePasteTransactions(grid?: RefObject<HTMLElement | null>) {
                         "Paste a rectangular CSV or spreadsheet table up to 10 MB. Check quotes and column counts.",
                     type: "error"
                 });
-                return;
+                return false;
             }
             const { account, accounts, template, existingTransactions, defaultCurrency } = read(
                 parsed.rows
@@ -76,7 +76,7 @@ export function usePasteTransactions(grid?: RefObject<HTMLElement | null>) {
                                     }
                                 })
                             );
-                            return;
+                            return true;
                         }
                     } catch {
                         toast({
@@ -87,6 +87,7 @@ export function usePasteTransactions(grid?: RefObject<HTMLElement | null>) {
                 }
             }
             configure({ session });
+            return true;
         },
         [commit, configure, read, grid, toast]
     );

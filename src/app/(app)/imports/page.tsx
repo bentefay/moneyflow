@@ -37,7 +37,15 @@ export default function ImportsPage() {
     const fileInputRef = useRef<HTMLInputElement>(null);
     const pickerButtonRef = useRef<HTMLButtonElement>(null);
     const paste = usePasteTransactions();
-    const [showPaste, setShowPaste] = useState(false);
+    const [pasteState, setPasteState] = useState<"idle" | "reading" | "manual">("idle");
+    const handlePasteClick = async (event: React.MouseEvent<HTMLButtonElement>) => {
+        const button = event.currentTarget;
+        setPasteState("reading");
+        const text = await navigator.clipboard?.readText?.().catch(() => null);
+        // A permission prompt can outlive this page or the active vault.
+        if (!button.isConnected) return;
+        setPasteState(text?.trim() && paste(text) ? "idle" : "manual");
+    };
     const { stageImportFile } = useImportFileTransfer();
     const [validationError, setValidationError] = useState<ImportFileValidationError | null>(null);
 
@@ -136,8 +144,9 @@ export default function ImportsPage() {
                     <div className="flex gap-2">
                         <Button
                             variant="outline"
-                            aria-expanded={showPaste}
-                            onClick={() => setShowPaste(!showPaste)}
+                            aria-expanded={pasteState === "manual"}
+                            disabled={pasteState === "reading"}
+                            onClick={handlePasteClick}
                         >
                             Paste
                         </Button>
@@ -149,14 +158,14 @@ export default function ImportsPage() {
                 </div>
             </div>
 
-            {showPaste && (
+            {pasteState === "manual" && (
                 <textarea
                     aria-label="Paste transactions"
                     ref={(node) => {
                         node?.focus();
                     }}
                     className="bg-background mx-6 mt-4 rounded-md border p-3 text-sm"
-                    placeholder="Paste spreadsheet rows or CSV here to review before importing"
+                    placeholder="Press Ctrl+V or ⌘V here to paste spreadsheet rows or CSV"
                     onPaste={(event) => {
                         event.preventDefault();
                         paste(event.clipboardData.getData("text/plain"));

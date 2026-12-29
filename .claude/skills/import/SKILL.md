@@ -53,3 +53,6 @@ large files.
 - Replace a paste only through `commitPaste`. Check the batch fingerprint inside the vault action,
   exclude that batch from duplicate detection and use the alias-aware deletion and grouped import
   paths. Never walk the global undo stack to replace a batch.
+- CSV and clipboard share three amount layouts. `amount` treats negatives as debits,
+  `invertedAmount` treats negatives as credits, and paired `debit` and `credit` mappings use column
+  direction. Reject split rows with two nonzero values. Keep raw cells unchanged.

@@ -1,6 +1,7 @@
 import Papa from "papaparse";
 
 import { detectHeaders, detectSeparator } from "./csv";
+import { matchingRowWidths } from "./detection";
 import { MAX_IMPORT_FILE_BYTES } from "./file-validation";
 
 export function columnHeaders(rows: string[][], hasHeaders: boolean) {
@@ -28,11 +29,14 @@ export function parseClipboard(content: string) {
         delimitersToGuess: ["\t", ","],
         skipEmptyLines: true
     });
+    // Spreadsheet copies can omit trailing empty cells. A header establishes the width.
     const parsed = parseRawRows(content, sample.meta.delimiter);
+    const first = parsed.rows[0];
     if (
         parsed.errors.length ||
-        parsed.headers.length < 2 ||
-        parsed.rows.some((row) => row.length !== parsed.headers.length)
+        !first ||
+        first.length < 2 ||
+        !matchingRowWidths(first, parsed.rows)
     )
         return null;
     return parsed;

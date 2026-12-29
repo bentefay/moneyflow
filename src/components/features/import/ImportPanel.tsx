@@ -21,6 +21,7 @@ import { useImportState } from "@/hooks/use-import-state";
 import { useCommitPaste } from "@/lib/crdt/context";
 import type { PendingPaste } from "@/lib/crdt/paste";
 import type { Account, ImportTemplate, Transaction } from "@/lib/crdt/schema";
+import { amountSamples, mapImportColumn } from "@/lib/import/amount-columns";
 import type { ImportConfig, OFXAccountAction } from "@/lib/import/types";
 import { cn } from "@/lib/utils";
 
@@ -274,16 +275,12 @@ export function ImportPanel({
             })
             .filter(Boolean) ?? [];
 
-    const sampleAmounts =
-        session?.rawRows
-            .slice(session.config.formatting.hasHeaders ? 1 : 0, 4)
-            .map((row) => {
-                const amountIdx = Object.entries(session.config.columnMappings).find(
-                    ([, field]) => field === "amount"
-                )?.[0];
-                return amountIdx !== undefined ? row[parseInt(amountIdx, 10)] : "";
-            })
-            .filter(Boolean) ?? [];
+    const sampleAmounts = session
+        ? amountSamples(
+              session.config.columnMappings,
+              session.rawRows.slice(session.config.formatting.hasHeaders ? 1 : 0, 4)
+          )
+        : [];
 
     // Loading state - show spinner when file is being loaded
     // This prevents the dropzone flicker when navigating with an initial file
@@ -413,13 +410,13 @@ export function ImportPanel({
                     onMapColumn={
                         session.fileType === "csv"
                             ? (index, field) => {
-                                  const mappings = Object.fromEntries(
-                                      Object.entries(session.config.columnMappings).filter(
-                                          ([key, value]) => key !== String(index) && value !== field
+                                  setConfig({
+                                      columnMappings: mapImportColumn(
+                                          session.config.columnMappings,
+                                          index,
+                                          field
                                       )
-                                  );
-                                  if (field !== "__ignore__") mappings[index] = field;
-                                  setConfig({ columnMappings: mappings });
+                                  });
                               }
                             : undefined
                     }

@@ -20,6 +20,7 @@ import {
     SelectTrigger,
     SelectValue
 } from "@/components/ui/select";
+import { amountColumns, mapImportColumn } from "@/lib/import/amount-columns";
 import { detectColumnMappingsFromValues } from "@/lib/import/detection";
 import { cn } from "@/lib/utils";
 
@@ -30,7 +31,10 @@ import { cn } from "@/lib/utils";
 /** Target fields that can be mapped to */
 export const TARGET_FIELDS = [
     { id: "date", label: "Date", required: true },
-    { id: "amount", label: "Amount", required: true },
+    { id: "amount", label: "Amount (− debit)", required: false },
+    { id: "invertedAmount", label: "Amount (− credit)", required: false },
+    { id: "debit", label: "Debit", required: false },
+    { id: "credit", label: "Credit", required: false },
     { id: "description", label: "Description", required: false },
     { id: "merchant", label: "Merchant", required: false },
     { id: "memo", label: "Memo", required: false },
@@ -90,24 +94,22 @@ export function MappingTab({
     );
 
     // Check for missing required fields
-    const missingRequired = useMemo(
-        () => TARGET_FIELDS.filter((f) => f.required && !usedFields.has(f.id)).map((f) => f.label),
-        [usedFields]
-    );
+    const missingRequired: string[] = TARGET_FIELDS.filter(
+        (field) => field.required && !usedFields.has(field.id)
+    ).map((field) => field.label);
+    if (!amountColumns(columnMappings)) {
+        missingRequired.push(
+            usedFields.has("debit")
+                ? "Credit"
+                : usedFields.has("credit")
+                  ? "Debit"
+                  : "Amount or Debit and Credit"
+        );
+    }
 
-    // Handle mapping change for a column
     const handleMappingChange = useCallback(
         (columnIndex: number, fieldId: string) => {
-            const key = columnIndex.toString();
-            const newMappings = { ...columnMappings };
-
-            if (fieldId === "__none__") {
-                delete newMappings[key];
-            } else {
-                newMappings[key] = fieldId;
-            }
-
-            onMappingsChange(newMappings);
+            onMappingsChange(mapImportColumn(columnMappings, columnIndex, fieldId));
         },
         [columnMappings, onMappingsChange]
     );
@@ -143,7 +145,8 @@ export function MappingTab({
                 <div>
                     <Label>Column Mappings</Label>
                     <p className="text-muted-foreground text-sm">
-                        Map file columns to transaction fields
+                        Use Debit and Credit together, or choose whether negative amounts are debits
+                        or credits.
                     </p>
                 </div>
                 <Button type="button" variant="outline" size="sm" onClick={handleAutoDetect}>
@@ -202,7 +205,7 @@ export function MappingTab({
                                     value={currentMapping}
                                     onValueChange={(v) => handleMappingChange(idx, v)}
                                 >
-                                    <SelectTrigger className="w-[140px]">
+                                    <SelectTrigger className="w-[175px]">
                                         <SelectValue placeholder="Not mapped" />
                                     </SelectTrigger>
                                     <SelectContent>

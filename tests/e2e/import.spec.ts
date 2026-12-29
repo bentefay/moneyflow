@@ -1370,13 +1370,18 @@ NEWFILEUID:NONE
                 if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
             });
             await page.mouse.move(0, 0);
+            // Hover and focus on the same row show identical text. Wait for the
+            // previous tooltip to close so its exit cannot satisfy the next check.
+            await expect(page.getByTestId("original-amount-tooltip")).toHaveCount(0);
 
             const row = page.getByRole("row", { name: new RegExp(description) });
             const amount = await activateTransactionEditor(row, "amount");
             if (interaction === "focus") {
                 await amount.focus();
             } else {
-                await amount.hover({ force: true });
+                // Let Playwright wait for the zoomed virtual row to settle. A forced
+                // hover can land while the editor is still moving beneath the pointer.
+                await amount.hover();
             }
 
             const viewport = await page.evaluate(() => ({
@@ -1996,12 +2001,14 @@ async function pasteTable(target: Locator, text: string) {
 test("clipboard tables reach the last row with a bounded preview", async ({ page }) => {
     await createNewIdentity(page);
     await goToImports(page);
-    await page.getByRole("button", { name: "Paste", exact: true }).click();
     const content = [
         "Date,Description,Amount",
         ...Array.from({ length: 5000 }, (_, i) => `2026-07-25,"Shop, ${i}",12.00`)
     ].join("\n");
-    await pasteTable(page.getByRole("textbox", { name: "Paste transactions" }), content);
+    await page.evaluate((text) => {
+        Object.defineProperty(navigator.clipboard, "readText", { value: async () => text });
+    }, content);
+    await page.getByRole("button", { name: "Paste", exact: true }).click();
     async function verifyPreview() {
         const viewport = page.getByRole("region", { name: "Import preview" });
         await expect(viewport.getByText("Shop, 0", { exact: true }).first()).toBeVisible();
@@ -2089,3 +2096,108 @@ test("grid paste remembers the template and replaces only the unchanged batch", 
     await pasteTable(target, "Date,Amount,Description\n2026-07-25,not-money,Invalid");
     await expect(page.getByRole("button", { name: /Import 0 Transactions/ })).toBeDisabled();
 });
+
+test("Imports Paste reads clipboard text on click and falls back to keyboard paste on denial", async ({
+    page
+}) => {
+    await createNewIdentity(page);
+    await goToImports(page);
+    const content = "Date\tDescription\tAmount\n2026-06-30\tCorner cafe\t-16.08";
+    await page.evaluate((text) => {
+        Object.defineProperty(navigator.clipboard, "readText", {
+            value: async () => text,
+            configurable: true
+        });
+    }, content);
+    const button = page.getByRole("button", { name: "Paste", exact: true });
+    await button.click();
+    await expect(page.getByRole("region", { name: "Import preview" })).toContainText("Corner cafe");
+    await page.getByRole("button", { name: "Cancel" }).click();
+    await expect(button).toBeVisible();
+    await page.evaluate(() => {
+        Object.defineProperty(navigator.clipboard, "readText", {
+            value: async () => {
+                throw new DOMException("Denied", "NotAllowedError");
+            }
+        });
+    });
+    await button.click();
+    const input = page.getByRole("textbox", { name: "Paste transactions" });
+    await expect(input).toBeFocused();
+    await pasteTable(input, content);
+    await expect(page.getByRole("region", { name: "Import preview" })).toContainText("Corner cafe");
+});
+
+for (const source of ["CSV", "paste"]) {
+    test(`${source} supports split debit and credit and both signed conventions`, async ({
+        page
+    }) => {
+        await createNewIdentity(page);
+        const open = async (content: string) => {
+            if (source === "paste") {
+                await goToTransactions(page);
+                await pasteTable(page.getByTestId("transaction-import-drop-target"), content);
+            } else {
+                await goToImportNew(page);
+                await page.locator("input[type=file]").setInputFiles({
+                    name: "activity.csv",
+                    mimeType: "text/csv",
+                    buffer: Buffer.from(content.replaceAll("\t", ","))
+                });
+            }
+        };
+        const header = "   \tDescription\tDebit\tCredit\tBalance\tCategory";
+        await open(
+            header + "\n30/06/2026\tCafe\t-$16.08\t\t$0.00\n01/07/2026\tRefund\t\t$3.20\t$0.00"
+        );
+        const third = page.getByLabel(/^Map column 3:/);
+        await expect(third).toHaveValue("debit");
+        await expect(page.getByLabel(/^Map column 4:/)).toHaveValue("credit");
+        await page.getByRole("tab", { name: /Columns/ }).click();
+        await expect(page.getByText("All required fields mapped")).toBeVisible();
+        const confirm = page.getByRole("button", { name: /Import 2 Transactions/ });
+        await confirm.click();
+        await expect(page).toHaveURL(/transactions$/);
+        await expectTransactionCellDisplay(
+            page.getByRole("row", { name: /Cafe/ }),
+            "amount",
+            "-16.08"
+        );
+        await expectTransactionCellDisplay(
+            page.getByRole("row", { name: /Refund/ }),
+            "amount",
+            "3.20"
+        );
+        await open(
+            "Date\tDescription\tAmount\n2026-07-02\tDeposit\t-42.60\n2026-07-03\tPurchase\t+25.10"
+        );
+        await expect(third).toHaveValue("amount");
+        const preview = page.getByRole("region", { name: "Import preview" });
+        await expect(preview).toContainText("−42.60");
+        await third.selectOption("invertedAmount");
+        await expect(preview).toContainText("+42.60");
+        await confirm.click();
+        await expect(page).toHaveURL(/transactions$/);
+        await expectTransactionCellDisplay(
+            page.getByRole("row", { name: /Deposit/ }),
+            "amount",
+            "42.60"
+        );
+        await expectTransactionCellDisplay(
+            page.getByRole("row", { name: /Purchase/ }),
+            "amount",
+            "-25.10"
+        );
+        if (source === "paste") {
+            await pasteTable(
+                page.getByTestId("transaction-import-drop-target"),
+                "Date\tDescription\tAmount\n2026-07-05\tNew deposit\t-10.00"
+            );
+            await expectTransactionCellDisplay(
+                page.getByRole("row", { name: /New deposit/ }),
+                "amount",
+                "10.00"
+            );
+        }
+    });
+}

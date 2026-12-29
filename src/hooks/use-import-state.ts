@@ -15,15 +15,15 @@ import { Temporal } from "temporal-polyfill";
 
 import { detectNumberFormat } from "@/components/features/import/tabs/FormattingTab";
 import type { Account, ImportTemplate, Transaction } from "@/lib/crdt/schema";
-import type { MoneyMinorUnits } from "@/lib/domain/currency";
-import {
-    asMinorUnits,
-    getMinorUnitMultiplier,
-    toMinorUnitsForCurrency
-} from "@/lib/domain/currency";
+import { asMinorUnits } from "@/lib/domain/currency";
+import { amountColumns, amountSamples, readAmount } from "@/lib/import/amount-columns";
 import { parseRawRows, columnHeaders } from "@/lib/import/clipboard";
-import { parseDate, parseNumber } from "@/lib/import/csv";
-import { detectColumnMappingsFromValues, inferDateFormat } from "@/lib/import/detection";
+import { parseDate } from "@/lib/import/csv";
+import {
+    detectColumnMappingsFromValues,
+    inferDateFormat,
+    splitAmountHeaders
+} from "@/lib/import/detection";
 import type { DuplicateCheckTransaction, DuplicateMatch } from "@/lib/import/duplicates";
 import { DEFAULT_DUPLICATE_CONFIG, detectDuplicates } from "@/lib/import/duplicates";
 import { filterOldTransactions } from "@/lib/import/filter";
@@ -131,9 +131,7 @@ function detectFormatting(
     dataRows: readonly string[][]
 ): FormattingSettings {
     const dateFormat = inferDateFormat(valuesOfColumn(columnMappings, dataRows, "date"));
-    const numberFormat = detectNumberFormat(
-        valuesOfColumn(columnMappings, dataRows.slice(0, 5), "amount")
-    );
+    const numberFormat = detectNumberFormat(amountSamples(columnMappings, dataRows.slice(0, 5)));
 
     return {
         ...formatting,
@@ -503,7 +501,17 @@ export function createImportSession(
             if (!b.lastUsedAt) return -1;
             return Temporal.Instant.compare(b.lastUsedAt, a.lastUsedAt);
         });
-    const recentTemplate = clipboard ? templates[0] : (sortedTemplates[0] ?? null);
+    const candidate = clipboard ? templates[0] : sortedTemplates[0];
+    // Never apply a one-column template to the debit half of a split statement.
+    const split = fileType === "csv" && fileHasHeaders ? splitAmountHeaders(headers) : null;
+    const mapped = candidate ? amountColumns(candidate.columnMappings) : null;
+    const incompatible = split
+        ? mapped?.kind !== "split" || mapped.debit !== split.debit || mapped.credit !== split.credit
+        : mapped?.kind === "split" &&
+          fileType === "csv" &&
+          fileHasHeaders &&
+          headers.some((header) => /^amount$/i.test(header));
+    const recentTemplate = !clipboard && incompatible ? null : candidate;
 
     // Initialize config - for OFX, only apply common settings from template
     let config: ImportConfig;
@@ -703,6 +711,7 @@ export function computeImportPreview(
         }
     }
 
+    const amounts = amountColumns(columnMappings);
     // Parse each row into preview transactions
     const previews: PreviewTransaction[] = [];
     const errors: ValidationError[] = [];
@@ -730,31 +739,8 @@ export function computeImportPreview(
             rowErrors.push("Missing date");
         }
 
-        // Parse amount
-        const amountIdx = columnMap.get("amount");
-        let amount: MoneyMinorUnits | null = null;
-        if (amountIdx !== undefined && row[amountIdx]) {
-            const parsed = parseNumber(
-                row[amountIdx],
-                formatting.thousandSeparator,
-                formatting.decimalSeparator
-            );
-            // parseNumber returns NaN for invalid values (e.g., header text like
-            // "Amount") and can return Infinity for absurd ones. Number.isFinite
-            // rejects both - Infinity would otherwise throw inside
-            // toMinorUnitsForCurrency and abort the entire import.
-            if (
-                Number.isSafeInteger(Math.round(parsed * getMinorUnitMultiplier(accountCurrency)))
-            ) {
-                // Convert from major units (e.g., dollars) to minor units (e.g., cents)
-                // using the selected account's currency for proper decimal handling
-                amount = toMinorUnitsForCurrency(parsed, accountCurrency);
-            } else {
-                rowErrors.push(`Invalid amount: ${row[amountIdx]}`);
-            }
-        } else {
-            rowErrors.push("Missing amount");
-        }
+        const amount = readAmount(row, amounts, formatting, accountCurrency);
+        if (!amount.ok) rowErrors.push(amount.message);
 
         // Parse description
         const descIdx = columnMap.get("description");
@@ -769,7 +755,7 @@ export function computeImportPreview(
             description,
             // A row with no parseable amount always carries an error above, so
             // it is shown as invalid and this placeholder is never imported.
-            amount: amount ?? asMinorUnits(0),
+            amount: amount.ok ? amount.amount : asMinorUnits(0),
             status: rowErrors.length > 0 ? "invalid" : "valid",
             duplicateOf: null,
             duplicateConfidence: 0,
