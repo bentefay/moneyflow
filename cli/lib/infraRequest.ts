@@ -152,10 +152,10 @@ export const createInfrastructureRequest = (
 export const infrastructureRequestPrompt = (request: InfrastructureRequest): SecretPrompt => ({
     title: `MoneyTag Infrastructure - ${request.vaultAccess === "read" ? "Read" : "Write"} Access Request`,
     text: [
-        request.metadata.reason,
-        request.effect,
-        `${request.metadata.requester} · Request ID: ${request.metadata.requestId}`,
-        `1Password: MoneyTag service-account token with ${request.vaultAccess === "read" ? "read" : "write"} access.`
+        `WHY: ${request.metadata.reason}`,
+        `WHAT: ${request.effect}`,
+        `WHO: ${request.metadata.requester} · Request ID: ${request.metadata.requestId}`,
+        `TOKEN: 1Password MoneyTag service-account token with ${request.vaultAccess === "read" ? "read" : "write"} access.`
     ].join("\n\n")
 });
 
