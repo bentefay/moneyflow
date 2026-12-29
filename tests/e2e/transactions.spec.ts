@@ -296,6 +296,28 @@ test.describe("Transactions", () => {
         });
     });
 
+    test("inspector header aligns with the toolbar before and after adding a row", async ({
+        page
+    }) => {
+        await page.setViewportSize({ width: 1440, height: 900 });
+        await createNewIdentity(page);
+        await goToTransactions(page);
+        const inspector = await openTransactionInspector(page);
+        const header = inspector.getByTestId("transaction-inspector-header");
+        const toolbar = page.getByTestId("transaction-table-toolbar");
+        const expectAligned = async () => {
+            const bounds = await toolbar.boundingBox();
+            expect(await header.boundingBox()).toMatchObject({
+                y: bounds?.y,
+                height: bounds?.height
+            });
+        };
+        await expectAligned();
+        await page.getByTestId("add-transaction-button").click();
+        await expect(header).toContainText("No description");
+        await expectAligned();
+    });
+
     test("each Add click immediately creates a distinct ordinary empty row", async ({ page }) => {
         await createNewIdentity(page);
         await goToTransactions(page);

@@ -329,11 +329,14 @@ export function TransactionInspector({
             onScroll={handleScroll}
             role="complementary"
         >
-            <div className="border-border flex items-start gap-3 border-b px-4 py-3">
-                <div className="min-w-0 flex-1">
+            <div
+                data-testid="transaction-inspector-header"
+                className="bg-muted/30 border-border flex items-center gap-3 border-b px-4 py-2"
+            >
+                <div className="min-w-0 flex-1 xl:flex xl:items-center xl:gap-3">
                     <h2
                         ref={registerHeading}
-                        className="text-sm font-semibold"
+                        className="shrink-0 text-sm leading-4 font-semibold xl:leading-5"
                         data-testid="transaction-inspector-title"
                         id="transaction-inspector-title"
                         tabIndex={-1}
@@ -341,7 +344,7 @@ export function TransactionInspector({
                         Transaction inspector
                     </h2>
                     {transaction != null && (
-                        <p className="text-muted-foreground mt-1 truncate text-xs">
+                        <p className="text-muted-foreground truncate text-xs xl:border-l xl:pl-3">
                             {transaction.description || "No description"}
                         </p>
                     )}
