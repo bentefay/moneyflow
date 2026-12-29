@@ -26,8 +26,8 @@ description:
 
 ## Historical recovery
 
-- Keep at most three previous encrypted snapshots per vault alongside the latest snapshot. Only the
-  database trigger writes history. Browser roles have no direct access.
+- Keep five encrypted snapshots per vault at most, including the current one and four previous
+  versions. Only the database trigger writes history. Browser roles have no direct access.
 - During recovery, try earlier snapshots newest first. Import each into a separate document and use
   its actual version to request missing changes. Include pending local changes and require causal
   closure before using a replacement.

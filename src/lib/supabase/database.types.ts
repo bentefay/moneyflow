@@ -646,6 +646,7 @@ export type Database = {
             };
             current_realtime_claims: { Args: Record<PropertyKey, never>; Returns: Json };
             current_realtime_vault_id: { Args: Record<PropertyKey, never>; Returns: string };
+            leave_vault: { Args: { p_pubkey_hash: string; p_vault_id: string }; Returns: boolean };
             lock_vault_write: {
                 Args: {
                     p_delegation_id: string;

@@ -38,6 +38,7 @@ import {
     replacePendingCiphertext,
     saveLocalSnapshot
 } from "./persistence";
+import { PRIOR_SNAPSHOT_COUNT } from "./snapshot-retention";
 
 /** Ops count threshold for creating snapshot */
 const SNAPSHOT_OP_THRESHOLD = 500;
@@ -796,7 +797,7 @@ export class SyncManager {
         if (this.disconnectRequested) return;
         const history = this.trpc.sync.getRecoverySnapshot;
         if (history) {
-            for (let index = 0; index < 3; index++) {
+            for (let index = 0; index < PRIOR_SNAPSHOT_COUNT; index++) {
                 if (this.disconnectRequested) return;
                 const snapshot = await this.readUntilDisconnect(
                     history.query({ vaultId: this.vaultId, index })

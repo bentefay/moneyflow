@@ -12,7 +12,7 @@ BEGIN
 
     DELETE FROM public.vault_snapshot_history h WHERE h.id IN (
         SELECT id FROM public.vault_snapshot_history
-        WHERE vault_id = OLD.vault_id ORDER BY id DESC OFFSET 3
+        WHERE vault_id = OLD.vault_id ORDER BY id DESC OFFSET 4
     );
     RETURN NEW;
 END;

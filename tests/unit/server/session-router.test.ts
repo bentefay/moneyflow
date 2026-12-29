@@ -410,7 +410,7 @@ describe("atomic vault initialization", () => {
 
 describe("vault recovery snapshots", () => {
     it("scopes a delegated read to one live membership and returns only ciphertext and vector", async () => {
-        const input = { vaultId, index: 1 };
+        const input = { vaultId, index: 3 };
         const { caller } = await signedContext("sync.getRecoverySnapshot", input);
         const query = {
             select: vi.fn(() => query),
@@ -436,12 +436,12 @@ describe("vault recovery snapshots", () => {
         expect(query.eq).toHaveBeenCalledWith("vaults.vault_memberships.pubkey_hash", principal);
         expect(query.is).toHaveBeenCalledWith("vaults.deleted_at", null);
         expect(query.order).toHaveBeenCalledWith("id", { ascending: false });
-        expect(query.range).toHaveBeenCalledWith(1, 1);
+        expect(query.range).toHaveBeenCalledWith(3, 3);
     });
     it.each([
         { vaultId: otherVault, index: 0 },
         { vaultId, index: -1 },
-        { vaultId, index: 3 },
+        { vaultId, index: 4 },
         { vaultId, index: 0.5 }
     ])("rejects another vault or out-of-range history index before reading", async (input) => {
         const { caller } = await signedContext("sync.getRecoverySnapshot", input);
@@ -473,5 +473,36 @@ describe("vault recovery snapshots", () => {
             snapshotVersionVector: "prior"
         });
         expect(from).not.toHaveBeenCalledWith("vault_ops");
+    });
+});
+
+describe("leaving a vault", () => {
+    it.each([true, false])(
+        "uses the verified caller and checks the atomic result %s",
+        async (left) => {
+            const { caller, signerHash } = await signedContext("vault.leave", { vaultId }, false);
+            const query = {
+                select: () => query,
+                eq: () => query,
+                single: async () => ({ data: { role: "member" }, error: null })
+            };
+            from.mockReturnValue(query);
+            rpc.mockResolvedValueOnce({ data: true, error: null }).mockResolvedValueOnce({
+                data: left,
+                error: null
+            });
+            const result = caller.vault.leave({ vaultId });
+            if (left) await expect(result).resolves.toEqual({ success: true });
+            else await expect(result).rejects.toMatchObject({ code: "FORBIDDEN" });
+            expect(rpc).toHaveBeenCalledWith("leave_vault", {
+                p_vault_id: vaultId,
+                p_pubkey_hash: signerHash
+            });
+        }
+    );
+    it("denies delegated leave before reading the roster", async () => {
+        const { caller } = await signedContext("vault.leave", { vaultId });
+        await expect(caller.vault.leave({ vaultId })).rejects.toMatchObject({ code: "FORBIDDEN" });
+        expect(from).not.toHaveBeenCalled();
     });
 });

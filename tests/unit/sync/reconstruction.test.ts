@@ -337,6 +337,7 @@ describe("historical snapshot recovery", () => {
         await f.queue();
         const history = withHistory(f, [
             "invalid",
+            "also-invalid",
             f.shallow.encryptedData,
             f.previous.encryptedData
         ]);
@@ -346,7 +347,7 @@ describe("historical snapshot recovery", () => {
         const manager = new SyncManager(f.options);
         try {
             await manager.initialize();
-            expect(history.mock.calls.map(([input]) => input.index)).toEqual([0, 1, 2]);
+            expect(history.mock.calls.map(([input]) => input.index)).toEqual([0, 1, 2, 3]);
             expect(f.query).toHaveBeenNthCalledWith(2, {
                 vaultId: f.vaultId,
                 versionVector: f.previous.metadata.versionVector,
@@ -395,6 +396,7 @@ describe("historical snapshot recovery", () => {
         const unrelated = await createEncryptedShallowSnapshot(foreign, f.currentKey, 1);
         const history = withHistory(f, [
             unrelated.encryptedData,
+            "also-invalid",
             "invalid",
             "invalid",
             f.previous.encryptedData
@@ -406,7 +408,7 @@ describe("historical snapshot recovery", () => {
         const manager = new SyncManager(f.options);
         try {
             await manager.initialize();
-            expect(history).toHaveBeenCalledTimes(3);
+            expect(history).toHaveBeenCalledTimes(4);
             expect(f.query).toHaveBeenNthCalledWith(3, {
                 vaultId: f.vaultId,
                 versionVector: "AA==",

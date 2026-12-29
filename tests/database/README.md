@@ -58,16 +58,24 @@ container files are removed on completion or failure.
 
 The historical path loads `legacy-upgrade-fixture.sql` after 005, then runs the unchanged
 `legacy-upgrade-audit.sql` after 009. That audit intentionally expects historical migration versions
-005–009. The fresh baseline runs `rls-audit.sql`, covering current access rules, nonce replay, grant
+005–009. The fresh baseline runs `rls-audit.sql`, covering 001 access rules, nonce replay, grant
 rotation, append-only operations, passkey tables and the indexed Realtime policy. These audits write
 synthetic rows inside test transactions; never run them on production.
 
 After checking 001, the script applies the later migrations in filename order to the same disposable
 database. `session-access.sql` checks default privileges, delegation scope and expiry, channel
 permissions, grant removal, transactional rotation, encrypted history and stale writes.
-`invite-access.sql` checks invitation authority. `snapshot-history.sql` covers bounded encrypted
-snapshot retention, rollback, deletion and isolation. Keep historical assertions pinned to the
-schema they exercise. Add current access assertions to the post-migration checks.
+`invite-access.sql` checks invitation authority. `genesis-access.sql` checks atomic vault creation.
+`snapshot-history.sql` covers up to five encrypted snapshots per vault (latest plus four distinct
+predecessors), rollback, deletion and isolation. Increasing the limit cannot recover older snapshots
+already discarded. Keep historical assertions pinned to the schema they exercise.
+
+`vault-access.sql` checks the upgraded grants and executes writes under `service_role`. The server
+can read vaults, memberships and permanent operations directly. It must use checked functions to
+change those tables. The legacy `vault_updates` view is unavailable to runtime roles, so retire
+legacy writers before applying this migration. A member leaving a vault revokes their sessions and
+Realtime grants. Voluntary departure does not rotate the encryption key. Database administrators can
+still truncate the operation log because its row triggers cover updates and deletes only.
 
 The function default migration revokes global PUBLIC execution for future routines created by
 `postgres`. Per-schema default privileges are additive. If a deployment uses a different migration

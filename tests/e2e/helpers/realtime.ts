@@ -1,4 +1,5 @@
 import { execFileSync } from "node:child_process";
+import { randomBytes } from "node:crypto";
 import { readFileSync } from "node:fs";
 
 import type { Page, Request, WebSocket } from "@playwright/test";
@@ -403,14 +404,36 @@ export async function shareActiveVaultWithMember(
         memberIdentity.encPublicKey,
         base64ToPrivateKey(memberIdentity.encSecretKey)
     );
-    const { error: insertError } = await admin.from("vault_memberships").insert({
-        vault_id: vaultId,
-        pubkey_hash: memberIdentity.pubkeyHash,
-        encrypted_vault_key: memberWrappedKey,
-        role: "member",
-        enc_public_key: memberIdentity.encPublicKey
-    });
-    if (insertError) throw new Error("Member transport fixture could not be created");
+    // Transport fixtures use fresh, unrotated vaults. Exercise the scoped membership
+    // RPCs with one-use synthetic identifiers without issuing a redeemable browser link.
+    const invite = {
+        p_vault_id: vaultId,
+        p_role: "member",
+        p_invite_pubkey: randomBytes(32).toString("base64"),
+        p_redemption_pubkey: randomBytes(32).toString("base64"),
+        p_encrypted_vault_key: memberWrappedKey
+    };
+    const { data: created, error: createError } = await admin
+        .rpc("create_vault_invite", {
+            ...invite,
+            p_owner_pubkey_hash: ownerIdentity.pubkeyHash,
+            p_expiry_hours: 1,
+            p_confirm_owner: false,
+            p_key_version: 1
+        })
+        .single();
+    if (createError || !isUnknownRecord(created) || typeof created.id !== "string") {
+        throw new Error("Member transport invitation could not be created");
+    }
+    const { error: acceptError } = await admin
+        .rpc("accept_vault_invite", {
+            ...invite,
+            p_invite_id: created.id,
+            p_pubkey_hash: memberIdentity.pubkeyHash,
+            p_enc_public_key: memberIdentity.encPublicKey
+        })
+        .single();
+    if (acceptError) throw new Error("Member transport fixture could not be created");
 
     await member.evaluate((selectedVaultId) => {
         localStorage.setItem(
@@ -576,10 +599,9 @@ export async function removeFixtureMember(
     vaultId: string
 ): Promise<void> {
     const admin = createAdminClient();
-    const { error } = await admin
-        .from("vault_memberships")
-        .delete()
-        .eq("pubkey_hash", memberPubkeyHash)
-        .eq("vault_id", vaultId);
-    if (error) throw new Error("Realtime member fixture removal failed");
+    const { data, error } = await admin.rpc("leave_vault", {
+        p_pubkey_hash: memberPubkeyHash,
+        p_vault_id: vaultId
+    });
+    if (error || data !== true) throw new Error("Realtime member fixture removal failed");
 }

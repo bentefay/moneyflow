@@ -39,7 +39,7 @@ END;
 $$;
 SELECT is((SELECT array_agg(version_vector ORDER BY id DESC) FROM public.vault_snapshot_history
     WHERE vault_id=(SELECT id FROM fixtures WHERE n=1)),
-    ARRAY['vector-5','vector-4','vector-3'],'only the three most recent predecessors survive');
+    ARRAY['vector-5','vector-4','vector-3','vector-2'],'only the four most recent predecessors survive');
 SELECT is((SELECT encrypted_data FROM public.vault_snapshot_history
     WHERE vault_id=(SELECT id FROM fixtures WHERE n=1) AND version_vector='vector-5'),
     encode(convert_to('snapshot-5','UTF8'),'base64'),'ciphertext and vector stay paired');
@@ -48,17 +48,17 @@ SELECT is((SELECT version_vector FROM public.vault_snapshots WHERE vault_id=(SEL
 SELECT pg_temp.save_fixture(1,6);
 SELECT is((SELECT array_agg(version_vector ORDER BY id DESC) FROM public.vault_snapshot_history
     WHERE vault_id=(SELECT id FROM fixtures WHERE n=1)),
-    ARRAY['vector-5','vector-4','vector-3'],'identical retry consumes no slot');
+    ARRAY['vector-5','vector-4','vector-3','vector-2'],'identical retry consumes no slot');
 SELECT pg_temp.save_fixture(1,4);
 SELECT is((SELECT array_agg(version_vector ORDER BY id DESC) FROM public.vault_snapshot_history
     WHERE vault_id=(SELECT id FROM fixtures WHERE n=1)),
-    ARRAY['vector-6','vector-5','vector-3'],'restoring a prior ciphertext keeps distinct predecessors');
+    ARRAY['vector-6','vector-5','vector-3','vector-2'],'restoring a prior ciphertext keeps distinct predecessors');
 SAVEPOINT failed_replace;
 SELECT pg_temp.save_fixture(1,7);
 ROLLBACK TO SAVEPOINT failed_replace;
 SELECT is((SELECT array_agg(version_vector ORDER BY id DESC) FROM public.vault_snapshot_history
     WHERE vault_id=(SELECT id FROM fixtures WHERE n=1)),
-    ARRAY['vector-6','vector-5','vector-3'],'history rolls back with a failed replacement');
+    ARRAY['vector-6','vector-5','vector-3','vector-2'],'history rolls back with a failed replacement');
 DELETE FROM public.vaults WHERE id=(SELECT id FROM fixtures WHERE n=1);
 SELECT is_empty('SELECT FROM public.vault_snapshot_history WHERE vault_id=(SELECT id FROM fixtures WHERE n=1)',
     'physical deletion cascades to historical snapshots');

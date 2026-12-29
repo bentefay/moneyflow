@@ -11,6 +11,8 @@
 
 import { z } from "zod";
 
+import { PRIOR_SNAPSHOT_COUNT } from "@/lib/sync/snapshot-retention";
+
 import { keyVersionSchema } from "./vault";
 import { encryptedDataSchema, versionVectorSchema, vaultOpInput } from "./vault-op";
 
@@ -47,7 +49,11 @@ export const getSnapshotInput = z.object({
 });
 
 export const getRecoverySnapshotInput = getSnapshotInput.extend({
-    index: z.number().int().min(0).max(2)
+    index: z
+        .number()
+        .int()
+        .min(0)
+        .max(PRIOR_SNAPSHOT_COUNT - 1)
 });
 
 export type GetSnapshotInput = z.infer<typeof getSnapshotInput>;

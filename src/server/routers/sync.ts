@@ -6,7 +6,7 @@
  * New architecture (Phase 6a):
  * - vault_ops: ALL ops stored forever (server source of truth)
  * - vault_snapshots: latest shallow snapshot per vault (fast cold start)
- * - vault_snapshot_history: three prior encrypted snapshots for exceptional recovery
+ * - vault_snapshot_history: four prior encrypted snapshots for exceptional recovery
  * - Server decides whether to return ops or tell client to use snapshot
  * - Client creates snapshots (server can't decrypt)
  *

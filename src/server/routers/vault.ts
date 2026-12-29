@@ -277,16 +277,22 @@ export const vaultRouter = router({
             });
         }
 
-        const { error: deleteError } = await supabase
-            .from("vault_memberships")
-            .delete()
-            .eq("vault_id", input.vaultId)
-            .eq("pubkey_hash", ctx.pubkeyHash);
+        // The procedure locks the vault and checks the member role again before deletion.
+        const { data: left, error: deleteError } = await supabase.rpc("leave_vault", {
+            p_vault_id: input.vaultId,
+            p_pubkey_hash: ctx.pubkeyHash
+        });
 
         if (deleteError) {
             throw new TRPCError({
                 code: "INTERNAL_SERVER_ERROR",
                 message: "Unable to leave vault"
+            });
+        }
+        if (!left) {
+            throw new TRPCError({
+                code: "FORBIDDEN",
+                message: "Membership changed before leaving the vault"
             });
         }
 

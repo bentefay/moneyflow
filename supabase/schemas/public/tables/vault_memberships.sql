@@ -36,7 +36,7 @@ GRANT DELETE, INSERT, MAINTAIN, REFERENCES, SELECT, TRIGGER, TRUNCATE, UPDATE ON
 
 REVOKE ALL ON TABLE "public"."vault_memberships" FROM "service_role";
 
-GRANT DELETE, INSERT, SELECT, UPDATE ON TABLE "public"."vault_memberships" TO "service_role";
+GRANT SELECT ON TABLE "public"."vault_memberships" TO "service_role";
 
 REVOKE ALL ON TABLE "public"."vault_memberships" FROM "anon", "authenticated";
 
