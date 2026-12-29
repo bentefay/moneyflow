@@ -30,7 +30,7 @@ const securityFeatures = [
         icon: Key
     },
     {
-        title: "Shared without sharing keys",
+        title: "Share a vault, keep your phrase private",
         description:
             "Inviting someone wraps the vault key to their key. The invite secret stays in the link fragment and never reaches the server. Removing a member cuts off their access to future changes; the vault key is not rotated, so anything they already downloaded stays readable to them.",
         icon: Users
@@ -50,7 +50,10 @@ const cryptoDetails = [
 
 export function SecuritySection() {
     return (
-        <section id="security" className="bg-zinc-50 py-20 sm:py-32 dark:bg-zinc-900/50">
+        <section
+            id="security"
+            className="scroll-mt-16 bg-zinc-50 py-12 sm:py-20 dark:bg-zinc-900/50"
+        >
             <div className="mx-auto max-w-7xl px-6 lg:px-8">
                 {/* Section Header */}
                 <div className="mx-auto max-w-2xl text-center">
@@ -70,20 +73,20 @@ export function SecuritySection() {
                 </div>
 
                 {/* Security Features */}
-                <div className="mx-auto mt-16 max-w-5xl">
-                    <div className="grid grid-cols-1 gap-8 sm:grid-cols-2">
+                <div className="mx-auto mt-10 max-w-5xl">
+                    <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
                         {securityFeatures.map((feature) => (
                             <div
                                 key={feature.title}
-                                className="rounded-2xl border border-zinc-200 bg-white p-8 dark:border-zinc-800 dark:bg-zinc-900"
+                                className="rounded-2xl border border-zinc-200 bg-white p-5 sm:p-8 dark:border-zinc-800 dark:bg-zinc-900"
                             >
-                                <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-violet-100 dark:bg-violet-900/30">
-                                    <feature.icon
-                                        className="h-5 w-5 text-violet-600 dark:text-violet-400"
-                                        aria-hidden="true"
-                                    />
-                                </div>
-                                <h3 className="mt-4 text-lg font-semibold text-zinc-900 dark:text-white">
+                                <h3 className="flex items-center gap-3 text-lg font-semibold text-zinc-900 dark:text-white">
+                                    <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-violet-100 dark:bg-violet-900/30">
+                                        <feature.icon
+                                            className="h-5 w-5 text-violet-600 dark:text-violet-400"
+                                            aria-hidden="true"
+                                        />
+                                    </span>
                                     {feature.title}
                                 </h3>
                                 <p className="mt-2 text-zinc-600 dark:text-zinc-400">
@@ -96,15 +99,15 @@ export function SecuritySection() {
 
                 {/* Crypto Details */}
                 <div className="mx-auto mt-16 max-w-3xl">
-                    <div className="rounded-2xl border border-zinc-200 bg-white p-8 dark:border-zinc-800 dark:bg-zinc-900">
+                    <div className="rounded-2xl border border-zinc-200 bg-white p-5 sm:p-8 dark:border-zinc-800 dark:bg-zinc-900">
                         <h3 className="text-center text-lg font-semibold text-zinc-900 dark:text-white">
-                            The primitives in use
+                            Technical details
                         </h3>
                         <ul className="mt-6 grid grid-cols-1 gap-4 sm:grid-cols-2">
                             {cryptoDetails.map((detail) => (
-                                <li key={detail} className="flex items-center gap-2">
+                                <li key={detail} className="flex items-start gap-2">
                                     <CheckCircle2
-                                        className="h-4 w-4 flex-shrink-0 text-green-600 dark:text-green-500"
+                                        className="mt-0.5 h-4 w-4 shrink-0 text-green-600 dark:text-green-500"
                                         aria-hidden="true"
                                     />
                                     <span className="text-sm text-zinc-600 dark:text-zinc-400">
@@ -119,9 +122,8 @@ export function SecuritySection() {
                 {/* Recovery caveat */}
                 <div className="mx-auto mt-12 max-w-3xl">
                     <p className="text-center text-sm leading-6 text-zinc-600 dark:text-zinc-400">
-                        Holding the only key cuts both ways. If you lose your recovery phrase and
-                        every device with a passkey, your data cannot be recovered — not by you and
-                        not by us.
+                        Keep your recovery phrase safe. If you lose your recovery phrase and every
+                        device with a passkey, MoneyTag cannot restore your access.
                     </p>
                 </div>
             </div>

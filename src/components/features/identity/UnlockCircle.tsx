@@ -1,11 +1,11 @@
 /**
  * UnlockCircle Component
  *
- * Centered circular unlock interface.
+ * Centered unlock panel.
  * Contains the seed phrase input, instructions, and unlock button.
  *
  * Features:
- * - Circular container with glassmorphism effect
+ * - Rounded container with glassmorphism effect
  * - Compact seed phrase input inside
  * - Clear unlock instructions
  * - Loading state during verification
@@ -113,11 +113,11 @@ export function UnlockCircle({
     return (
         <div
             className={cn(
-                // Circular shape with max size
-                "relative flex max-h-[90vh] max-w-[90vw] flex-col items-center justify-center",
-                "aspect-square w-full max-w-xl",
+                // Let the panel grow with the phrase fields and any errors.
+                "relative flex flex-col items-center justify-center",
+                "w-full max-w-xl sm:min-h-[36rem]",
                 // Glassmorphism effect
-                "bg-background/90 rounded-full border border-white/10 backdrop-blur-xl",
+                "bg-background/90 rounded-[3rem] border border-white/10 backdrop-blur-xl sm:rounded-[8rem]",
                 // Shadow for depth
                 "shadow-2xl shadow-black/20",
                 // Smooth transitions
@@ -125,7 +125,26 @@ export function UnlockCircle({
                 className
             )}
         >
-            <div className="flex w-full max-w-sm flex-col items-center gap-6 px-8 py-12">
+            <div className="flex w-full max-w-md flex-col items-center gap-4 px-5 py-8 sm:px-8">
+                {/* Lock icon */}
+                <div
+                    className={cn(
+                        "flex h-14 w-14 items-center justify-center rounded-full",
+                        "bg-primary/10 text-primary",
+                        "transition-all duration-300",
+                        isUnlocking && "animate-pulse"
+                    )}
+                >
+                    {isUnlocking ? (
+                        <Loader2 className="h-8 w-8 animate-spin" />
+                    ) : isValid ? (
+                        <Unlock className="h-8 w-8" />
+                    ) : (
+                        <Lock className="h-8 w-8" />
+                    )}
+                </div>
+
+                <h1 className="text-2xl font-semibold">Welcome back</h1>
                 {/*
                  * The passkey branch sits outside the phrase form on purpose: nesting a button
                  * inside it would submit the credential form on click.
@@ -142,33 +161,9 @@ export function UnlockCircle({
                     method="post"
                     action="/unlock"
                     onSubmit={handleUnlock}
-                    className="flex w-full flex-col items-center gap-6"
+                    className="flex w-full flex-col items-center gap-4"
                 >
-                    {/* Lock icon */}
-                    <div
-                        className={cn(
-                            "flex h-16 w-16 items-center justify-center rounded-full",
-                            "bg-primary/10 text-primary",
-                            "transition-all duration-300",
-                            isUnlocking && "animate-pulse"
-                        )}
-                    >
-                        {isUnlocking ? (
-                            <Loader2 className="h-8 w-8 animate-spin" />
-                        ) : isValid ? (
-                            <Unlock className="h-8 w-8" />
-                        ) : (
-                            <Lock className="h-8 w-8" />
-                        )}
-                    </div>
-
-                    {/* Title */}
-                    <div className="text-center">
-                        <h1 className="text-2xl font-semibold">Welcome Back</h1>
-                        <p className="text-muted-foreground mt-1 text-sm">
-                            Enter your recovery phrase to unlock your vault
-                        </p>
-                    </div>
+                    <p className="text-center font-medium">Enter your recovery phrase</p>
 
                     {/* Error message */}
                     {error && (
@@ -180,14 +175,14 @@ export function UnlockCircle({
                         />
                     )}
 
-                    {/* Seed phrase input - simplified for circle */}
+                    {/* Seed phrase input */}
                     <div className="w-full">
                         <SeedPhraseInput
                             value={phrase}
                             onChange={handleChange}
                             onComplete={handlePhraseComplete}
-                            layout="4x3"
-                            autoFocus
+                            layout="3x4"
+                            autoFocus={passkeyOption == null}
                             disabled={isUnlocking}
                         />
                     </div>

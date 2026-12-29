@@ -191,14 +191,13 @@ export function SeedPhraseDisplay({
 
             {/* Security warning */}
             {showWarning && (
-                <div className="flex items-start gap-3 rounded-lg border border-yellow-500/30 bg-yellow-500/10 p-4 text-sm text-yellow-600 dark:text-yellow-400">
+                <div className="flex items-start gap-3 rounded-lg border border-yellow-500/30 bg-yellow-500/10 p-4 text-sm text-yellow-800 dark:text-yellow-300">
                     <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0" />
-                    <div className="space-y-1">
-                        <p className="font-medium">Save your recovery phrase</p>
-                        <p className="text-yellow-600 dark:text-yellow-400">
-                            If you lose this we can't recover your account. Store it somewhere safe
-                            and never share it with anyone. Anyone with these words can access your
-                            vault.
+                    <div className="space-y-1 text-left">
+                        <p className="font-medium">Keep these words private</p>
+                        <p className="text-yellow-800 dark:text-yellow-300">
+                            Anyone with these words can unlock your vault. Never share them.
+                            MoneyTag cannot recover your phrase for you.
                         </p>
                     </div>
                 </div>

@@ -491,6 +491,10 @@ test.describe("Passkey", () => {
         await expect(passkeyButton).toBeVisible();
         await expect(passkeyButton).toHaveAccessibleName(/passkey/i);
 
+        const greeting = page.getByRole("heading", { level: 1 });
+        expect((await greeting.boundingBox())?.y).toBeLessThan(
+            (await passkeyButton.boundingBox())?.y ?? 0
+        );
         await passkeyButton.focus();
         await expect(passkeyButton).toBeFocused();
         await page.keyboard.press("Enter");

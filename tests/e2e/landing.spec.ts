@@ -46,6 +46,10 @@ test.describe("Public landing page", () => {
     test("navigates to in-page sections from the header", async ({ page }) => {
         await page.setViewportSize(DESKTOP);
         await page.goto("/");
+        // Exercise client-side history once the header has hydrated.
+        await expect(
+            page.getByRole("button", { name: /open main menu/i, includeHidden: true })
+        ).toBeEnabled();
 
         await page
             .getByRole("banner")
@@ -53,18 +57,50 @@ test.describe("Public landing page", () => {
             .click();
 
         await expect(page).toHaveURL(/#features$/);
-        await expect(page.locator("#features")).toBeInViewport();
+        await expect(page.locator("#features h2")).toBeInViewport();
+
+        await test.step("restore the section and page through browser history", async () => {
+            const header = page.getByRole("banner");
+            await header.getByRole("link", { name: /security/i }).click();
+            await expect(page).toHaveURL(/#security$/);
+            await expect(page.locator("#security h2")).toBeInViewport();
+            await header.getByRole("link", { name: /create a vault/i }).click();
+            await expect(page.getByTestId("generate-button")).toBeVisible();
+
+            await page.goBack();
+            await expect(page).toHaveURL(/#security$/);
+            await expect(page.locator("#security h2")).toBeInViewport();
+            await page.goBack();
+            await expect(page).toHaveURL(/#features$/);
+            await expect(page.locator("#features h2")).toBeInViewport();
+            await page.goForward();
+            await expect(page.locator("#security h2")).toBeInViewport();
+            await page.goForward();
+            await expect(page.getByTestId("generate-button")).toBeVisible();
+        });
     });
 
     test("reaches vault creation through the mobile menu", async ({ page }) => {
         await page.setViewportSize(MOBILE);
         await page.goto("/");
 
-        await page.getByRole("button", { name: /open main menu/i }).click();
-        await page
-            .getByRole("link", { name: /create a vault/i })
-            .last()
-            .click();
+        const trigger = page.getByRole("button", { name: /open main menu/i });
+        const menu = page.getByRole("dialog", { name: /main menu/i });
+        await trigger.click();
+        await expect(menu.getByRole("link", { name: /security/i })).toBeInViewport();
+        await page.keyboard.press("Escape");
+        await expect(trigger).toBeFocused();
+        await test.step("reach every menu link on a short screen", async () => {
+            await page.setViewportSize({ width: 568, height: 240 });
+            await trigger.click();
+            const links = menu.getByRole("link");
+            await expect(links).toHaveCount(4);
+            for (const link of await links.all()) {
+                await link.scrollIntoViewIfNeeded();
+                await expect(link).toBeInViewport({ ratio: 1 });
+            }
+            await menu.getByRole("link", { name: /create a vault/i }).click();
+        });
 
         await page.waitForURL("**/new-user");
         await expect(page.locator('[data-testid="generate-button"]')).toBeVisible();
@@ -76,6 +112,12 @@ test.describe("Public landing page", () => {
         await page.setViewportSize(MOBILE);
         await page.goto("/");
 
+        await expect(
+            page
+                .getByRole("main")
+                .getByRole("link", { name: /create a vault/i })
+                .first()
+        ).toBeInViewport();
         const overflows = await page.evaluate(
             () => document.documentElement.scrollWidth > document.documentElement.clientWidth + 1
         );

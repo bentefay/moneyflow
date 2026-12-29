@@ -124,7 +124,9 @@ describe("SeedPhraseDisplay existing presentation is preserved", () => {
 
         expect(screen.getByTestId("copy-button")).toBeInTheDocument();
         expect(screen.getByRole("button", { name: /click to reveal/i })).toBeInTheDocument();
-        expect(screen.getByText(/save your recovery phrase/i)).toBeInTheDocument();
+        expect(
+            screen.getByText(/anyone with these words can unlock your vault/i)
+        ).toBeInTheDocument();
     });
 
     it("never routes the phrase through a URL-bearing attribute", () => {
