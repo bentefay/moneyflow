@@ -99,6 +99,8 @@ export function PersonRow({
 
     return (
         <div
+            role="group"
+            aria-label={resolvePersonDisplayName(person)}
             className={cn(
                 "bg-card flex items-center gap-2 rounded-lg border p-2 transition-colors sm:gap-3 sm:p-4",
                 "hover:bg-accent/50",

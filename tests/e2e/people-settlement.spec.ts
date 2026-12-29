@@ -659,7 +659,7 @@ test.describe("People page settlement matrices", () => {
         });
 
         await test.step("delete Bob", async () => {
-            const bobRow = page.locator("div.group").filter({ hasText: "Bob" }).first();
+            const bobRow = page.getByRole("group", { name: "Bob", exact: true });
             await bobRow.getByRole("button", { name: "Delete" }).click();
             await bobRow.getByRole("button", { name: "Confirm delete" }).click();
             await expect(bobRow).toHaveCount(0);
