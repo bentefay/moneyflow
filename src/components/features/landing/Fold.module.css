@@ -1,0 +1,50 @@
+.hero {
+    background-color: var(--paper);
+    background-image:
+        linear-gradient(120deg, transparent 61%, #885cf834 61%, #9065ff40 80%, #03bcd042 80%),
+        linear-gradient(120deg, #8260ff25 10%, transparent 10%),
+        linear-gradient(110deg, var(--highlight) 35%, transparent);
+}
+
+.tag {
+    position: relative;
+    white-space: nowrap;
+    font-size: min(1em, 10.5vw);
+}
+
+.tag::before,
+.tag::after {
+    content: "";
+    position: absolute;
+    z-index: -1;
+}
+
+.tag::before {
+    inset: 10% -0.76em -3% -0.24em;
+    background-color: var(--tag);
+    clip-path: polygon(0 0, 93% 0, 100% 50%, 93% 100%, 0 100%);
+    transform: rotate(-1.5deg);
+    border-radius: 9px;
+}
+
+.tag::after {
+    width: 0.16em;
+    height: 0.16em;
+    border-radius: 50%;
+    background: white;
+    right: -0.42em;
+    top: 38%;
+}
+
+.features {
+    background: radial-gradient(ellipse at 50% -35%, #503692, transparent 65%), #0c1125;
+}
+
+.features::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    background: radial-gradient(#a29ee659 1px, transparent 1.2px) 0 0 / 18px 18px;
+    mask-image: linear-gradient(#000, transparent 35%);
+}

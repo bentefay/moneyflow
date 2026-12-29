@@ -7,14 +7,20 @@ import { Button } from "@/components/ui/button";
 
 import { HouseholdPreview } from "./HouseholdPreview";
 
+import styles from "./Fold.module.css";
+
 export function HeroSection() {
     return (
-        <section className="bg-gradient-to-br from-violet-50 via-white to-cyan-50 dark:from-violet-950/40 dark:via-zinc-950 dark:to-cyan-950/40">
+        <section
+            className={`${styles.hero} isolate overflow-clip [--highlight:#f9f7ff] [--paper:#e8e4ff] dark:[--highlight:#121125] dark:[--paper:#121125]`}
+        >
             <div className="mx-auto grid max-w-7xl items-center gap-7 px-5 py-8 sm:px-8 sm:py-16 lg:grid-cols-[0.95fr_1.05fr] lg:gap-10 lg:py-24">
                 <div className="mx-auto max-w-xl">
                     <h1 className="text-4xl leading-tight font-bold tracking-tight text-balance text-zinc-900 sm:text-5xl xl:text-6xl dark:text-white">
                         Categorise and allocate{" "}
-                        <span className="bg-gradient-to-r from-violet-700 to-cyan-700 bg-clip-text text-transparent dark:from-violet-400 dark:to-cyan-300 forced-colors:text-current">
+                        <span
+                            className={`${styles.tag} text-[#5d2ed3] [--tag:#96e7ef80] dark:text-[#bdfbff] dark:[--tag:#6042b4]`}
+                        >
                             household costs
                         </span>
                     </h1>

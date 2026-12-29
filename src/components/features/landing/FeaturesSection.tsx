@@ -18,6 +18,8 @@ import {
     Wand2
 } from "lucide-react";
 
+import styles from "./Fold.module.css";
+
 const features = [
     {
         name: "CSV and OFX import",
@@ -87,14 +89,17 @@ const features = [
 
 export function FeaturesSection() {
     return (
-        <section id="features" className="scroll-mt-16 py-12 sm:py-20">
+        <section
+            id="features"
+            className={`${styles.features} relative isolate scroll-mt-16 py-12 text-white sm:py-20`}
+        >
             <div className="mx-auto max-w-7xl px-6 lg:px-8">
                 {/* Section Header */}
                 <div className="mx-auto max-w-2xl text-center">
-                    <h2 className="text-3xl font-bold tracking-tight text-zinc-900 sm:text-4xl dark:text-white">
+                    <h2 className="text-3xl font-bold tracking-[-0.04em] sm:text-4xl">
                         What MoneyTag does
                     </h2>
-                    <p className="mt-6 text-lg leading-8 text-zinc-600 dark:text-zinc-400">
+                    <p className="mt-6 text-lg leading-8 text-[#c8d1e6]">
                         It takes the transactions you already have and makes them legible: tagged,
                         split between the right people, and kept that way as new statements come in.
                         It does not set budgets, track you against limits, or tell you how to spend.
@@ -103,10 +108,13 @@ export function FeaturesSection() {
 
                 {/* Features Grid */}
                 <div className="mx-auto mt-10 max-w-5xl sm:mt-14">
-                    <dl className="grid grid-cols-1 gap-x-10 gap-y-8 md:grid-cols-2">
+                    <dl className="grid grid-cols-1 gap-x-10 gap-y-4 sm:gap-y-6 md:grid-cols-2">
                         {features.map((feature) => (
-                            <div key={feature.name}>
-                                <dt className="flex items-center gap-3 text-lg leading-7 font-semibold text-zinc-900 dark:text-white">
+                            <div
+                                key={feature.name}
+                                className="border-t border-[#929ed844] pt-3.5 sm:pt-5.5"
+                            >
+                                <dt className="flex items-center gap-3 text-lg leading-7 font-semibold">
                                     <div
                                         className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-lg ${feature.bgColor}`}
                                     >
@@ -117,7 +125,7 @@ export function FeaturesSection() {
                                     </div>
                                     {feature.name}
                                 </dt>
-                                <dd className="mt-2 text-base leading-7 text-zinc-600 dark:text-zinc-400">
+                                <dd className="mt-2 text-base leading-7 text-[#c8d1e6]">
                                     {feature.description}
                                 </dd>
                             </div>
