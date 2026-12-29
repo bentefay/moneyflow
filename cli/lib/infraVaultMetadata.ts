@@ -68,7 +68,7 @@ export const inspectVaultMetadata = async (request: InfrastructureRequest): Prom
         const { createClient } = await import("@1password/sdk");
         const client = await createClient({
             auth: answer.secret,
-            integrationName: "moneyflow-infra",
+            integrationName: "moneytag-infra",
             integrationVersion: "1.0.0"
         });
         const vaults = (await client.vaults.list()).filter((vault) => vault.title === "MoneyTag");
