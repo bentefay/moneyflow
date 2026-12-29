@@ -9,7 +9,6 @@
 import { useState } from "react";
 import { Temporal } from "temporal-polyfill";
 
-import { Button } from "@/components/ui/button";
 import { usePubkeyHash } from "@/hooks/use-identity";
 import {
     useActiveFieldRules,
@@ -29,6 +28,7 @@ import {
 } from "@/lib/domain/automation/rules";
 import { cn } from "@/lib/utils";
 
+import { Catalog, CatalogExample } from "../Catalog";
 import {
     draftFromRule,
     mutationErrorMessage,
@@ -267,18 +267,23 @@ export function FieldRulesManager({ className }: FieldRulesManagerProps): React.
               };
 
     return (
-        <div className={cn("space-y-4", className)}>
-            <div className="flex items-center justify-between gap-2">
+        <Catalog
+            className={cn("max-w-6xl", className)}
+            title="Automations"
+            description="Apply rules to exact bank descriptions. More specific matches by account or amount take priority."
+            action="New rule"
+            actionTestId="new-rule-btn"
+            onCreate={target?.mode === "create" ? undefined : openCreate}
+        >
+            {rules.length > 0 ? (
                 <p className="text-muted-foreground text-sm">
-                    {rules.length === 0
-                        ? "No automation rules yet."
-                        : `${rules.length} active rule${rules.length === 1 ? "" : "s"}.`}
+                    {rules.length} active rule{rules.length === 1 ? "" : "s"}.
                 </p>
-                <Button data-testid="new-rule-btn" onClick={openCreate} type="button">
-                    New rule
-                </Button>
-            </div>
-
+            ) : draft == null ? (
+                <CatalogExample kind="rules" className="max-w-[52rem]" />
+            ) : (
+                <p className="text-muted-foreground text-sm">No automation rules yet.</p>
+            )}
             {status == null ? null : (
                 <p
                     className="text-muted-foreground text-sm"
@@ -289,10 +294,13 @@ export function FieldRulesManager({ className }: FieldRulesManagerProps): React.
                 </p>
             )}
 
-            <div className="grid gap-4 lg:grid-cols-[minmax(14rem,20rem)_1fr]">
-                {rules.length === 0 ? (
-                    <div />
-                ) : (
+            <div
+                className={cn(
+                    "grid grid-cols-1 gap-4",
+                    rules.length > 0 && "lg:grid-cols-[minmax(14rem,20rem)_minmax(0,1fr)]"
+                )}
+            >
+                {rules.length > 0 && (
                     <div
                         aria-label="Automation rules"
                         className="space-y-3"
@@ -347,7 +355,7 @@ export function FieldRulesManager({ className }: FieldRulesManagerProps): React.
                             );
                             return kind === "transactions" ? (
                                 <details key={kind}>
-                                    <summary className="cursor-pointer py-2 text-sm font-medium">
+                                    <summary className="min-h-[44px] cursor-pointer py-3 text-sm font-medium">
                                         {label} ({group.length})
                                     </summary>
                                     {items}
@@ -365,7 +373,7 @@ export function FieldRulesManager({ className }: FieldRulesManagerProps): React.
                 )}
 
                 {draft != null && target != null ? (
-                    <div className="rounded-lg border p-4">
+                    <div className="bg-card min-w-0 rounded-xl border p-3 sm:p-5 [&_button:not([role=radio],[role=checkbox])]:min-h-[44px]">
                         <RuleEditor
                             accounts={options.accounts}
                             aliases={options.aliases}
@@ -398,12 +406,12 @@ export function FieldRulesManager({ className }: FieldRulesManagerProps): React.
                             title={editorTitle}
                         />
                     </div>
-                ) : (
+                ) : rules.length > 0 ? (
                     <p className="text-muted-foreground text-sm">
                         Select a rule to edit it, or create a new one.
                     </p>
-                )}
+                ) : null}
             </div>
-        </div>
+        </Catalog>
     );
 }

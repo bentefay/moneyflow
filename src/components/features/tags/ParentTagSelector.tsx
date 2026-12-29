@@ -60,7 +60,10 @@ export function ParentTagSelector({
 
     return (
         <Select value={internalValue} onValueChange={handleChange}>
-            <SelectTrigger className={cn("h-8", className)}>
+            <SelectTrigger
+                aria-label="Parent tag"
+                className={cn("min-h-[44px] min-w-0", className)}
+            >
                 <SelectValue placeholder="None (top level)">
                     {selectedTag?.name ?? "None (top level)"}
                 </SelectValue>

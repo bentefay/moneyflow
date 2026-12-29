@@ -7,7 +7,7 @@
  * Displays aliases as a flat list with inline editing.
  */
 
-import { Check, Pencil, Plus, TextCursorInput, Trash2, X } from "lucide-react";
+import { Check, Pencil, TextCursorInput, Trash2, X } from "lucide-react";
 import { useCallback, useMemo, useState } from "react";
 
 import { Button } from "@/components/ui/button";
@@ -17,6 +17,7 @@ import type { DescriptionAliasMutationResult } from "@/lib/crdt/description-alia
 import type { RealDescriptionAlias } from "@/lib/domain/description-aliases";
 import { cn } from "@/lib/utils";
 
+import { Catalog, CatalogExample } from "../Catalog";
 import { useDescriptionAliasLookup } from "./useDescriptionAliasLookup";
 
 export interface DescriptionAliasesTableProps {
@@ -82,23 +83,13 @@ export function DescriptionAliasesTable({ className }: DescriptionAliasesTablePr
     }, []);
 
     return (
-        <div className={cn("space-y-6", className)}>
-            {/* Header */}
-            <div className="flex items-center justify-between">
-                <div className="flex items-center gap-2">
-                    <TextCursorInput className="h-5 w-5" />
-                    <h2 className="text-lg font-semibold">Description Aliases</h2>
-                    <span className="text-muted-foreground text-sm">({activeAliases.length})</span>
-                </div>
-
-                {!isAdding && (
-                    <Button variant="outline" size="sm" onClick={() => setIsAdding(true)}>
-                        <Plus className="mr-2 h-4 w-4" />
-                        Add Alias
-                    </Button>
-                )}
-            </div>
-
+        <Catalog
+            className={className}
+            title="Tx Descriptions"
+            action="Add Alias"
+            description="Replace bank descriptions with names you recognise."
+            onCreate={isAdding ? undefined : () => setIsAdding(true)}
+        >
             {/* Add new alias form */}
             {isAdding && (
                 <div className="bg-card flex flex-col gap-3 rounded-lg border p-4">
@@ -108,7 +99,7 @@ export function DescriptionAliasesTable({ className }: DescriptionAliasesTablePr
                             onChange={(e) => setNewAliasName(e.target.value)}
                             onKeyDown={handleAddKeyDown}
                             placeholder="Enter alias name"
-                            className="max-w-xs"
+                            className="min-h-[44px] max-w-xs"
                             autoFocus
                         />
                     </div>
@@ -120,10 +111,20 @@ export function DescriptionAliasesTable({ className }: DescriptionAliasesTablePr
                     )}
 
                     <div className="flex items-center gap-2">
-                        <Button size="sm" onClick={handleAdd} disabled={!newAliasName.trim()}>
+                        <Button
+                            className="min-h-[44px]"
+                            size="sm"
+                            onClick={handleAdd}
+                            disabled={!newAliasName.trim()}
+                        >
                             Add Alias
                         </Button>
-                        <Button size="sm" variant="ghost" onClick={handleCancelAdd}>
+                        <Button
+                            className="min-h-[44px]"
+                            size="sm"
+                            variant="ghost"
+                            onClick={handleCancelAdd}
+                        >
                             Cancel
                         </Button>
                     </div>
@@ -132,32 +133,18 @@ export function DescriptionAliasesTable({ className }: DescriptionAliasesTablePr
 
             {/* Aliases list */}
             <div className="space-y-2">
-                {activeAliases.length === 0 ? (
-                    <p className="text-muted-foreground rounded-lg border border-dashed p-8 text-center text-sm">
-                        No description aliases created yet. Aliases are created automatically when
-                        you edit transaction descriptions, or you can add them here.
-                    </p>
-                ) : (
-                    activeAliases.map((alias) => (
-                        <AliasRow
-                            key={alias.id}
-                            alias={alias}
-                            onUpdate={(id, name) => renameDescriptionAlias({ aliasId: id, name })}
-                            onDelete={removeAllDescriptionAliases}
-                        />
-                    ))
-                )}
+                {activeAliases.length === 0
+                    ? !isAdding && <CatalogExample kind="aliases" />
+                    : activeAliases.map((alias) => (
+                          <AliasRow
+                              key={alias.id}
+                              alias={alias}
+                              onUpdate={(id, name) => renameDescriptionAlias({ aliasId: id, name })}
+                              onDelete={removeAllDescriptionAliases}
+                          />
+                      ))}
             </div>
-
-            {/* Help text */}
-            <div className="text-muted-foreground text-sm">
-                <p>
-                    <strong>Tip:</strong> Description aliases replace raw imported transaction
-                    descriptions with curated names. Edit a transaction&apos;s description in the
-                    transaction table to create aliases automatically.
-                </p>
-            </div>
-        </div>
+        </Catalog>
     );
 }
 
@@ -245,7 +232,7 @@ function AliasRow({ alias, onUpdate, onDelete }: AliasRowProps) {
             data-testid={`alias-row-${alias.id}`}
             data-alias-name={alias.name}
             className={cn(
-                "group bg-card flex items-center gap-3 rounded-lg border p-4 transition-colors",
+                "bg-card flex items-center gap-2 rounded-lg border p-2 transition-colors sm:gap-3 sm:p-4",
                 "hover:bg-accent/50"
             )}
         >
@@ -263,15 +250,15 @@ function AliasRow({ alias, onUpdate, onDelete }: AliasRowProps) {
                             onChange={(e) => setEditedName(e.target.value)}
                             onKeyDown={handleKeyDown}
                             placeholder="Alias name"
-                            className="h-8 max-w-xs"
+                            className="min-h-[44px] max-w-xs"
                             autoFocus
                         />
-                        <div className="flex items-center gap-2">
+                        <div className="flex flex-wrap items-center gap-2">
                             <Button
                                 variant="ghost"
                                 size="sm"
                                 onClick={handleSave}
-                                className="h-8 gap-1"
+                                className="min-h-[44px] gap-1"
                             >
                                 <Check className="h-4 w-4 text-green-600" />
                                 Save
@@ -280,7 +267,7 @@ function AliasRow({ alias, onUpdate, onDelete }: AliasRowProps) {
                                 variant="ghost"
                                 size="sm"
                                 onClick={handleCancel}
-                                className="h-8 gap-1"
+                                className="min-h-[44px] gap-1"
                             >
                                 <X className="text-destructive h-4 w-4" />
                                 Cancel
@@ -289,7 +276,7 @@ function AliasRow({ alias, onUpdate, onDelete }: AliasRowProps) {
                     </div>
                 ) : (
                     <>
-                        <span className="truncate font-medium">{alias.name}</span>
+                        <span className="font-medium wrap-anywhere">{alias.name}</span>
                         {txCount > 0 && (
                             <span className="text-muted-foreground text-xs">
                                 {txCount} transaction{txCount !== 1 ? "s" : ""}
@@ -305,14 +292,14 @@ function AliasRow({ alias, onUpdate, onDelete }: AliasRowProps) {
             </div>
 
             {/* Actions */}
-            <div className="flex items-center gap-1 opacity-0 transition-opacity group-hover:opacity-100 focus-within:opacity-100">
+            <div className="text-muted-foreground flex items-center empty:hidden">
                 {!isEditing && (
                     <>
                         <Button
                             variant="ghost"
                             size="sm"
                             onClick={handleStartEdit}
-                            className="h-8 w-8 p-0"
+                            className="size-[44px] p-0"
                         >
                             <Pencil className="h-4 w-4" />
                             <span className="sr-only">Edit</span>
@@ -324,7 +311,7 @@ function AliasRow({ alias, onUpdate, onDelete }: AliasRowProps) {
                             onClick={handleDeleteClick}
                             onBlur={handleDeleteCancel}
                             className={cn(
-                                "h-8 w-8 p-0",
+                                "size-[44px] p-0",
                                 showDeleteConfirm && "bg-destructive text-destructive-foreground"
                             )}
                         >

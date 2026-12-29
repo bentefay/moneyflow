@@ -234,7 +234,12 @@ export function RuleEditor(props: RuleEditorProps): React.JSX.Element {
     return (
         <div
             aria-label={groupLabel}
-            className={cn("space-y-4", className)}
+            className={cn(
+                "space-y-4",
+                context === "standalone" &&
+                    "[&>fieldset]:min-w-0 [&>fieldset]:rounded-xl [&>fieldset]:border [&>fieldset]:px-3 [&>fieldset]:pb-3 [&>fieldset_legend]:px-1 [&>fieldset_legend]:text-violet-700 dark:[&>fieldset_legend]:text-violet-300",
+                className
+            )}
             data-testid="field-rule-editor"
             role="group"
         >
@@ -360,6 +365,16 @@ export function RuleEditor(props: RuleEditorProps): React.JSX.Element {
                     value={draft.reach}
                     date={draft.reachDate}
                     error={errors.reachDate}
+                    fromHint={
+                        context === "standalone"
+                            ? "Include future imports with matching transactions dated on or after this date."
+                            : undefined
+                    }
+                    allHint={
+                        context === "standalone"
+                            ? "Apply to matching transactions now and on future imports."
+                            : undefined
+                    }
                     specificLabel={mode === "create" ? undefined : "Specific transactions"}
                     onChange={(reach) =>
                         set({

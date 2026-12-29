@@ -172,11 +172,11 @@ export function TagRow({
             data-testid={`tag-row-${tag.id}`}
             data-tag-name={tag.name}
             className={cn(
-                "group bg-card flex items-center gap-3 rounded-lg border p-4 transition-colors",
+                "bg-card flex items-center gap-2 rounded-lg border p-2 transition-colors sm:gap-3 sm:p-4",
                 "hover:bg-accent/50",
                 className
             )}
-            style={{ marginLeft: depth * 24 }}
+            style={{ marginLeft: `min(${depth * 24}px, 12%)` }}
         >
             {/* Tag color indicator */}
             <div
@@ -200,7 +200,7 @@ export function TagRow({
                                 onChange={(e) => setEditedName(e.target.value)}
                                 onKeyDown={handleKeyDown}
                                 placeholder="Tag name"
-                                className="h-8 max-w-xs"
+                                className="min-h-[44px] max-w-xs"
                                 autoFocus
                             />
                             {/* Color picker */}
@@ -208,7 +208,7 @@ export function TagRow({
                                 <PopoverTrigger asChild>
                                     <button
                                         type="button"
-                                        className="h-8 w-8 shrink-0 cursor-pointer rounded-md border"
+                                        className="size-[44px] shrink-0 cursor-pointer rounded-md border"
                                         style={{ backgroundColor: editedColor }}
                                         aria-label="Change tag color"
                                     />
@@ -221,7 +221,7 @@ export function TagRow({
                                                 type="button"
                                                 onClick={() => setEditedColor(color)}
                                                 className={cn(
-                                                    "h-8 w-8 cursor-pointer rounded-md transition-transform hover:scale-110",
+                                                    "size-[44px] cursor-pointer rounded-md transition-transform hover:scale-110",
                                                     editedColor === color &&
                                                         "ring-primary ring-2 ring-offset-2"
                                                 )}
@@ -261,12 +261,12 @@ export function TagRow({
                         </div>
 
                         {/* Save/Cancel buttons */}
-                        <div className="flex items-center gap-2">
+                        <div className="flex flex-wrap items-center gap-2">
                             <Button
                                 variant="ghost"
                                 size="sm"
                                 onClick={handleSave}
-                                className="h-8 gap-1"
+                                className="min-h-[44px] gap-1"
                             >
                                 <Check className="h-4 w-4 text-green-600" />
                                 Save
@@ -275,7 +275,7 @@ export function TagRow({
                                 variant="ghost"
                                 size="sm"
                                 onClick={handleCancel}
-                                className="h-8 gap-1"
+                                className="min-h-[44px] gap-1"
                             >
                                 <X className="text-destructive h-4 w-4" />
                                 Cancel
@@ -284,8 +284,8 @@ export function TagRow({
                     </div>
                 ) : (
                     <>
-                        <div className="flex items-center gap-2">
-                            <span className="truncate font-medium">{tag.name}</span>
+                        <div className="flex flex-wrap items-center gap-2">
+                            <span className="font-medium wrap-anywhere">{tag.name}</span>
                             {tag.isTransfer && (
                                 <Badge variant="outline" className="gap-1 text-xs">
                                     <ArrowLeftRight className="h-3 w-3" />
@@ -305,14 +305,14 @@ export function TagRow({
             </div>
 
             {/* Actions */}
-            <div className="flex items-center gap-1 opacity-0 transition-opacity group-hover:opacity-100 focus-within:opacity-100">
+            <div className="text-muted-foreground flex items-center empty:hidden">
                 {!isEditing && (
                     <>
                         <Button
                             variant="ghost"
                             size="sm"
                             onClick={handleStartEdit}
-                            className="h-8 w-8 p-0"
+                            className="size-[44px] p-0"
                         >
                             <Pencil className="h-4 w-4" />
                             <span className="sr-only">Edit</span>
@@ -325,7 +325,7 @@ export function TagRow({
                                 onClick={handleDeleteClick}
                                 onBlur={handleDeleteCancel}
                                 className={cn(
-                                    "h-8 w-8 p-0",
+                                    "size-[44px] p-0",
                                     showDeleteConfirm &&
                                         "bg-destructive text-destructive-foreground"
                                 )}

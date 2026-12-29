@@ -7,7 +7,6 @@
  * Displays tags in hierarchical order with inline editing.
  */
 
-import { Plus, Tag as TagIcon } from "lucide-react";
 import { useCallback, useMemo, useState } from "react";
 import { Temporal } from "temporal-polyfill";
 
@@ -19,8 +18,8 @@ import { getAllTransactions } from "@/lib/crdt/queries";
 import type { Tag, TagInput } from "@/lib/crdt/schema";
 import { getEntriesOfLoroMap } from "@/lib/crdt/utils";
 import { buildHierarchicalTagList, getNextTagColor } from "@/lib/domain";
-import { cn } from "@/lib/utils";
 
+import { Catalog, CatalogExample } from "../Catalog";
 import { insertIntoDraftRecord } from "../draft-record";
 import { ParentTagSelector } from "./ParentTagSelector";
 import { TagRow } from "./TagRow";
@@ -177,23 +176,13 @@ export function TagsTable({ className }: TagsTableProps) {
     }, []);
 
     return (
-        <div className={cn("space-y-6", className)}>
-            {/* Header */}
-            <div className="flex items-center justify-between">
-                <div className="flex items-center gap-2">
-                    <TagIcon className="h-5 w-5" />
-                    <h2 className="text-lg font-semibold">Tags</h2>
-                    <span className="text-muted-foreground text-sm">({activeTags.length})</span>
-                </div>
-
-                {!isAdding && (
-                    <Button variant="outline" size="sm" onClick={() => setIsAdding(true)}>
-                        <Plus className="mr-2 h-4 w-4" />
-                        Add Tag
-                    </Button>
-                )}
-            </div>
-
+        <Catalog
+            className={className}
+            title="Tags"
+            action="Add Tag"
+            description="Organise transactions by category. Choose a parent tag to group related expenses."
+            onCreate={isAdding ? undefined : () => setIsAdding(true)}
+        >
             {/* Add new tag form */}
             {isAdding && (
                 <div className="bg-card flex flex-col gap-3 rounded-lg border p-4">
@@ -203,7 +192,7 @@ export function TagsTable({ className }: TagsTableProps) {
                             onChange={(e) => setNewTagName(e.target.value)}
                             onKeyDown={handleAddKeyDown}
                             placeholder="Enter tag name"
-                            className="max-w-xs"
+                            className="min-h-[44px] max-w-xs"
                             autoFocus
                         />
                     </div>
@@ -214,7 +203,7 @@ export function TagsTable({ className }: TagsTableProps) {
                             value={newTagParentId}
                             onChange={setNewTagParentId}
                             availableTags={activeTags}
-                            className="max-w-xs"
+                            className="min-h-[44px] max-w-xs"
                         />
                     </div>
 
@@ -233,10 +222,20 @@ export function TagsTable({ className }: TagsTableProps) {
                     </div>
 
                     <div className="flex items-center gap-2">
-                        <Button size="sm" onClick={handleAdd} disabled={!newTagName.trim()}>
+                        <Button
+                            className="min-h-[44px]"
+                            size="sm"
+                            onClick={handleAdd}
+                            disabled={!newTagName.trim()}
+                        >
                             Add Tag
                         </Button>
-                        <Button size="sm" variant="ghost" onClick={handleCancelAdd}>
+                        <Button
+                            className="min-h-[44px]"
+                            size="sm"
+                            variant="ghost"
+                            onClick={handleCancelAdd}
+                        >
                             Cancel
                         </Button>
                     </div>
@@ -245,34 +244,21 @@ export function TagsTable({ className }: TagsTableProps) {
 
             {/* Tags list */}
             <div className="space-y-2">
-                {activeTags.length === 0 ? (
-                    <p className="text-muted-foreground rounded-lg border border-dashed p-8 text-center text-sm">
-                        No tags created yet. Add tags to categorize your transactions.
-                    </p>
-                ) : (
-                    hierarchicalTags.map(({ tag, depth, parentName }) => (
-                        <TagRow
-                            key={tag.id}
-                            tag={tag}
-                            allTags={activeTags}
-                            depth={depth}
-                            parentName={parentName}
-                            onUpdate={handleUpdate}
-                            onDelete={handleDelete}
-                            canDelete={canDeleteTag(tag.id)}
-                        />
-                    ))
-                )}
+                {activeTags.length === 0
+                    ? !isAdding && <CatalogExample kind="tags" />
+                    : hierarchicalTags.map(({ tag, depth, parentName }) => (
+                          <TagRow
+                              key={tag.id}
+                              tag={tag}
+                              allTags={activeTags}
+                              depth={depth}
+                              parentName={parentName}
+                              onUpdate={handleUpdate}
+                              onDelete={handleDelete}
+                              canDelete={canDeleteTag(tag.id)}
+                          />
+                      ))}
             </div>
-
-            {/* Help text */}
-            <div className="text-muted-foreground text-sm">
-                <p>
-                    <strong>Tip:</strong> Group related tags by nesting Groceries and Restaurants
-                    under Food. Mark tags as &quot;Transfer&quot; to exclude internal money
-                    movements from expense reports.
-                </p>
-            </div>
-        </div>
+        </Catalog>
     );
 }

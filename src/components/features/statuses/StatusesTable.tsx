@@ -7,7 +7,6 @@
  * Allows creating new statuses, setting defaults, and configuring behaviors.
  */
 
-import { Plus } from "lucide-react";
 import { useCallback, useMemo, useState } from "react";
 import { Temporal } from "temporal-polyfill";
 
@@ -18,6 +17,7 @@ import { getAllTransactions } from "@/lib/crdt/queries";
 import type { Status, StatusInput } from "@/lib/crdt/schema";
 import { getEntriesOfLoroMap } from "@/lib/crdt/utils";
 
+import { Catalog } from "../Catalog";
 import { insertIntoDraftRecord } from "../draft-record";
 import { BehaviorSelector, type StatusBehavior } from "./BehaviorSelector";
 import { StatusRow } from "./StatusRow";
@@ -193,9 +193,61 @@ export function StatusesTable({ className }: StatusesTableProps) {
     );
 
     return (
-        <div className={className}>
+        <Catalog
+            className={className}
+            title="Statuses"
+            description="Use statuses to track your transactions. Only statuses marked Treat as Paid count towards settlement."
+            action="Add Status"
+            onCreate={isCreating ? undefined : () => setIsCreating(true)}
+            actionTestId="add-status-btn"
+        >
+            {/* Create new status form */}
+            {isCreating && (
+                <div className="bg-card grid items-center gap-3 rounded-xl border p-3 sm:grid-cols-[1fr_auto_auto]">
+                    <div className="flex-1">
+                        <Input
+                            value={newName}
+                            onChange={(e) => setNewName(e.target.value)}
+                            onKeyDown={handleKeyDown}
+                            autoFocus
+                            aria-label="Status name"
+                            placeholder="Status name"
+                            className="min-h-[44px] w-full"
+                            data-testid="new-status-name-input"
+                        />
+                    </div>
+                    <div className="sm:w-40">
+                        <BehaviorSelector
+                            value={newBehavior}
+                            onChange={setNewBehavior}
+                            className="min-h-[44px] w-full"
+                        />
+                    </div>
+                    <div className="flex items-center gap-1">
+                        <Button
+                            variant="default"
+                            className="min-h-[44px]"
+                            size="sm"
+                            onClick={handleCreate}
+                            disabled={!newName.trim()}
+                            data-testid="create-status-btn"
+                        >
+                            Create
+                        </Button>
+                        <Button
+                            variant="ghost"
+                            className="min-h-[44px]"
+                            size="sm"
+                            onClick={handleCancelCreate}
+                            data-testid="cancel-create-status-btn"
+                        >
+                            Cancel
+                        </Button>
+                    </div>
+                </div>
+            )}
             {/* Status list */}
-            <div className="space-y-1">
+            <div className="bg-card divide-y rounded-xl border px-2">
                 {sortedStatuses.map((status) => (
                     <StatusRow
                         key={status.id}
@@ -216,59 +268,6 @@ export function StatusesTable({ className }: StatusesTableProps) {
                     </div>
                 )}
             </div>
-
-            {/* Create new status form */}
-            {isCreating ? (
-                <div className="bg-muted/50 mt-2 flex items-center gap-3 rounded-md px-3 py-2">
-                    <div className="flex-1">
-                        <Input
-                            value={newName}
-                            onChange={(e) => setNewName(e.target.value)}
-                            onKeyDown={handleKeyDown}
-                            autoFocus
-                            placeholder="Status name"
-                            className="h-8"
-                            data-testid="new-status-name-input"
-                        />
-                    </div>
-                    <div className="w-40">
-                        <BehaviorSelector
-                            value={newBehavior}
-                            onChange={setNewBehavior}
-                            className="h-8"
-                        />
-                    </div>
-                    <div className="flex items-center gap-1">
-                        <Button
-                            variant="default"
-                            size="sm"
-                            onClick={handleCreate}
-                            disabled={!newName.trim()}
-                            data-testid="create-status-btn"
-                        >
-                            Create
-                        </Button>
-                        <Button
-                            variant="ghost"
-                            size="sm"
-                            onClick={handleCancelCreate}
-                            data-testid="cancel-create-status-btn"
-                        >
-                            Cancel
-                        </Button>
-                    </div>
-                </div>
-            ) : (
-                <Button
-                    variant="outline"
-                    onClick={() => setIsCreating(true)}
-                    className="mt-4 w-full"
-                    data-testid="add-status-btn"
-                >
-                    <Plus className="mr-2 h-4 w-4" />
-                    Add Status
-                </Button>
-            )}
-        </div>
+        </Catalog>
     );
 }

@@ -938,8 +938,21 @@ test.describe("Statuses page", () => {
             await expect(statusRow(page, PAID_STATUS_NAME)).toContainText(TREAT_AS_PAID_LABEL);
         });
 
-        await test.step("an unused status can be created and deleted again", async () => {
-            await createStatus(page, { name: "Awaiting Receipt" });
+        await test.step("status names and the inline editor fit on narrow phones", async () => {
+            await page.setViewportSize({ height: 720, width: 320 });
+            const row = await createStatus(page, { name: "Awaiting Receipt" });
+            const name = row.getByText("Awaiting Receipt", { exact: true });
+            await expect(name).toBeInViewport();
+            expect(await name.evaluate((node) => node.scrollWidth <= node.clientWidth)).toBe(true);
+            await row.getByTestId("edit-status-btn").click();
+            const editor = page.getByTestId("status-name-input");
+            await expect(editor).toBeInViewport();
+            expect(await editor.evaluate((node) => node.clientWidth)).toBeGreaterThan(160);
+            await page.getByTestId("cancel-status-btn").click();
+            await page.setViewportSize({ height: 720, width: 1280 });
+        });
+
+        await test.step("an unused status can be deleted again", async () => {
             await deleteStatus(page, "Awaiting Receipt");
         });
 

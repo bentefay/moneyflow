@@ -52,7 +52,11 @@ export function BehaviorSelector({ value, onChange, className }: BehaviorSelecto
             value={value ?? NONE_VALUE}
             onValueChange={(next) => onChange(next === NONE_VALUE ? undefined : "treatAsPaid")}
         >
-            <SelectTrigger className={className} data-testid="behavior-selector">
+            <SelectTrigger
+                aria-label="Settlement behavior"
+                className={className}
+                data-testid="behavior-selector"
+            >
                 <SelectValue placeholder="Select behavior" />
             </SelectTrigger>
             <SelectContent>

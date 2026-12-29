@@ -88,7 +88,7 @@ test.describe("Tags", () => {
         await test.step("page loads correctly with empty state", async () => {
             await expect(page.getByRole("heading", { name: "Tags", level: 1 })).toBeVisible();
             await expect(page.getByRole("button", { name: /add tag/i })).toBeVisible();
-            await expect(page.getByText(/no tags created yet/i)).toBeVisible();
+            await expect(page.getByTestId("catalog-example")).toBeVisible();
         });
 
         await test.step("cancel add form without creating tag", async () => {
@@ -101,7 +101,7 @@ test.describe("Tags", () => {
         await test.step("create root tag", async () => {
             await createTag(page, { name: "Expenses" });
             await expect(page.getByText("Expenses", { exact: true })).toBeVisible();
-            await expect(page.getByText(/no tags created yet/i)).not.toBeVisible();
+            await expect(page.getByTestId("catalog-example")).not.toBeVisible();
         });
 
         await test.step("create transfer tag with badge", async () => {

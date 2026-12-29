@@ -124,67 +124,71 @@ export function StatusRow({
     return (
         <div
             className={cn(
-                "group hover:bg-muted/50 flex items-center gap-3 rounded-md px-3 py-2",
+                "hover:bg-muted/50 grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-2 gap-y-1 px-1 py-3",
                 isEditing && "bg-muted/50",
                 className
             )}
             data-testid={`status-row-${status.id}`}
         >
             {/* Status Icon */}
-            <div className="text-muted-foreground flex-shrink-0">
+            <div className="text-teal-700 dark:text-teal-400">
                 {status.isDefault ? (
-                    <CircleCheck className="text-primary h-4 w-4" />
+                    <CircleCheck className="h-4 w-4" />
                 ) : (
                     <CircleDot className="h-4 w-4" />
                 )}
             </div>
 
             {/* Status Name */}
-            <div className="min-w-0 flex-1">
+            <div className="min-w-0">
                 {isEditing ? (
                     <Input
                         value={editedName}
                         onChange={(e) => setEditedName(e.target.value)}
                         onKeyDown={handleKeyDown}
                         autoFocus
-                        className="h-8"
+                        className="min-h-[44px]"
+                        aria-label="Status name"
                         placeholder="Status name"
                         data-testid="status-name-input"
                     />
                 ) : (
-                    <div className="flex items-center gap-2">
-                        <span className="truncate font-medium">{status.name}</span>
-                        {status.isDefault && (
-                            <Badge variant="secondary" className="text-xs">
-                                Default
-                            </Badge>
+                    <span className="font-medium wrap-anywhere">{status.name}</span>
+                )}
+            </div>
+            {isEditing ? (
+                <BehaviorSelector
+                    className="col-start-2 min-h-[44px] w-full"
+                    value={editedBehavior}
+                    onChange={setEditedBehavior}
+                />
+            ) : (
+                (status.isDefault || status.behavior === "treatAsPaid") && (
+                    <div className="col-start-2 flex flex-wrap gap-1">
+                        {status.isDefault && <Badge variant="secondary">Default</Badge>}
+                        {status.behavior === "treatAsPaid" && (
+                            <Badge variant="outline">Treat as Paid</Badge>
                         )}
                     </div>
-                )}
-            </div>
-
-            {/* Behavior */}
-            <div className="w-40 flex-shrink-0">
-                {isEditing ? (
-                    <BehaviorSelector value={editedBehavior} onChange={setEditedBehavior} />
-                ) : (
-                    status.behavior === "treatAsPaid" && (
-                        <Badge variant="outline" className="text-xs">
-                            Treat as Paid
-                        </Badge>
-                    )
-                )}
-            </div>
+                )
+            )}
 
             {/* Actions */}
-            <div className="flex flex-shrink-0 items-center gap-1 opacity-0 transition-opacity group-hover:opacity-100 focus-within:opacity-100">
+            <div
+                className={cn(
+                    "text-muted-foreground flex justify-end",
+                    isEditing
+                        ? "col-start-2 sm:col-start-3 sm:row-span-2 sm:row-start-1"
+                        : "col-start-3 row-span-2 row-start-1"
+                )}
+            >
                 {isEditing ? (
                     <>
                         <Button
                             variant="ghost"
                             size="icon"
                             onClick={handleSave}
-                            className="h-7 w-7"
+                            className="size-[44px]"
                             title="Save"
                             aria-label="Save status"
                             data-testid="save-status-btn"
@@ -195,7 +199,7 @@ export function StatusRow({
                             variant="ghost"
                             size="icon"
                             onClick={handleCancel}
-                            className="h-7 w-7"
+                            className="size-[44px]"
                             title="Cancel"
                             aria-label="Cancel status"
                             data-testid="cancel-status-btn"
@@ -210,7 +214,7 @@ export function StatusRow({
                                 variant="ghost"
                                 size="icon"
                                 onClick={() => onSetDefault(status.id)}
-                                className="h-7 w-7"
+                                className="size-[44px]"
                                 title="Set as default"
                                 aria-label="Set as default status"
                                 data-testid="set-default-btn"
@@ -222,12 +226,12 @@ export function StatusRow({
                             variant="ghost"
                             size="icon"
                             onClick={handleStartEdit}
-                            className="h-7 w-7"
+                            className="size-[44px]"
                             title="Edit"
                             aria-label="Edit status"
                             data-testid="edit-status-btn"
                         >
-                            <Pencil className="h-4 w-4" />
+                            <Pencil className="size-4 text-violet-700 dark:text-violet-400" />
                         </Button>
                         {canDelete && !status.isDefault && (
                             <Button
@@ -236,7 +240,7 @@ export function StatusRow({
                                 onClick={handleDeleteClick}
                                 onBlur={clearDeleteConfirmSoon}
                                 className={cn(
-                                    "h-7 w-7",
+                                    "size-[44px]",
                                     showDeleteConfirm && "text-destructive hover:text-destructive"
                                 )}
                                 title={showDeleteConfirm ? "Click again to confirm" : "Delete"}

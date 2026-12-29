@@ -170,7 +170,7 @@ test.describe("Description Aliases", () => {
                 page.getByRole("heading", { name: "Tx Descriptions", level: 1 })
             ).toBeVisible();
             await expect(page.getByRole("button", { name: /add alias/i })).toBeVisible();
-            await expect(page.getByText(/no description aliases created yet/i)).toBeVisible();
+            await expect(page.getByTestId("catalog-example")).toBeVisible();
         });
 
         await test.step("cancel add form without creating alias", async () => {
@@ -183,7 +183,7 @@ test.describe("Description Aliases", () => {
         await test.step("create alias", async () => {
             await createAlias(page, "Supermarket");
             await expect(page.getByText("Supermarket", { exact: true })).toBeVisible();
-            await expect(page.getByText(/no description aliases created yet/i)).not.toBeVisible();
+            await expect(page.getByTestId("catalog-example")).not.toBeVisible();
         });
 
         await test.step("create another alias", async () => {
