@@ -52,7 +52,7 @@ export const infra = async ({
     if (args.length === 0 || args[0] === "--help" || args[0] === "-h") {
         console.log(
             [
-                "Usage: run infra [request options] <pulumi arguments | inspect-production | inspect-release | inspect-domains | release-pr HEAD | release-origin-pr HEAD | release-moneythread-pr HEAD | inspect-migrations | reset-migrations | annotate-secrets>",
+                "Usage: run infra [request options] <pulumi arguments | inspect-production | inspect-release | inspect-domains | inspect-vault-metadata | release-pr HEAD | release-origin-pr HEAD | release-moneythread-pr HEAD | inspect-migrations | reset-migrations | annotate-secrets>",
                 "",
                 "Request options must precede the command:",
                 "  --request-id ID    Match this ID with the token dialog and chat announcement",
@@ -88,6 +88,10 @@ export const infra = async ({
                   ? "moneythread"
                   : "production"
         );
+    }
+    if (args[0] === "inspect-vault-metadata") {
+        if (args.length !== 1) return 1;
+        return (await import("../lib/infraVaultMetadata")).inspectVaultMetadata(request);
     }
     if (args[0] === "inspect-domains") {
         if (args.length !== 1) return 1;

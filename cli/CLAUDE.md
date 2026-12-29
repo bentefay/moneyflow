@@ -27,6 +27,7 @@ run infra inspect-production # read-only Vercel metadata and Supabase migration 
 run infra release-moneythread-pr HEAD # authorized feat-moneythread-domain PR release; reviewed clean SHA
 run infra release-origin-pr HEAD # authorized canonical-origin fix branch PR create/update/ready/merge
 run infra release-pr HEAD # authorized PR77 update/ready/merge guarded by reviewed clean HEAD
+run infra inspect-vault-metadata # read-only sanitized metadata for all active MoneyTag vault items
 run infra inspect-domains # read-only moneytag.me ownership, routing records and project attachment
 run infra inspect-release # read-only Vercel production deployment SHA/status and migration history
 run infra inspect-migrations # read-only Supabase schema fingerprints and aggregate counts

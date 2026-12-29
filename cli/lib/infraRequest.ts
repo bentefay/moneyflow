@@ -50,6 +50,7 @@ const displayedCommands = new Set([
     "inspect-production",
     "inspect-release",
     "inspect-domains",
+    "inspect-vault-metadata",
     "release-pr",
     "release-origin-pr",
     "release-moneythread-pr",
@@ -92,6 +93,8 @@ const commandEffect = (args: readonly string[]): string => {
             return "Create or update the fixed origin-fix branch PR, mark ready and merge the reviewed SHA into main; this may deploy production.";
         case "release-pr":
             return "Update PR77, mark it ready, and merge its reviewed commit into main; this may trigger production deployment.";
+        case "inspect-vault-metadata":
+            return "Read sanitized metadata for all active MoneyTag vault items; exclude credentials; no writes or provider access.";
         case "inspect-domains":
             return "Read MoneyTag domain ownership, DNS configuration and project attachment; no production changes.";
         case "inspect-release":
@@ -155,7 +158,7 @@ export const infrastructureRequestPrompt = (request: InfrastructureRequest): Sec
         `Why: ${request.metadata.reason}`,
         `Command: ${request.command}`,
         `Effect: ${request.effect}`,
-        `1Password: ${request.vaultAccess === "read" ? "Read six credentials from the MoneyTag vault." : "Update titles and notes on six MoneyTag items; preserve secret values."}`,
+        `1Password: ${request.command === "run infra inspect-vault-metadata" ? "Read sanitized item metadata only; no credential output or writes." : request.vaultAccess === "read" ? "Read six credentials from the MoneyTag vault." : "Update titles and notes on six MoneyTag items; preserve secret values."}`,
         `Checkout: ${repoRoot}`,
         `Process: ${process.pid}`,
         "",
