@@ -104,6 +104,29 @@ it("keeps both creation options disabled before and after the passkey ceremony",
     expect(screen.getByRole("status")).toBeVisible();
 });
 
+it("never mounts the unlock form during session restoration or its redirect", () => {
+    hooks.status = "loading";
+    const view = render(<UnlockPage />);
+    expect(screen.getByRole("status")).toBeVisible();
+    expect(screen.queryByTestId("passkey-unlock-button")).toBeNull();
+    expect(hooks.replace).not.toHaveBeenCalled();
+
+    hooks.status = "unlocked";
+    view.rerender(<UnlockPage />);
+    expect(hooks.replace).toHaveBeenCalledWith("/transactions");
+    expect(screen.getByRole("status")).toHaveTextContent("Opening your vault");
+    expect(screen.queryByTestId("passkey-unlock-button")).toBeNull();
+});
+
+it("shows the form when the tab has no active session", () => {
+    hooks.status = "loading";
+    const view = render(<UnlockPage />);
+    hooks.status = "locked";
+    view.rerender(<UnlockPage />);
+    expect(screen.getByTestId("passkey-unlock-button")).toBeEnabled();
+    expect(hooks.replace).not.toHaveBeenCalled();
+});
+
 it("keeps passkey unlock busy until document navigation and suppresses client redirects", async () => {
     const unlock = Promise.withResolvers<void>();
     hooks.unlockWithPasskey.mockReturnValue(unlock.promise);

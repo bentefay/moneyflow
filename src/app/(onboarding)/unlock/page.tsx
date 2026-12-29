@@ -11,6 +11,7 @@
 
 "use client";
 
+import { Loader2 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 
@@ -39,12 +40,13 @@ export default function UnlockPage() {
     // Redirect if already unlocked
     // -------------------------------------------------------------------------
 
+    const restoringSession = status === "unlocked" && unlocking == null;
     useEffect(() => {
         // An in-flight unlock owns its navigation, including the full reload for passkeys.
-        if (status === "unlocked" && unlocking == null) {
+        if (restoringSession) {
             router.replace("/transactions");
         }
-    }, [status, unlocking, router]);
+    }, [restoringSession, router]);
 
     // -------------------------------------------------------------------------
     // Handle unlock
@@ -104,8 +106,12 @@ export default function UnlockPage() {
             variant={showAnimation ? "success" : "default"}
         >
             <div className="flex min-h-screen items-center justify-center px-4 py-16">
-                {/* Unlock animation overlay - wraps the unlock circle when animating */}
-                {showAnimation ? (
+                {status === "loading" || restoringSession ? (
+                    <div role="status" className="flex items-center gap-3 text-white">
+                        <Loader2 aria-hidden="true" className="size-5 motion-safe:animate-spin" />
+                        {restoringSession ? "Opening your vault…" : "Checking your session…"}
+                    </div>
+                ) : showAnimation ? (
                     <UnlockAnimation
                         isUnlocking={showAnimation}
                         onComplete={handleAnimationComplete}
