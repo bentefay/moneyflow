@@ -284,14 +284,10 @@ export function FieldRulesManager({ className }: FieldRulesManagerProps): React.
             actionTestId="new-rule-btn"
             onCreate={target?.mode === "create" ? undefined : openCreate}
         >
-            {rules.length > 0 ? (
+            {rules.length > 0 && (
                 <p className="text-muted-foreground text-sm">
                     {rules.length} active rule{rules.length === 1 ? "" : "s"}.
                 </p>
-            ) : draft == null ? (
-                <CatalogExample kind="rules" />
-            ) : (
-                <p className="text-muted-foreground text-sm">No automation rules yet.</p>
             )}
             {status == null ? null : (
                 <p
@@ -303,16 +299,12 @@ export function FieldRulesManager({ className }: FieldRulesManagerProps): React.
                 </p>
             )}
 
-            <div
-                className={cn(
-                    "grid grid-cols-1 gap-4",
-                    rules.length > 0 &&
-                        draft != null &&
-                        target != null &&
-                        "@2xl:grid-cols-[minmax(14rem,31.25%)_minmax(0,1fr)]"
-                )}
-            >
-                {rules.length > 0 && (
+            <div className="grid grid-cols-1 gap-4 @2xl:grid-cols-[min(42%,calc(100%-26rem))_minmax(0,1fr)]">
+                {rules.length === 0 ? (
+                    <div>
+                        <CatalogExample kind="rules" />
+                    </div>
+                ) : (
                     <div
                         aria-label="Automation rules"
                         className="bg-background min-w-0 divide-y self-start overflow-hidden rounded-lg border"
@@ -385,11 +377,11 @@ export function FieldRulesManager({ className }: FieldRulesManagerProps): React.
                     </div>
                 )}
 
-                {draft != null && target != null ? (
-                    <div
-                        ref={editorRef}
-                        className="bg-background min-w-0 rounded-lg border p-3 sm:p-5 [&_button:not([role=radio],[role=checkbox])]:min-h-[44px]"
-                    >
+                <div
+                    ref={editorRef}
+                    className="bg-background min-w-0 rounded-lg border p-3 sm:p-5 [&_button:not([role=radio],[role=checkbox])]:min-h-[44px]"
+                >
+                    {draft != null && target != null ? (
                         <RuleEditor
                             accounts={options.accounts}
                             aliases={options.aliases}
@@ -421,12 +413,17 @@ export function FieldRulesManager({ className }: FieldRulesManagerProps): React.
                             tags={options.tags}
                             title={editorTitle}
                         />
-                    </div>
-                ) : rules.length > 0 ? (
-                    <p className="text-muted-foreground text-sm">
-                        Select a rule to edit it, or create a new one.
-                    </p>
-                ) : null}
+                    ) : (
+                        <div className="flex h-full max-h-56 min-h-20 flex-col items-center justify-center gap-2 text-center @2xl:min-h-40">
+                            <h2 className="font-semibold">Rule details</h2>
+                            <p className="text-muted-foreground text-sm">
+                                {rules.length === 0
+                                    ? "Choose New rule to create your first automation."
+                                    : "Select a rule to see its details."}
+                            </p>
+                        </div>
+                    )}
+                </div>
             </div>
         </Catalog>
     );
