@@ -325,6 +325,20 @@ describe("transaction grid key intent", () => {
         expect(intent("Enter", { isComposing: true })).toEqual({ kind: "composition-owned" });
     });
 
+    it("lets Tab leave description suggestions while arrows still browse aliases", () => {
+        const context: TransactionGridKeyContext = {
+            cell: editableTransactionGridKeyCell(),
+            editorEntry: "full",
+            mode: "interacting-grid-editor",
+            descriptionSuggestions: true
+        };
+        expect(transactionGridKeyIntent(context, key("Tab"))).toEqual({
+            kind: "traverse-tab",
+            direction: "forward"
+        });
+        expect(transactionGridKeyIntent(context, key("ArrowDown"))).toEqual({ kind: "native" });
+    });
+
     it("keeps popup plain arrows and inspector-owned Alt arrows native", () => {
         expect(
             transactionGridKeyIntent(keyContext("interacting-grid-editor"), key("ArrowDown"))

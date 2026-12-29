@@ -459,9 +459,10 @@ test.describe("Description Aliases", () => {
         });
     });
 
-    test("shared change and remove modal choices preserve focus and atomic undo", async ({
+    test("shared change and remove popup choices preserve focus and atomic undo", async ({
         page
     }) => {
+        test.setTimeout(90_000);
         await createNewIdentity(page);
         await goToTxDescriptions(page);
         await createAlias(page, "Shared");
@@ -481,7 +482,7 @@ test.describe("Description Aliases", () => {
             await expectTransactionCellDisplay(row, "description", "Shared");
         }
 
-        await test.step("an open alias listbox hands off to the modal without selecting a row", async () => {
+        await test.step("an open alias listbox hands off to the popup without selecting a row", async () => {
             const first = await activateTransactionEditor(firstRow, "description");
             await first.fill("Tar");
             await expect(page.getByRole("listbox", { name: "Description aliases" })).toBeVisible();
@@ -494,42 +495,91 @@ test.describe("Description Aliases", () => {
             await expect(page.getByRole("button", { name: "Change just this one" })).toBeFocused();
             await expect.poll(() => checkbox.getAttribute("data-state")).toBe(checkboxStateBefore);
             await expect(page.getByTestId("bulk-edit-toolbar")).toHaveCount(0, { timeout: 3_000 });
-            await page.getByRole("button", { name: "Cancel" }).click();
+            await page.keyboard.press("Escape");
             await expectRetainedDescriptionEditor(firstRow, retained, "Tar");
             await first.press("Escape");
             await expectTransactionCellDisplay(firstRow, "description", "Shared");
             await expectTransactionCellDisplay(secondRow, "description", "Shared");
         });
 
-        await test.step("pointer target opens one trapped modal and Enter confirms the default", async () => {
+        await test.step("pointer target opens one anchored popup and Enter confirms the default", async () => {
             const first = await activateTransactionEditor(firstRow, "description");
             await first.fill("Tar");
-            const retained = await pinDescriptionEditor(first, 1, 2);
+
             const target = page.getByRole("option", { name: "Target" });
             await target.click();
             const justThis = page.getByRole("button", { name: "Change just this one" });
             await expect(justThis).toBeFocused();
-            await expect(page.getByRole("dialog")).toHaveCount(1);
+            const popup = page.getByRole("dialog");
+            await expect(popup).toHaveCount(1);
+            const cellBox = await transactionGridCell(firstRow, "description").boundingBox();
+            if (!cellBox) throw new Error("Missing edited description");
+            await expect
+                .poll(async () => {
+                    const box = await popup.boundingBox();
+                    return (
+                        box &&
+                        Math.abs(box.x - cellBox.x) < 8 &&
+                        Math.min(
+                            Math.abs(box.y - cellBox.y - cellBox.height),
+                            Math.abs(box.y + box.height - cellBox.y)
+                        ) < 10
+                    );
+                })
+                .toBe(true);
+            const all = page.getByRole("button", { name: "Change all 2 transactions" });
+            await justThis.press("ArrowDown");
+            await expect(all).toBeFocused();
+            await all.press("ArrowUp");
+            await expect(justThis).toBeFocused();
             await page.keyboard.press("Shift+Tab");
             await expect(page.getByRole("button", { name: "Cancel" })).toBeFocused();
             await page.keyboard.press("Tab");
             await expect(justThis).toBeFocused();
             await page.keyboard.press("Enter");
-            await expectRetainedDescriptionEditor(firstRow, retained, "Target");
+            await expectTransactionCellDisplay(firstRow, "description", "Target");
+            await expect(transactionGridCell(firstRow, "description")).toBeFocused();
             await expectTransactionCellDisplay(secondRow, "description", "Shared");
             await page.getByRole("button", { name: "Undo" }).click();
             await expectTransactionCellDisplay(firstRow, "description", "Shared");
             await expectTransactionCellDisplay(secondRow, "description", "Shared");
         });
 
+        await test.step("confirmation resumes the original Tab or arrow after the popup closes", async () => {
+            for (const key of ["Tab", "Shift+Tab", "ArrowDown", "ArrowRight"]) {
+                const first = await activateTransactionEditor(firstRow, "description");
+                const name = key === "Tab" ? "Target" : "New merchant";
+                await first.fill(name);
+                if (key === "Tab") await expect(page.getByRole("option", { name })).toBeVisible();
+                if (key === "ArrowRight") await first.press("End");
+                await first.press(key);
+                const justThis = page.getByRole("button", { name: "Change just this one" });
+                await expect(justThis).toBeFocused();
+                if (key === "ArrowDown") await justThis.click();
+                else await justThis.press("Enter");
+                if (key === "ArrowDown") {
+                    await expect(secondRow.getByTestId("description-editable")).toBeFocused();
+                } else if (key === "Shift+Tab") {
+                    await expect(firstRow.getByTestId("date-editable")).toBeFocused();
+                } else {
+                    await expect(page.getByPlaceholder("Search accounts..."), key).toBeFocused();
+                }
+                await page.keyboard.press("Escape");
+                await expectTransactionCellDisplay(firstRow, "description", name);
+                await page.getByRole("button", { name: "Undo" }).click();
+                await expectTransactionCellDisplay(firstRow, "description", "Shared");
+            }
+        });
+
         await test.step("novel blur offers Change all as one undoable action", async () => {
             const first = await activateTransactionEditor(firstRow, "description");
             await first.fill("Unified");
-            const retained = await pinDescriptionEditor(first, 1, 4);
+
             await page.getByRole("columnheader", { name: "Description", exact: true }).click();
             await expect(page.getByRole("button", { name: "Change just this one" })).toBeFocused();
             await page.getByRole("button", { name: "Change all" }).click();
-            await expectRetainedDescriptionEditor(firstRow, retained, "Unified");
+            await expectTransactionCellDisplay(firstRow, "description", "Unified");
+            await expect(transactionGridCell(firstRow, "description")).toBeFocused();
             await expectTransactionCellDisplay(secondRow, "description", "Unified");
             await page.getByRole("button", { name: "Undo" }).click();
             await expectTransactionCellDisplay(firstRow, "description", "Shared");
@@ -552,10 +602,11 @@ test.describe("Description Aliases", () => {
         await test.step("Remove from just this one is one complete undo step", async () => {
             const first = await activateTransactionEditor(firstRow, "description");
             await first.fill("");
-            const retained = await pinDescriptionEditor(first, 0, 0);
+
             await first.press("Enter");
             await page.getByRole("button", { name: "Remove from just this one" }).click();
-            await expectRetainedDescriptionEditor(firstRow, retained, "Original A");
+            await expectTransactionCellDisplay(firstRow, "description", "Original A");
+            await expect(transactionGridCell(firstRow, "description")).toBeFocused();
             await expectTransactionCellDisplay(secondRow, "description", "Shared");
             await page.getByRole("button", { name: "Undo" }).click();
             await expectTransactionCellDisplay(firstRow, "description", "Shared");
@@ -565,10 +616,11 @@ test.describe("Description Aliases", () => {
         await test.step("Remove from all is one complete undo step", async () => {
             const first = await activateTransactionEditor(firstRow, "description");
             await first.fill("");
-            const retained = await pinDescriptionEditor(first, 0, 0);
+
             await first.press("Enter");
             await page.getByRole("button", { name: "Remove from all" }).click();
-            await expectRetainedDescriptionEditor(firstRow, retained, "Original A");
+            await expectTransactionCellDisplay(firstRow, "description", "Original A");
+            await expect(transactionGridCell(firstRow, "description")).toBeFocused();
             await expectTransactionCellDisplay(secondRow, "description", "Original B");
             await page.getByRole("button", { name: "Undo" }).click();
             await expectTransactionCellDisplay(firstRow, "description", "Shared");
@@ -629,11 +681,12 @@ test.describe("Description Aliases", () => {
 
             const first = await activateTransactionEditor(firstRow, "description");
             await first.fill("Tar");
-            const retained = await pinDescriptionEditor(first, 1, 2);
+
             const targetOption = page.getByRole("option", { name: "Target" });
             await Promise.all([aliasName.press("Enter"), targetOption.click()]);
             await page.getByRole("button", { name: "Change just this one" }).click();
-            await expectRetainedDescriptionEditor(firstRow, retained, "Target");
+            await expectTransactionCellDisplay(firstRow, "description", "Target");
+            await expect(transactionGridCell(firstRow, "description")).toBeFocused();
             await expectTransactionCellDisplay(secondRow, "description", "Concurrent Shared");
 
             await page.getByRole("button", { name: "Undo" }).click();

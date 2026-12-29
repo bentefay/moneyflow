@@ -42,6 +42,9 @@ description:
   Ignore spaces, hyphens and underscores for inline matching only. Preserve tag spelling.
 - Account, Tags and Status hand fresh plain arrows to the grid at caret and result boundaries.
   Continue editing in the destination. Moving past a highlight never selects it.
+- The shared description popup is anchored to its gridcell. Escape returns to the draft. On
+  confirmation resume the original Tab or arrow movement, or select the saved cell for Enter and
+  pointer edits. Keep the popup's own keys separate from the original navigation request.
 
 ## Accessibility
 

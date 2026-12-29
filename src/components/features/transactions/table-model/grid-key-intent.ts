@@ -62,6 +62,7 @@ export type TransactionGridKeyContext =
     | {
           readonly mode: "interacting-grid-editor";
           readonly editorEntry: TransactionEditEntry;
+          readonly descriptionSuggestions?: boolean;
           readonly composition?: TransactionCompositionState;
           readonly cell: TransactionGridKeyCellContext;
       };
@@ -104,6 +105,8 @@ export function transactionGridKeyContext(
         return {
             cell,
             editorEntry: state.returnState.editor.entry,
+            descriptionSuggestions:
+                state.popup === "listbox" && interaction.editKind === "description",
             mode: "interacting-grid-editor"
         };
     }
@@ -408,12 +411,12 @@ export function transactionGridKeyIntent(
             return movementIntent(context, direction, event.shiftKey);
         }
         const picker = event.picker;
-        if (picker == null || isPrimaryModified(event) || event.altKey) return { kind: "native" };
-        if (picker.field === "tags") {
-            if (event.key === "Enter") return enterIntent(context);
-            if (event.key === "Tab")
-                return { kind: "traverse-tab", direction: event.shiftKey ? "reverse" : "forward" };
+        if (isPrimaryModified(event) || event.altKey) return { kind: "native" };
+        if (event.key === "Tab" && (context.descriptionSuggestions || picker?.field === "tags")) {
+            return { kind: "traverse-tab", direction: event.shiftKey ? "reverse" : "forward" };
         }
+        if (picker == null) return { kind: "native" };
+        if (picker.field === "tags" && event.key === "Enter") return enterIntent(context);
         if (direction == null || event.repeat || event.shiftKey) return { kind: "native" };
         const atEdge =
             direction === "up"

@@ -328,24 +328,14 @@ describe("page-level shared description alias modal ownership", () => {
             }
 
             await waitFor(() => expect(dialog).not.toBeInTheDocument());
-            if (dismissal === "Escape") {
-                expect(controller.getInteractionState()).toMatchObject({ kind: "navigating" });
-                expect(cell).toHaveAttribute("data-cell-content", "display");
-                expect(input.isConnected).toBe(false);
-                expect(cell).toHaveFocus();
-                fireEvent.doubleClick(cell);
-                expect(await screen.findByTestId("description-editable")).toHaveValue(
-                    "Shared café"
-                );
-            } else {
-                expect(controller.getInteractionState()).toMatchObject({ kind: "editing" });
-                expect(cell).toHaveAttribute("data-cell-content", "editor");
-                expect(input.isConnected).toBe(true);
-                expect(input).toHaveFocus();
-                expect(input).toHaveValue("A dismissed shared name");
-                expect(input.selectionStart).toBe(4);
-                expect(input.selectionEnd).toBe(11);
-            }
+            expect(controller.getInteractionState()).toMatchObject({ kind: "editing" });
+            expect(input).toHaveFocus();
+            expect(input).toHaveValue("A dismissed shared name");
+            expect(input.selectionStart).toBe(4);
+            expect(input.selectionEnd).toBe(11);
+            fireEvent.keyDown(input, { key: "Escape" });
+            await waitFor(() => expect(cell).toHaveFocus());
+            expect(cell).toHaveTextContent("Shared café");
             expect(descriptionAliasActionCalls.changeAll).toHaveLength(0);
             expect(descriptionAliasActionCalls.changeOne).toHaveLength(0);
         }
@@ -497,12 +487,12 @@ describe("page-level shared description alias modal ownership", () => {
             otherCall: descriptionAliasActionCalls.changeAll
         },
         {
-            actionName: "Change all",
+            actionName: "Change all 2 transactions",
             expectedCall: descriptionAliasActionCalls.changeAll,
             otherCall: descriptionAliasActionCalls.changeOne
         }
     ])(
-        "consumes $actionName once and restores the exact source editor",
+        "consumes $actionName once and selects the saved cell",
         async ({ actionName, expectedCall, otherCall }) => {
             const { cell, controller, input } = await openFirstDescriptionEditor();
             fireEvent.change(input, { target: { value: "Tar" } });
@@ -523,13 +513,10 @@ describe("page-level shared description alias modal ownership", () => {
             );
             expect(expectedCall).toHaveLength(1);
             expect(otherCall).toHaveLength(0);
-            expect(controller.getInteractionState()).toMatchObject({ kind: "editing" });
-            expect(cell).toHaveAttribute("data-cell-content", "editor");
-            expect(input.isConnected).toBe(true);
-            expect(input).toHaveFocus();
-            expect(input).toHaveValue("Target");
-            expect(input.selectionStart).toBe(1);
-            expect(input.selectionEnd).toBe(2);
+            await waitFor(() => expect(cell).toHaveFocus());
+            expect(controller.getInteractionState()).toMatchObject({ kind: "navigating" });
+            expect(cell).toHaveAttribute("data-cell-content", "display");
+            expect(input.isConnected).toBe(false);
             expect(controller.getSnapshot().automation.pending.values().next().value).toMatchObject(
                 {
                     owner: {
@@ -548,38 +535,32 @@ describe("page-level shared description alias modal ownership", () => {
             expectedCall: descriptionAliasActionCalls.removeOne
         },
         {
-            actionName: "Remove from all",
+            actionName: "Remove from all 2 transactions",
             expectedCall: descriptionAliasActionCalls.removeAll
         }
-    ])(
-        "keeps the exact description editor when $actionName",
-        async ({ actionName, expectedCall }) => {
-            const { cell, controller, input } = await openFirstDescriptionEditor();
-            fireEvent.change(input, { target: { value: "" } });
-            input.setSelectionRange(0, 0);
-            fireEvent.keyDown(input, { key: "Enter" });
+    ])("returns to the selected cell after $actionName", async ({ actionName, expectedCall }) => {
+        const { cell, controller, input } = await openFirstDescriptionEditor();
+        fireEvent.change(input, { target: { value: "" } });
+        input.setSelectionRange(0, 0);
+        fireEvent.keyDown(input, { key: "Enter" });
 
-            const action = await screen.findByRole("button", { name: actionName });
-            act(() => {
-                action.click();
-                action.click();
-            });
+        const action = await screen.findByRole("button", { name: actionName });
+        act(() => {
+            action.click();
+            action.click();
+        });
 
-            await waitFor(() =>
-                expect(
-                    screen.queryByRole("dialog", { name: "Remove Description" })
-                ).not.toBeInTheDocument()
-            );
-            expect(expectedCall).toHaveLength(1);
-            expect(controller.getInteractionState()).toMatchObject({ kind: "editing" });
-            expect(cell).toHaveAttribute("data-cell-content", "editor");
-            expect(input.isConnected).toBe(true);
-            expect(input).toHaveFocus();
-            expect(input).toHaveValue("");
-            expect(input.selectionStart).toBe(0);
-            expect(input.selectionEnd).toBe(0);
-        }
-    );
+        await waitFor(() =>
+            expect(
+                screen.queryByRole("dialog", { name: "Remove Description" })
+            ).not.toBeInTheDocument()
+        );
+        expect(expectedCall).toHaveLength(1);
+        await waitFor(() => expect(cell).toHaveFocus());
+        expect(controller.getInteractionState()).toMatchObject({ kind: "navigating" });
+        expect(cell).toHaveAttribute("data-cell-content", "display");
+        expect(input.isConnected).toBe(false);
+    });
 
     it("clears the last alias while closed without leaving a hidden proposal or badge", async () => {
         descriptionAliasCommitBoundaryMode.current = "persist";

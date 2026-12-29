@@ -1217,15 +1217,24 @@ export function TransactionGridCell({
                 releaseEditorBlurSuppression();
                 return true;
             }
-            const committed = lifecycle.commit();
+            const committed = lifecycle.commit(
+                key !== "Enter" &&
+                    (intent.kind === "traverse-tab" ||
+                        intent.kind === "commit-and-move" ||
+                        intent.kind === "commit-and-extend")
+                    ? { intent, viewportRows: viewportRowDistance }
+                    : undefined
+            );
             publishAutomationEditorCommit(committed);
             if (!committed.ok) {
                 suppressEditorBlur.current = false;
                 return true;
             }
-            // Tag confirmation and Tab use the same editing state as text once the draft is valid.
+            // Return popup ownership before traversing or confirming a valid draft.
             if (address.columnId === "tags" && (key === "Enter" || key === "Tab")) {
                 controller.setEditorInteraction(address, "combobox", false);
+            } else if (address.columnId === "description" && key === "Tab") {
+                controller.setEditorInteraction(address, "listbox", false);
             }
             // Enter confirms the edited value. Keep the row active to allow adjusting reach
             // before a subsequent navigation applies the remembered choice.
