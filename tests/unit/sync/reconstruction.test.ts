@@ -3,7 +3,6 @@ import { LoroDoc } from "loro-crdt";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import {
-    bytesToBase64,
     createEncryptedSnapshot,
     createEncryptedShallowSnapshot,
     createEncryptedUpdate,
@@ -65,8 +64,7 @@ async function fixture(newServerPeer = false) {
         hasGenesis: true,
         ops: [latest, genesis].map(({ encryptedData }, index) => ({
             id: String(index),
-            encryptedData,
-            versionVector: "ignored"
+            encryptedData
         }))
     };
     const doc = new LoroDoc();
@@ -85,15 +83,17 @@ async function fixture(newServerPeer = false) {
             encrypted_data: encryptedData,
             version_vector: "ignored"
         });
-    const queue = async (version = bytesToBase64(offline.version().encode())) =>
-        appendOp({
-            vault_id: vaultId,
-            id: "unsynced",
-            encrypted_data: pending.encryptedData,
-            ranges: pending.ranges,
-            version_vector: version,
-            key_version: 1
-        });
+    const queue = async (ceiling = previous.metadata.versionVector) =>
+        appendOp(
+            {
+                vault_id: vaultId,
+                id: "unsynced",
+                encrypted_data: pending.encryptedData,
+                ranges: pending.ranges,
+                key_version: 1
+            },
+            () => ceiling
+        );
     return {
         base,
         shallow,
@@ -169,10 +169,7 @@ describe("complete operation log recovery", () => {
                     cause === "gap"
                         ? f.log.ops.slice(0, 1)
                         : cause === "unreadable"
-                          ? [
-                                ...f.log.ops,
-                                { id: "broken", encryptedData: "invalid", versionVector: "ignored" }
-                            ]
+                          ? [...f.log.ops, { id: "broken", encryptedData: "invalid" }]
                           : f.log.ops
             });
             const manager = new SyncManager(f.options);
@@ -260,8 +257,7 @@ describe("recovery boundaries", () => {
             await manager.awaitDurableEdits();
             const concurrent = {
                 id: "concurrent",
-                encryptedData: f.pending.encryptedData,
-                versionVector: "ignored"
+                encryptedData: f.pending.encryptedData
             };
             f.query
                 .mockResolvedValueOnce({ type: "ops", ops: [concurrent], hasGenesis: true })
@@ -541,8 +537,7 @@ describe("historical snapshot recovery", () => {
             const live = manager.document;
             const concurrent = {
                 id: "offline",
-                encryptedData: f.pending.encryptedData,
-                versionVector: "ignored"
+                encryptedData: f.pending.encryptedData
             };
             f.query
                 .mockResolvedValueOnce({ type: "ops", hasGenesis: false, ops: [concurrent] })

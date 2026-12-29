@@ -116,7 +116,6 @@ async function readMissingOps(
             ops.push({
                 id: op.id,
                 encryptedData: op.encrypted_data,
-                versionVector: op.version_vector,
                 authorPubkeyHash: op.author_pubkey_hash,
                 createdAt: op.created_at
             });
@@ -253,7 +252,6 @@ export const syncRouter = router({
             p_ops: input.ops.map((op) => ({
                 id: op.id,
                 encrypted_data: op.encryptedData,
-                version_vector: op.versionVector,
                 ranges: op.ranges
             }))
         });

@@ -350,13 +350,6 @@ export type Database = {
                         referencedColumns: ["id"];
                     },
                     {
-                        foreignKeyName: "vault_op_ranges_op_id_fkey";
-                        columns: ["op_id"];
-                        isOneToOne: false;
-                        referencedRelation: "vault_updates";
-                        referencedColumns: ["id"];
-                    },
-                    {
                         foreignKeyName: "vault_op_ranges_vault_id_peer_id_fkey";
                         columns: ["vault_id", "peer_id"];
                         isOneToOne: false;
@@ -375,7 +368,6 @@ export type Database = {
                     legacy_hlc_timestamp: string | null;
                     legacy_update_id: string | null;
                     vault_id: string;
-                    version_vector: string;
                 };
                 ComputedFields: never;
                 Insert: {
@@ -387,7 +379,6 @@ export type Database = {
                     legacy_hlc_timestamp?: string | null;
                     legacy_update_id?: string | null;
                     vault_id: string;
-                    version_vector: string;
                 };
                 Update: {
                     author_pubkey_hash?: string;
@@ -398,7 +389,6 @@ export type Database = {
                     legacy_hlc_timestamp?: string | null;
                     legacy_update_id?: string | null;
                     vault_id?: string;
-                    version_vector?: string;
                 };
                 Relationships: [
                     {
@@ -585,45 +575,7 @@ export type Database = {
             };
         };
         Views: {
-            vault_updates: {
-                Row: {
-                    author_pubkey_hash: string;
-                    base_snapshot_version: number;
-                    created_at: string | null;
-                    encrypted_data: string;
-                    hlc_timestamp: string;
-                    id: string;
-                    vault_id: string;
-                };
-                ComputedFields: never;
-                Insert: {
-                    author_pubkey_hash?: string | null;
-                    base_snapshot_version?: number | null;
-                    created_at?: string | null;
-                    encrypted_data?: string | null;
-                    hlc_timestamp?: string | null;
-                    id?: string | null;
-                    vault_id?: string | null;
-                };
-                Update: {
-                    author_pubkey_hash?: string | null;
-                    base_snapshot_version?: number | null;
-                    created_at?: string | null;
-                    encrypted_data?: string | null;
-                    hlc_timestamp?: string | null;
-                    id?: string | null;
-                    vault_id?: string | null;
-                };
-                Relationships: [
-                    {
-                        foreignKeyName: "vault_ops_vault_id_fkey";
-                        columns: ["vault_id"];
-                        isOneToOne: false;
-                        referencedRelation: "vaults";
-                        referencedColumns: ["id"];
-                    }
-                ];
-            };
+            [_ in never]: never;
         };
         Functions: {
             accept_vault_invite: {
@@ -724,7 +676,6 @@ export type Database = {
                     p_operation_id: string;
                     p_owner_pubkey_hash: string;
                     p_ranges: Json;
-                    p_version_vector: string;
                 };
                 Returns: string;
             };
@@ -769,7 +720,6 @@ export type Database = {
                     has_more: boolean;
                     id: string;
                     total_count: number;
-                    version_vector: string;
                 }[];
             };
             read_passkey_credentials: {

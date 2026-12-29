@@ -23,7 +23,7 @@ import { VaultLoading } from "@/components/features/vault/VaultLoading";
 import { useUnlockTransition } from "@/components/providers/unlock-transition";
 import { useActiveVault } from "@/hooks/use-active-vault";
 import { LOCK_EVENT } from "@/hooks/use-session-lock";
-import { useSyncStatusManager } from "@/hooks/use-sync-status";
+import { TypingSyncContext, useSyncStatusManager } from "@/hooks/use-sync-status";
 import { useAuthGuard } from "@/lib/auth";
 import { VaultProvider as BaseVaultProvider } from "@/lib/crdt/context";
 import { getDefaultVaultState } from "@/lib/crdt/defaults";
@@ -117,6 +117,7 @@ export function VaultProvider({ children, registerDisconnect }: VaultProviderPro
         encryptedVaultKey: string;
         doc: LoroDoc;
         undoCoordinator: VaultUndoCoordinator;
+        manager: SyncManager;
     } | null>(null);
     const [initFailure, setInitFailure] = useState<{
         vaultId: string;
@@ -351,6 +352,7 @@ export function VaultProvider({ children, registerDisconnect }: VaultProviderPro
                     vaultId: initializingVaultId,
                     encryptedVaultKey: selectedEnvelope,
                     doc: manager.document,
+                    manager,
                     undoCoordinator
                 });
                 setInitFailure(null);
@@ -474,8 +476,9 @@ export function VaultProvider({ children, registerDisconnect }: VaultProviderPro
             debug={process.env.NODE_ENV === "development"}
         >
             <VaultUndoProvider coordinator={activeInitializedVault.undoCoordinator}>
-                <UnlockResult />
-                {children}
+                <TypingSyncContext value={activeInitializedVault.manager}>
+                    {children}
+                </TypingSyncContext>
             </VaultUndoProvider>
         </BaseVaultProvider>
     );

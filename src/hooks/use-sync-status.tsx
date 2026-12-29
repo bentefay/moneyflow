@@ -14,8 +14,32 @@
 
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
 
-import type { SyncState } from "@/lib/sync";
+import type { SyncManager, SyncState } from "@/lib/sync";
 import { hasUnpushedOps } from "@/lib/sync/persistence";
+
+/** The manager changes only when the vault does. Avoid subscribing editors to each status change. */
+export const TypingSyncContext = createContext<
+    Pick<SyncManager, "runTypingUpdate" | "flushPendingUpdates">
+>({
+    runTypingUpdate: (edit) => edit(),
+    flushPendingUpdates: () => {}
+});
+
+export function useTypingSync() {
+    const manager = useContext(TypingSyncContext);
+    const edited = useRef(false);
+    return {
+        update(edit: () => void) {
+            manager.runTypingUpdate(edit);
+            edited.current = true;
+        },
+        flush() {
+            if (!edited.current) return;
+            edited.current = false;
+            manager.flushPendingUpdates();
+        }
+    };
+}
 
 /**
  * Sync status exposed by the hook.

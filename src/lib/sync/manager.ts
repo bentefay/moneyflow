@@ -41,6 +41,7 @@ import {
 } from "./persistence";
 import { recoveryCeiling } from "./recovery-ceiling";
 import { PRIOR_SNAPSHOT_COUNT } from "./snapshot-retention";
+import { prepareTypingUploads } from "./typing";
 
 /** Ops count threshold for creating snapshot */
 const SNAPSHOT_OP_THRESHOLD = 500;
@@ -63,13 +64,13 @@ class TrimmedHistory extends Error {
 
 interface RecoveryUpdate {
     encryptedData: string;
-    localPostEdit?: string;
+    queuedCeiling?: string;
 }
 
 interface OperationPage {
     type: "ops";
     hasGenesis?: boolean;
-    ops: Array<{ id: string; encryptedData: string; versionVector: string }>;
+    ops: Array<{ id: string; encryptedData: string }>;
 }
 
 function encodeBytesAsBase64(bytes: Uint8Array): string {
@@ -186,9 +187,9 @@ export interface SyncManagerOptions {
 export type SyncState = "idle" | "syncing" | "saving" | "error";
 
 interface PendingLocalUpdate {
+    readonly typingGroup?: string;
     readonly id: string;
     readonly update: Uint8Array;
-    readonly versionVector: string;
     attemptQueued: boolean;
     failure?: Error;
 }
@@ -238,6 +239,9 @@ export class SyncManager {
     private onlineHandler: (() => void) | null = null;
     private beforeUnloadHandler: ((e: BeforeUnloadEvent) => void) | null = null;
     private localPersistenceAvailable = true;
+    private typingGroup?: string;
+    private inTypingUpdate = false;
+    private immediateFlush?: Promise<void>;
     private memoryOps = new Map<string, OutgoingOperation>();
     private localPersistenceWorkQueue: Promise<void> = Promise.resolve();
     private pendingLocalUpdates = new Map<string, PendingLocalUpdate>();
@@ -360,12 +364,39 @@ export class SyncManager {
         });
     }
 
+    /** Mark synchronous typing commits without changing the document or its undo history. */
+    runTypingUpdate(edit: () => void): void {
+        const previous = this.inTypingUpdate;
+        this.inTypingUpdate = true;
+        try {
+            edit();
+        } finally {
+            this.inTypingUpdate = previous;
+        }
+    }
+
+    /** End a field's run and flush after encryption, even if blur preceded the throttle. */
+    flushPendingUpdates(): void {
+        this.typingGroup = undefined;
+        const queue = this.localPersistenceWorkQueue;
+        if (this.disconnectRequested || !this.hasPendingWorkSync() || this.immediateFlush === queue)
+            return;
+        this.immediateFlush = queue;
+        this.throttledServerSync?.cancel();
+        void this.pushAfterLocalPersistence(queue).finally(() => {
+            if (this.immediateFlush === queue) this.immediateFlush = undefined;
+        });
+    }
+
     /** Serialize encryption and crash-safe queue append behind an explicit awaitable barrier. */
     private enqueueLocalUpdatePersistence(update: Uint8Array): EnqueuedLocalUpdate {
+        this.typingGroup = this.inTypingUpdate
+            ? (this.typingGroup ?? crypto.randomUUID())
+            : undefined;
         const pending: PendingLocalUpdate = {
+            typingGroup: this.typingGroup,
             id: crypto.randomUUID(),
             update: update.slice(),
-            versionVector: this.getVersionVectorString(),
             attemptQueued: false
         };
         this.pendingLocalUpdates.set(pending.id, pending);
@@ -383,15 +414,18 @@ export class SyncManager {
                 const encryptedData = await this.encryptUpdate(pending.update);
                 if (this.localPersistenceAvailable) {
                     try {
-                        await appendOp({
-                            id: pending.id,
-                            vault_id: this.vaultId,
-                            encrypted_data: encryptedData,
-                            key_version: this.keyVersion,
-                            version_vector: pending.versionVector,
-                            ranges,
-                            pushed: false
-                        });
+                        await appendOp(
+                            {
+                                id: pending.id,
+                                typing_group: pending.typingGroup,
+                                vault_id: this.vaultId,
+                                encrypted_data: encryptedData,
+                                key_version: this.keyVersion,
+                                ranges,
+                                pushed: false
+                            },
+                            () => recoveryCeiling(this.doc, pending.update)
+                        );
                         // A durable unpushed op now exists; `beforeunload` must see it without
                         // re-probing IndexedDB.
                         this.durableUnpushedOps = true;
@@ -404,8 +438,7 @@ export class SyncManager {
                     this.memoryOps.set(pending.id, {
                         id: pending.id,
                         encryptedData,
-                        ranges,
-                        versionVector: pending.versionVector
+                        ranges
                     });
                 }
 
@@ -456,15 +489,19 @@ export class SyncManager {
         if (this.memoryOps.size > 0) await this.pushToServer();
         // Rotation can invalidate the server session while IndexedDB is temporarily blocked.
         // A retry may now persist locally for the next authenticated manager to re-encrypt.
-        for (const op of [...this.memoryOps.values()]) {
-            await appendOp({
-                vault_id: this.vaultId,
-                id: op.id,
-                encrypted_data: op.encryptedData,
-                version_vector: op.versionVector,
-                ranges: op.ranges,
-                key_version: this.keyVersion
-            });
+        const retry = [...this.memoryOps.values()];
+        const ceiling = retry.length ? await this.readRecoveryCeiling(retry[0]) : undefined;
+        for (const op of retry) {
+            await appendOp(
+                {
+                    vault_id: this.vaultId,
+                    id: op.id,
+                    encrypted_data: op.encryptedData,
+                    ranges: op.ranges,
+                    key_version: this.keyVersion
+                },
+                op === retry[0] ? () => ceiling : undefined
+            );
             this.memoryOps.delete(op.id);
             this.durableUnpushedOps = true;
             this.localPersistenceAvailable = true;
@@ -494,12 +531,13 @@ export class SyncManager {
         await this.awaitLocalPersistence();
     }
 
-    private async pushAfterLocalPersistence(): Promise<void> {
+    private async pushAfterLocalPersistence(flushQueue?: Promise<void>): Promise<void> {
         try {
             await this.awaitLocalPersistence();
         } catch {
             return;
         }
+        if (flushQueue === this.localPersistenceWorkQueue) this.throttledServerSync?.cancel();
         await this.pushToServer();
     }
 
@@ -729,7 +767,10 @@ export class SyncManager {
 
         const pending = localUnpushed
             .sort((a, b) => a.created_at - b.created_at)
-            .map((op) => ({ encryptedData: op.encrypted_data, localPostEdit: op.version_vector }));
+            .map((op) => ({
+                encryptedData: op.encrypted_data,
+                queuedCeiling: op.recovery_ceiling
+            }));
         this.durableUnpushedOps = pending.length > 0;
         if (!this.trpc && localSnapshot) await this.applySnapshot(localSnapshot.encrypted_data);
 
@@ -889,7 +930,7 @@ export class SyncManager {
         try {
             const bytes = await this.readWithHistory((key) => decryptUpdate(op, key));
             try {
-                return recoveryCeiling(this.doc, bytes, op.localPostEdit);
+                return recoveryCeiling(this.doc, bytes, op.queuedCeiling);
             } finally {
                 bytes.fill(0);
             }
@@ -1151,7 +1192,7 @@ export class SyncManager {
                         ...updates,
                         ...pending.map((op) => ({
                             encryptedData: op.encrypted_data,
-                            localPostEdit: op.version_vector
+                            queuedCeiling: op.recovery_ceiling
                         }))
                     ],
                     undefined,
@@ -1266,13 +1307,20 @@ export class SyncManager {
             }
 
             localOps = await this.migratePendingOps(localOps);
+            localOps = await prepareTypingUploads(
+                this.doc,
+                this.vaultId,
+                this.vaultKey,
+                this.keyVersion,
+                localOps
+            );
+            if (this.disconnectRequested) return false;
             const memoryOps = [...this.memoryOps.values()];
             const unpushedOps = [
                 ...localOps.map((op) => ({
                     id: op.id,
                     encryptedData: op.encrypted_data,
-                    ranges: op.ranges,
-                    versionVector: op.version_vector
+                    ranges: op.ranges
                 })),
                 ...memoryOps
             ].filter(
@@ -1306,10 +1354,9 @@ export class SyncManager {
             // Check if we should create a snapshot
             if (this.localPersistenceAvailable) await this.maybeCreateSnapshot();
 
-            // Every attempted op is now on the server, so the durable queue is drained.
-            this.durableUnpushedOps = false;
-
-            this.setSyncState("idle");
+            // Typing can continue during the request. The ACK covers only the frozen batch.
+            await this.refreshDurableUnpushedFlag();
+            this.setSyncState(this.hasPendingWorkSync() ? "saving" : "idle");
             this.completePendingRemoteUpdates(pushedIds);
             return true;
         } catch (error) {

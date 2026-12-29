@@ -40,7 +40,6 @@ export interface RealtimeAuthorizationApi {
 export type OnUpdateCallback = (update: {
     id: string;
     encryptedData: string;
-    versionVector: string;
     authorPubkeyHash: string;
     createdAt: string;
 }) => void | Promise<void>;
@@ -224,7 +223,6 @@ export class VaultRealtimeSync {
                     void this.onUpdate({
                         id: row.data.id,
                         encryptedData: row.data.encrypted_data,
-                        versionVector: row.data.version_vector,
                         authorPubkeyHash: row.data.author_pubkey_hash,
                         createdAt:
                             typeof createdAt === "string"

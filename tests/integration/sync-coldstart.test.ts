@@ -160,7 +160,6 @@ describe("Cold Start Flow", () => {
                 ranges,
                 id: "op-1",
                 vault_id: vaultId,
-                version_vector: "{}",
                 encrypted_data: "data1",
                 pushed: false
             });
@@ -179,7 +178,6 @@ describe("Cold Start Flow", () => {
                 ranges,
                 id: "op-a",
                 vault_id: "vault-a",
-                version_vector: "{}",
                 encrypted_data: "data-a",
                 pushed: false
             });
@@ -189,7 +187,6 @@ describe("Cold Start Flow", () => {
                 ranges,
                 id: "op-b",
                 vault_id: "vault-b",
-                version_vector: "{}",
                 encrypted_data: "data-b",
                 pushed: true
             });
@@ -208,7 +205,6 @@ describe("Cold Start Flow", () => {
                 ranges,
                 id: "op-1",
                 vault_id: vaultId,
-                version_vector: '{"peer1": 1}',
                 encrypted_data: "data1",
                 pushed: false
             });
@@ -217,7 +213,6 @@ describe("Cold Start Flow", () => {
                 ranges,
                 id: "op-2",
                 vault_id: vaultId,
-                version_vector: '{"peer1": 2}',
                 encrypted_data: "data2",
                 pushed: false
             });
@@ -226,7 +221,6 @@ describe("Cold Start Flow", () => {
                 ranges,
                 id: "op-3",
                 vault_id: vaultId,
-                version_vector: '{"peer1": 3}',
                 encrypted_data: "data3",
                 pushed: true // Already pushed
             });
@@ -244,7 +238,6 @@ describe("Cold Start Flow", () => {
                 ranges,
                 id: "op-1",
                 vault_id: vaultId,
-                version_vector: "{}",
                 encrypted_data: "data1",
                 pushed: false
             });
@@ -253,7 +246,6 @@ describe("Cold Start Flow", () => {
                 ranges,
                 id: "op-2",
                 vault_id: vaultId,
-                version_vector: "{}",
                 encrypted_data: "data2",
                 pushed: false
             });
@@ -310,7 +302,6 @@ describe("Cold Start Flow", () => {
                 ranges,
                 id: "op-1",
                 vault_id: vaultId,
-                version_vector: "{}",
                 encrypted_data: "op-data",
                 pushed: false
             });
@@ -372,21 +363,20 @@ describe("Version Vector Handling", () => {
         expect(loaded.version_vector).toBe(versionVector);
     });
 
-    it("stores version vector with ops", async () => {
+    it("stores ranges without a full vector on ops", async () => {
         const vaultId = "vault-op-version";
-        const versionVector = '{"peer1": 10}';
 
         await appendOp({
             ranges,
             id: "op-1",
             vault_id: vaultId,
-            version_vector: versionVector,
             encrypted_data: "data",
             pushed: false
         });
 
         const ops = await getUnpushedOps(vaultId);
-        expect(ops[0].version_vector).toBe(versionVector);
+        expect(ops[0].ranges).toEqual(ranges);
+        expect(ops[0]).not.toHaveProperty("version_vector");
     });
 });
 
@@ -404,21 +394,18 @@ describe("Concurrent Operations", () => {
                 ranges,
                 id: `${vaultId}-op-1`,
                 vault_id: vaultId,
-                version_vector: "{}",
                 encrypted_data: "data1"
             }),
             appendOp({
                 ranges,
                 id: `${vaultId}-op-2`,
                 vault_id: vaultId,
-                version_vector: "{}",
                 encrypted_data: "data2"
             }),
             appendOp({
                 ranges,
                 id: `${vaultId}-op-3`,
                 vault_id: vaultId,
-                version_vector: "{}",
                 encrypted_data: "data3"
             })
         ]);
@@ -483,7 +470,6 @@ describe("Error Recovery", () => {
             ranges,
             id: `${vaultId}-op-1`,
             vault_id: vaultId,
-            version_vector: "{}",
             encrypted_data: "data1",
             pushed: false
         });
@@ -492,7 +478,6 @@ describe("Error Recovery", () => {
             ranges,
             id: `${vaultId}-op-2`,
             vault_id: vaultId,
-            version_vector: "{}",
             encrypted_data: "data2",
             pushed: false
         });
@@ -501,7 +486,6 @@ describe("Error Recovery", () => {
             ranges,
             id: `${vaultId}-op-3`,
             vault_id: vaultId,
-            version_vector: "{}",
             encrypted_data: "data3",
             pushed: false
         });

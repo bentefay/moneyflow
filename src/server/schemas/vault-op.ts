@@ -1,7 +1,5 @@
 import { z } from "zod";
 
-import { readClock } from "../loro-clock";
-
 /**
  * Base64-encoded encrypted data blob
  */
@@ -41,22 +39,12 @@ const range = z
     })
     .refine((value) => value.end > value.start);
 
-export const vaultOpInput = z
-    .object({
-        id: z.string().uuid(),
-        encryptedData: encryptedDataSchema,
-        ranges: z
-            .array(range)
-            .min(1)
-            .refine((rows) => new Set(rows.map((row) => row.peerId)).size === rows.length),
-        versionVector: versionVectorSchema
-    })
-    .refine(
-        ({ ranges, versionVector }) => {
-            // A signed document clock can include dependencies observed on other peers.
-            // It must cover every counter claimed by this update. Only clients see the bytes.
-            const clock = readClock(versionVector);
-            return ranges.every(({ peerId, end }) => clock[peerId] >= end);
-        },
-        { message: "Operation ranges exceed the document version" }
-    );
+// The signed ranges describe this update alone. The full clock belongs to a pull or snapshot.
+export const vaultOpInput = z.strictObject({
+    id: z.string().uuid(),
+    encryptedData: encryptedDataSchema,
+    ranges: z
+        .array(range)
+        .min(1)
+        .refine((rows) => new Set(rows.map((row) => row.peerId)).size === rows.length)
+});

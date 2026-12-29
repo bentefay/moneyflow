@@ -15,14 +15,14 @@ SELECT ok(NOT EXISTS (
 
 CREATE TEMP TABLE fixture AS SELECT public.create_vault_with_genesis(
     repeat('1',64),'d3JhcHBlZA==','cHVibGlj','30000000-0000-4000-8000-000000000001',
-    'b25l','e30=','[{"peerId":"1","start":0,"end":2}]') AS id;
+    'b25l','[{"peerId":"1","start":0,"end":2}]') AS id;
 SELECT public.create_vault_with_genesis(
     repeat('1',64),'d3JhcHBlZA==','cHVibGlj','30000000-0000-4000-8000-000000000003',
-    'dHdv','e30=','[{"peerId":"1","start":0,"end":6}]');
+    'dHdv','[{"peerId":"1","start":0,"end":6}]');
 CREATE FUNCTION pg_temp.append_ranges(ranges jsonb) RETURNS SETOF uuid LANGUAGE sql AS $$
     SELECT public.append_vault_ops((SELECT id FROM fixture),repeat('1',64),
         jsonb_build_array(jsonb_build_object('id','30000000-0000-4000-8000-000000000002',
-            'encrypted_data','dGhyZWU=','version_vector','e30=','ranges',ranges)));
+            'encrypted_data','dGhyZWU=','ranges',ranges)));
 $$;
 CREATE FUNCTION pg_temp.missing(clock jsonb, page_size integer DEFAULT 10, after_id uuid DEFAULT NULL)
 RETURNS TABLE(op_id uuid, total bigint, genesis boolean, more boolean) LANGUAGE sql AS $$

@@ -194,7 +194,6 @@ describe("VaultRealtimeSync", () => {
                 id: "30000000-0000-4000-8000-000000000009",
                 vault_id: vaultId,
                 encrypted_data: "Y2lwaGVydGV4dA==",
-                version_vector: "AA==",
                 author_pubkey_hash: "b".repeat(64),
                 created_at: "2026-07-20T00:00:00.000Z"
             };
@@ -216,7 +215,6 @@ describe("VaultRealtimeSync", () => {
             expect(onUpdate).toHaveBeenCalledExactlyOnceWith({
                 id: "30000000-0000-4000-8000-000000000009",
                 encryptedData: "Y2lwaGVydGV4dA==",
-                versionVector: "AA==",
                 authorPubkeyHash: "b".repeat(64),
                 createdAt: "2026-07-20T00:00:00.000Z"
             });
@@ -235,7 +233,6 @@ describe("VaultRealtimeSync", () => {
             ["a JSON array", []],
             ["a bare string", "vault_ops"],
             ["a row missing encrypted_data", rowWithout("encrypted_data")],
-            ["a row missing version_vector", rowWithout("version_vector")],
             ["a row missing author_pubkey_hash", rowWithout("author_pubkey_hash")],
             [
                 "a row whose encrypted_data is not a string",

@@ -19,6 +19,8 @@ import type { OperationRange } from "./operation-ranges";
 // ============================================
 
 export interface LocalOp {
+    /** Present only until the first upload claim. Never sent to the server. */
+    typing_group?: string;
     ranges: OperationRange[];
     /** Missing on devices predating rotation, which always wrote version one. */
     key_version?: number;
@@ -26,8 +28,8 @@ export interface LocalOp {
     id: string;
     /** Vault this op belongs to */
     vault_id: string;
-    /** Loro version vector as JSON string (plaintext for filtering) */
-    version_vector: string;
+    /** Local-only dependency hint on the first unacknowledged edit of a queue. */
+    recovery_ceiling?: string;
     /** XChaCha20-Poly1305 encrypted op bytes (base64) */
     encrypted_data: string;
     /** Has this op been pushed to server? (0 = false, 1 = true for IndexedDB indexing) */
@@ -199,7 +201,8 @@ export async function deleteDB(): Promise<void> {
  * Append a new op to IndexedDB (immediate write for crash safety)
  */
 export async function appendOp(
-    op: Omit<LocalOp, "pushed" | "created_at"> & { pushed?: boolean }
+    op: Omit<LocalOp, "pushed" | "created_at" | "recovery_ceiling"> & { pushed?: boolean },
+    queueCeiling?: () => string | undefined
 ): Promise<void> {
     const db = await getDB();
     const fullOp: LocalOp = {
@@ -207,7 +210,23 @@ export async function appendOp(
         pushed: op.pushed ? 1 : 0,
         created_at: Date.now()
     };
-    await db.put("ops", fullOp);
+    const tx = db.transaction("ops", "readwrite");
+    // Keep the check and append atomic across tabs. Never copy this hint to a
+    // successor after partial acknowledgement: its dependencies may differ.
+    if (
+        !op.pushed &&
+        queueCeiling &&
+        (await tx.store.index("by-vault-pushed").getKey([op.vault_id, 0])) == null
+    ) {
+        try {
+            const ceiling = queueCeiling();
+            if (ceiling) fullOp.recovery_ceiling = ceiling;
+        } catch {
+            // A ranking hint is optional and must never prevent a durable append.
+        }
+    }
+    await tx.store.put(fullOp);
+    await tx.done;
 }
 
 /**
@@ -253,6 +272,67 @@ export async function replacePendingCiphertext(
     return replacement;
 }
 
+export interface TypingReplacement {
+    originals: LocalOp[];
+    encryptedData: string;
+    ranges: OperationRange[];
+}
+
+/**
+ * Atomically freeze every typing payload before its first network attempt. A
+ * competing tab may already have replaced, acknowledged or rotated the rows.
+ * In that case reuse the winner's immutable bytes and never send stale inputs.
+ */
+export async function claimTypingUploads(
+    vaultId: string,
+    keyVersion: number,
+    observed: LocalOp[],
+    replacements: TypingReplacement[]
+): Promise<LocalOp[]> {
+    const db = await getDB();
+    const tx = db.transaction("ops", "readwrite");
+    const pending = await tx.store.index("by-vault-pushed").getAll([vaultId, 0]);
+    const current = new Map(
+        pending.filter((op) => (op.key_version ?? 1) === keyVersion).map((op) => [op.id, op])
+    );
+    const eligible = (op: LocalOp) => {
+        const row = current.get(op.id);
+        return (
+            row &&
+            row.typing_group &&
+            row.typing_group === op.typing_group &&
+            row.encrypted_data === op.encrypted_data
+        );
+    };
+    const writes: Promise<unknown>[] = [];
+    for (const { originals, encryptedData, ranges } of replacements) {
+        if (!originals.every(eligible)) continue;
+        const first = originals[0];
+        const replacement: LocalOp = {
+            ...first,
+            id: crypto.randomUUID(),
+            encrypted_data: encryptedData,
+            ranges
+        };
+        delete replacement.typing_group;
+        writes.push(tx.store.add(replacement));
+        current.set(replacement.id, replacement);
+        for (const op of originals) {
+            current.delete(op.id);
+            writes.push(tx.store.delete(op.id));
+        }
+    }
+    for (const op of observed) {
+        if (!eligible(op)) continue;
+        const single = { ...op };
+        delete single.typing_group;
+        current.set(op.id, single);
+        writes.push(tx.store.put(single));
+    }
+    await Promise.all([...writes, tx.done]);
+    return [...current.values()].filter((op) => !op.typing_group);
+}
+
 /** Check if vault has any unpushed ops */
 export async function hasUnpushedOps(vaultId: string): Promise<boolean> {
     const db = await getDB();
@@ -272,6 +352,7 @@ export async function markOpsPushed(opIds: string[]): Promise<void> {
             const op = await tx.store.get(id);
             if (op && op.pushed === 0) {
                 op.pushed = 1;
+                delete op.recovery_ceiling;
                 await tx.store.put(op);
             }
         })

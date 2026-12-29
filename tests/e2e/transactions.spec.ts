@@ -30,6 +30,7 @@ import {
 } from "./helpers";
 import { unlockFixture } from "./helpers/auth";
 import { E2E_BASE_URL } from "./helpers/base-url";
+import { createAdminClient, readActiveVaultId, readBrowserIdentity } from "./helpers/realtime";
 import { addEmptyTransaction, newlyAddedRow, readSelectedRowIds } from "./helpers/settlement";
 
 // ============================================================================
@@ -3431,8 +3432,35 @@ test.describe("Transactions", () => {
                 await expect(notesInput).toHaveAttribute("placeholder", /add notes/i);
                 await expect(notesInput).toHaveValue("");
 
-                await notesInput.fill("UniqueNotesText");
+                const db = createAdminClient();
+                const vaultId = await readActiveVaultId(page);
+                const { pubkeyHash } = await readBrowserIdentity(page);
+                const countUpdates = async () => {
+                    const { data, error } = await db
+                        .rpc("read_sync_totals", {
+                            p_pubkey_hash: pubkeyHash,
+                            p_vault_id: vaultId
+                        })
+                        .single();
+                    if (
+                        error ||
+                        !data ||
+                        typeof data !== "object" ||
+                        !("op_count" in data) ||
+                        typeof data.op_count !== "number"
+                    )
+                        throw new Error("Could not count synthetic updates");
+                    return data.op_count;
+                };
+                const saved = page.getByRole("status", { name: "Saved" });
+                await expect(saved).toBeVisible();
+                const before = await countUpdates();
+                await notesInput.pressSequentially("UniqueNotesText");
                 await expect(notesInput).toHaveValue("UniqueNotesText");
+                await notesInput.blur();
+                await expect.poll(countUpdates).toBe(before + 1);
+                await expect(saved).toBeVisible();
+                expect(await countUpdates()).toBe(before + 1);
             });
 
             await test.step("retain notes after closing and reopening the inspector", async () => {

@@ -10,7 +10,6 @@ export interface OperationRange {
 export interface OutgoingOperation {
     id: string;
     encryptedData: string;
-    versionVector: string;
     ranges: OperationRange[];
 }
 

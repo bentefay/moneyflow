@@ -38,6 +38,3 @@ export type VaultInvite = Database["public"]["Tables"]["vault_invites"]["Row"];
 
 /** Vault snapshot row type */
 export type VaultSnapshot = Database["public"]["Tables"]["vault_snapshots"]["Row"];
-
-/** Vault update row type */
-export type VaultUpdate = Database["public"]["Views"]["vault_updates"]["Row"];

@@ -66,6 +66,29 @@ describe("getDB", () => {
 // ============================================
 
 describe("appendOp", () => {
+    it("keeps one local recovery clock per pending queue and drops it on partial acknowledgement", async () => {
+        const vault_id = crypto.randomUUID();
+        const hint = vi.fn(() => "queue-base");
+        const enqueue = (id: string) =>
+            appendOp({ id, vault_id, ranges, encrypted_data: id }, hint);
+        await Promise.all([enqueue("a"), enqueue("b")]);
+        expect(hint).toHaveBeenCalledOnce();
+        const queued = await getUnpushedOps(vault_id);
+        const first = queued.find((op) => op.recovery_ceiling === "queue-base");
+        if (!first) throw new Error("Missing queue hint");
+        await markOpsPushed([first.id]);
+        expect((await getUnpushedOps(vault_id)).map((op) => op.id)).toEqual([
+            first.id === "a" ? "b" : "a"
+        ]);
+        for (const op of await getAllOps(vault_id)) {
+            expect(op).not.toHaveProperty("recovery_ceiling");
+            expect(op).not.toHaveProperty("version_vector");
+        }
+        await markOpsPushed(["a", "b"]);
+        await enqueue("c");
+        expect(hint).toHaveBeenCalledTimes(2);
+    });
+
     it("stores op with auto-generated fields", async () => {
         const vaultId = "vault-123";
 
@@ -73,7 +96,6 @@ describe("appendOp", () => {
             ranges,
             id: "op-1",
             vault_id: vaultId,
-            version_vector: '{"peer1": 1}',
             encrypted_data: "base64encodeddata"
         });
 
@@ -82,7 +104,7 @@ describe("appendOp", () => {
         expect(ops[0]).toMatchObject({
             id: "op-1",
             vault_id: vaultId,
-            version_vector: '{"peer1": 1}',
+            ranges,
             encrypted_data: "base64encodeddata",
             pushed: 0 // 0 = false
         });
@@ -94,7 +116,6 @@ describe("appendOp", () => {
             ranges,
             id: "op-1",
             vault_id: "vault-123",
-            version_vector: "{}",
             encrypted_data: "data",
             pushed: true
         });
@@ -112,7 +133,6 @@ describe("getUnpushedOps", () => {
             ranges,
             id: "op-1",
             vault_id: vaultId,
-            version_vector: "{}",
             encrypted_data: "data1",
             pushed: false
         });
@@ -121,7 +141,6 @@ describe("getUnpushedOps", () => {
             ranges,
             id: "op-2",
             vault_id: vaultId,
-            version_vector: "{}",
             encrypted_data: "data2",
             pushed: true
         });
@@ -130,7 +149,6 @@ describe("getUnpushedOps", () => {
             ranges,
             id: "op-3",
             vault_id: vaultId,
-            version_vector: "{}",
             encrypted_data: "data3",
             pushed: false
         });
@@ -145,7 +163,6 @@ describe("getUnpushedOps", () => {
             ranges,
             id: "op-1",
             vault_id: "vault-123",
-            version_vector: "{}",
             encrypted_data: "data"
         });
 
@@ -160,7 +177,6 @@ describe("hasUnpushedOps", () => {
             ranges,
             id: "op-1",
             vault_id: "vault-123",
-            version_vector: "{}",
             encrypted_data: "data"
         });
 
@@ -172,7 +188,6 @@ describe("hasUnpushedOps", () => {
             ranges,
             id: "op-1",
             vault_id: "vault-123",
-            version_vector: "{}",
             encrypted_data: "data",
             pushed: true
         });
@@ -193,7 +208,6 @@ describe("markOpsPushed", () => {
             ranges,
             id: "op-1",
             vault_id: vaultId,
-            version_vector: "{}",
             encrypted_data: "data1"
         });
 
@@ -201,7 +215,6 @@ describe("markOpsPushed", () => {
             ranges,
             id: "op-2",
             vault_id: vaultId,
-            version_vector: "{}",
             encrypted_data: "data2"
         });
 
@@ -220,7 +233,6 @@ describe("markOpsPushed", () => {
             ranges,
             id: "op-1",
             vault_id: "vault-123",
-            version_vector: "{}",
             encrypted_data: "data"
         });
 
@@ -244,7 +256,6 @@ describe("getOpsSince", () => {
             ranges,
             id: "op-old",
             vault_id: vaultId,
-            version_vector: "{}",
             encrypted_data: "old"
         });
 
@@ -254,7 +265,6 @@ describe("getOpsSince", () => {
             ranges,
             id: "op-new",
             vault_id: vaultId,
-            version_vector: "{}",
             encrypted_data: "new"
         });
 
@@ -274,7 +284,6 @@ describe("countOpsSinceSnapshot", () => {
             ranges,
             id: "op-1",
             vault_id: vaultId,
-            version_vector: "{}",
             encrypted_data: "12345678"
         });
 
@@ -282,7 +291,6 @@ describe("countOpsSinceSnapshot", () => {
             ranges,
             id: "op-2",
             vault_id: vaultId,
-            version_vector: "{}",
             encrypted_data: "123456789012"
         });
 
@@ -308,7 +316,6 @@ describe("countOpsSinceSnapshot", () => {
             ranges,
             id: "op-1",
             vault_id: vaultId,
-            version_vector: "{}",
             encrypted_data: "after-snapshot"
         });
 
@@ -325,7 +332,6 @@ describe("clearOps", () => {
             ranges,
             id: "op-1",
             vault_id: vaultId,
-            version_vector: "{}",
             encrypted_data: "data"
         });
 
@@ -333,7 +339,6 @@ describe("clearOps", () => {
             ranges,
             id: "op-2",
             vault_id: vaultId,
-            version_vector: "{}",
             encrypted_data: "data"
         });
 
@@ -348,7 +353,6 @@ describe("clearOps", () => {
             ranges,
             id: "op-1",
             vault_id: "vault-123",
-            version_vector: "{}",
             encrypted_data: "data"
         });
 
@@ -356,7 +360,6 @@ describe("clearOps", () => {
             ranges,
             id: "op-2",
             vault_id: "vault-456",
-            version_vector: "{}",
             encrypted_data: "data"
         });
 
@@ -505,7 +508,6 @@ describe("clearVaultData", () => {
             ranges,
             id: "op-1",
             vault_id: vaultId,
-            version_vector: "{}",
             encrypted_data: "data"
         });
 

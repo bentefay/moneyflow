@@ -374,7 +374,8 @@ describe("fixture writers carry the marker ciphertext that later proves a row sy
             expect(statement).toContain("public.append_vault_ops");
             expect(statement).toContain(authorHash);
             expect(statement).toContain('"encrypted_data":"aHMwMTUtZW5jcnlwdGVkLW9w"');
-            expect(statement).toContain('"version_vector":"e30="');
+            expect(statement).not.toContain("version_vector");
+            expect(operationId).toMatch(/68733031356f$/);
             expect(statement).toMatch(/"ranges":\[\{"peerId":"\d+","start":0,"end":1\}\]/);
             // The caller cleans up and asserts against this id, so it has to be the one written.
             expect(statement).toContain(`"id":"${operationId}"`);

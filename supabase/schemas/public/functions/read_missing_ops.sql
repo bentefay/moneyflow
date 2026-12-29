@@ -2,7 +2,7 @@ CREATE OR REPLACE FUNCTION public.read_missing_ops(
     p_pubkey_hash text, p_vault_id uuid, p_clock jsonb, p_limit integer,
     p_delegation_id uuid DEFAULT NULL, p_after_created_at timestamptz DEFAULT NULL, p_after_id uuid DEFAULT NULL
 ) RETURNS TABLE (
-    id uuid, version_vector text, author_pubkey_hash text, created_at timestamptz,
+    id uuid, author_pubkey_hash text, created_at timestamptz,
     encrypted_data text, total_count bigint, has_genesis boolean, has_more boolean
 )
 LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path TO ''
@@ -43,11 +43,11 @@ BEGIN
               ))
             ORDER BY o.created_at, o.id LIMIT (p_limit + 1)
         )
-        SELECT c.id, payload.version_vector, payload.author_pubkey_hash, c.created_at,
+        SELECT c.id, payload.author_pubkey_hash, c.created_at,
                payload.encrypted_data, NULL::bigint, genesis_present,
                lead(c.id) OVER (ORDER BY c.created_at, c.id) IS NOT NULL
         FROM candidates c CROSS JOIN LATERAL (
-            SELECT o.version_vector, o.author_pubkey_hash, o.encrypted_data FROM public.vault_ops o
+            SELECT o.author_pubkey_hash, o.encrypted_data FROM public.vault_ops o
             WHERE o.id = c.id AND o.vault_id = p_vault_id
             OFFSET 0
         ) payload
@@ -57,7 +57,7 @@ BEGIN
     IF p_clock = '{}'::jsonb THEN
         SELECT count(*) INTO replay_count FROM public.vault_ops o WHERE o.vault_id = p_vault_id;
         RETURN QUERY
-        SELECT o.id, o.version_vector, o.author_pubkey_hash, o.created_at,
+        SELECT o.id, o.author_pubkey_hash, o.created_at,
                o.encrypted_data, replay_count, genesis_present,
                row_number() OVER (ORDER BY o.created_at, o.id) < replay_count
         FROM public.vault_ops o WHERE o.vault_id = p_vault_id
@@ -86,11 +86,11 @@ BEGIN
         ) meta
         ORDER BY meta.created_at, m.op_id LIMIT p_limit
     )
-    SELECT p.op_id, payload.version_vector, payload.author_pubkey_hash, p.created_at,
+    SELECT p.op_id, payload.author_pubkey_hash, p.created_at,
            payload.encrypted_data, p.matches, genesis_present,
            row_number() OVER (ORDER BY p.created_at, p.op_id) < p.matches
     FROM page p CROSS JOIN LATERAL (
-        SELECT o.version_vector, o.author_pubkey_hash, o.encrypted_data FROM public.vault_ops o
+        SELECT o.author_pubkey_hash, o.encrypted_data FROM public.vault_ops o
         WHERE o.id = p.op_id AND o.vault_id = p_vault_id
         OFFSET 0
     ) payload

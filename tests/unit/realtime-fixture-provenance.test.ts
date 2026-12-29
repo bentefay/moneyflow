@@ -34,7 +34,12 @@ const SNAPSHOT_MARKER = {
 } as const;
 
 /** The two pairs that already exist, so the document cannot silently rewrite them. */
-const EXISTING_MARKERS = ["d3JhcHBlZA==", "cHVibGlj", "aHMwMTUtZW5jcnlwdGVkLW9w", "e30="] as const;
+const EXISTING_MARKERS = [
+    "d3JhcHBlZA==",
+    "cHVibGlj",
+    "aHMwMTUtZW5jcnlwdGVkLW9w",
+    "68733031356f"
+] as const;
 
 interface SnapshotStatement {
     /** The whitespace-normalised statement, as the guard read it out of the source. */

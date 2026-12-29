@@ -47,6 +47,8 @@ description:
 - Before encrypting each update, extract its partial start and end vectors with
   `decodeImportBlobMeta`. Preserve decimal peer IDs as strings. Keep ranges through retries and
   re-encryption. A document clock can include peers that did not contribute to this payload.
+- A `vault_ops` row is one encrypted Loro update. Loro may merge successive commits into a single
+  change even when local update subscriptions emit separate payloads.
 - `read_missing_ops` selects a payload once if any exclusive end exceeds the requester’s counter for
   that peer. An unknown peer starts at zero. An uncertain request clock requires full replay. Use
   timestamp and ID only to page this result. Never persist them as a sync checkpoint.
@@ -70,12 +72,18 @@ description:
 | Tab hidden/close | Immediate              | Flush pending       |
 | Cold start       | Load snapshot → usable | Background sync     |
 
+Use `useTypingSync` for controls that commit each input event. Persist every change immediately. On
+blur, flush pending uploads after local encryption. Only combine contiguous counters from the same
+typing group when the document can export those exact edits. Freeze the outgoing ID and ciphertext
+in one IndexedDB transaction before sending. Retry those bytes unchanged.
+
 ## Critical Rules
 
 1. **IndexedDB writes immediate** - crash safety
 2. **Server pushes throttled** - use `lodash-es` throttle, ~2s
 3. **Encrypt before storage** - never plaintext in IndexedDB or server
-4. **Version vector plaintext** - enables server filtering without decryption
+4. **Version vectors** - send one per pull or snapshot. Each encrypted update carries only its own
+   peer ranges.
 5. **`has_unpushed` flag critical** - server must send ops (not snapshot) if client has local
    changes
 6. **Flush on visibility change** - don't lose data on tab switch

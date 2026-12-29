@@ -368,7 +368,6 @@ describe("a realtime grant confers exactly its own vault, from any origin", () =
                 id: randomUUID(),
                 vault_id: vaultId,
                 encrypted_data: "c3Bvb2ZlZC1vcA==",
-                version_vector: "e30=",
                 author_pubkey_hash: ownerHash
             })
         });

@@ -163,15 +163,13 @@ export async function ensureDefaultVault(
 
     // An update from the empty vector includes all Mirror initialization and seeded state.
     const initial = await createEncryptedUpdate(doc, vaultKey, 0);
-    const versionVector = sodium.to_base64(doc.version().encode(), sodium.base64_variants.ORIGINAL);
     const { vaultId } = await api.createVault({
         encryptedVaultKey: sodium.to_base64(wrappedKey, sodium.base64_variants.ORIGINAL),
         encPublicKey: session.encPublicKey,
         genesis: {
             id: crypto.randomUUID(),
             encryptedData: initial.encryptedData,
-            ranges: initial.ranges,
-            versionVector
+            ranges: initial.ranges
         }
     });
 

@@ -43,7 +43,6 @@ export const vaultOpRealtimeRowSchema = z.looseObject({
     id: z.string().min(1),
     vault_id: z.string().min(1),
     encrypted_data: z.string(),
-    version_vector: z.string(),
     author_pubkey_hash: z.string()
 });
 

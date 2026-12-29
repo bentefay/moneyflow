@@ -199,12 +199,13 @@ export function revokeGrant(
 
 /** Appends an encrypted op through the same server-verified path the tRPC sync router uses. */
 export function appendVaultOp(vaultId: string, authorHash: string): string {
-    const operationId = randomUUID();
+    // The UUID suffix pairs with the ciphertext marker without reducing peer diversity.
+    const operationId = randomUUID().slice(0, -12) + "68733031356f";
     // Each synthetic operation starts its own peer history, so repeated appends cannot overlap.
     const peerId = BigInt("0x" + operationId.replaceAll("-", "").slice(0, 16)).toString();
     runSql(
         `SELECT public.append_vault_ops('${vaultId}'::uuid, '${authorHash}',
-         '[{"id":"${operationId}","encrypted_data":"aHMwMTUtZW5jcnlwdGVkLW9w","version_vector":"e30=","ranges":[{"peerId":"${peerId}","start":0,"end":1}]}]'::jsonb);`
+         '[{"id":"${operationId}","encrypted_data":"aHMwMTUtZW5jcnlwdGVkLW9w","ranges":[{"peerId":"${peerId}","start":0,"end":1}]}]'::jsonb);`
     );
     return operationId;
 }

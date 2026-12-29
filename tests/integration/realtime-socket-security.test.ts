@@ -426,7 +426,7 @@ describe("the realtime grant is a read capability only", () => {
 
         const denial = runSqlExpectingDenial(
             `SELECT public.append_vault_ops('${vaultId}'::uuid, '${outsiderHash}',
-             '[{"id":"10000000-0000-4000-8000-0000000000aa","encrypted_data":"c3Bvb2Y=","version_vector":"e30=","ranges":[{"peerId":"1","start":0,"end":1}]}]'::jsonb);`
+             '[{"id":"10000000-0000-4000-8000-0000000000aa","encrypted_data":"c3Bvb2Y=","ranges":[{"peerId":"1","start":0,"end":1}]}]'::jsonb);`
         );
 
         expect(denial).toBe("42501");

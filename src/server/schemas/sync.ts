@@ -138,7 +138,6 @@ export const opsResponseSchema = z.object({
         z.object({
             id: z.string().uuid(),
             encryptedData: encryptedDataSchema,
-            versionVector: versionVectorSchema,
             authorPubkeyHash: z.string(),
             createdAt: z.string()
         })

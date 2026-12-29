@@ -4,7 +4,7 @@ import { afterEach, expect, it, vi } from "vitest";
 
 import { DEFAULT_ACCOUNT_ID, DEFAULT_PERSON_ID } from "@/lib/crdt/defaults";
 import { vaultSchema } from "@/lib/crdt/schema";
-import { bytesToBase64, decryptUpdate, loadEncryptedSnapshot } from "@/lib/crdt/snapshot";
+import { decryptUpdate, loadEncryptedSnapshot } from "@/lib/crdt/snapshot";
 import { createIdentity, storeIdentitySession } from "@/lib/crypto/identity";
 import { clearSession } from "@/lib/crypto/session";
 import { ensureDefaultVault, type VaultApiMethods } from "@/lib/vault/ensure-default";
@@ -36,7 +36,7 @@ it.each([false, true])(
         const status = replay.import(await decryptUpdate(genesis, key));
         expect(status.pending?.size ?? 0).toBe(0);
         expect(replay.isShallow()).toBe(false);
-        expect(bytesToBase64(replay.version().encode())).toBe(genesis.versionVector);
+        expect(genesis).not.toHaveProperty("versionVector");
         expect(genesis.ranges).toEqual(
             Array.from(replay.version().toJSON(), ([peerId, end]) => ({ peerId, start: 0, end }))
         );

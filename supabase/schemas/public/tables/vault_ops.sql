@@ -1,7 +1,6 @@
 CREATE TABLE "public"."vault_ops" (
   "id"                           uuid                     NOT NULL DEFAULT extensions.uuid_generate_v4(),
   "vault_id"                     uuid                     NOT NULL,
-  "version_vector"               text                     NOT NULL,
   "encrypted_data"               text                     NOT NULL,
   "author_pubkey_hash"           text                     NOT NULL,
   "created_at"                   timestamp with time zone DEFAULT now(),
@@ -40,8 +39,6 @@ COMMENT ON COLUMN "public"."vault_ops"."author_pubkey_hash" IS 'BLAKE2b hash of 
 COMMENT ON COLUMN "public"."vault_ops"."created_at" IS 'Server-assigned timestamp for consistent ordering';
 
 COMMENT ON COLUMN "public"."vault_ops"."encrypted_data" IS 'XChaCha20-Poly1305 encrypted Loro update bytes (base64)';
-
-COMMENT ON COLUMN "public"."vault_ops"."version_vector" IS 'Loro version vector as JSON string. Plaintext to enable server-side filtering without decryption.';
 
 COMMENT ON TABLE "public"."vault_ops" IS 'All vault CRDT operations, stored forever. Server cannot decrypt data.';
 

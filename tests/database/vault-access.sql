@@ -1,15 +1,22 @@
 BEGIN;
 CREATE EXTENSION IF NOT EXISTS pgtap WITH SCHEMA extensions;
-SELECT plan(29);
+SELECT plan(33);
 
 SELECT ok(NOT EXISTS (
     SELECT FROM (VALUES ('anon'),('authenticated'),('service_role')) AS r(role_name)
-    CROSS JOIN (VALUES ('public.vaults'),('public.vault_memberships'),('public.vault_ops'),('public.vault_updates')) AS t(table_name)
+    CROSS JOIN (VALUES ('public.vaults'),('public.vault_memberships'),('public.vault_ops')) AS t(table_name)
     WHERE has_table_privilege(role_name,table_name,'DELETE,TRUNCATE,TRIGGER,MAINTAIN')
         OR has_any_column_privilege(role_name,table_name,'INSERT,UPDATE,REFERENCES')
-), 'runtime roles have no direct vault, membership, op or compatibility view mutations');
-SELECT ok(NOT has_any_column_privilege('service_role','public.vault_updates','SELECT'),
-    'server no longer uses the compatibility view');
+), 'runtime roles have no direct vault, membership or op mutations');
+SELECT ok(to_regclass('public.vault_updates') IS NULL, 'legacy update view removed');
+SELECT ok(to_regprocedure('public.route_legacy_vault_update()') IS NULL, 'legacy update trigger function removed');
+SELECT hasnt_column('public','vault_ops','version_vector','operation log stores no version vectors');
+SELECT ok(to_regprocedure('public.create_vault_with_genesis(text,text,text,uuid,text,text,jsonb)') IS NULL,
+    'genesis no longer accepts operation version vectors');
+SELECT ok(NOT EXISTS (
+    SELECT FROM pg_proc WHERE pronamespace='public'::regnamespace AND proname='read_missing_ops'
+        AND 'version_vector'=ANY(proargnames)
+), 'sync reads omit operation version vectors');
 SELECT ok(NOT EXISTS (
     SELECT FROM (VALUES ('anon'),('authenticated')) AS r(role_name)
     WHERE has_function_privilege(role_name,'public.leave_vault(uuid,text)','EXECUTE')
@@ -57,7 +64,7 @@ SELECT throws_ok($$SELECT pg_temp.as_service('DELETE FROM public.vault_membershi
 SET LOCAL ROLE service_role;
 CREATE TEMP TABLE appended AS SELECT * FROM public.append_vault_ops(
     (SELECT id FROM fixture WHERE n=1),repeat('2',64),
-    '[{"id":"30000000-0000-4000-8000-000000000001","encrypted_data":"bWVtYmVyLW9w","version_vector":"e30=","ranges":[{"peerId":"1","start":0,"end":1}]}]');
+    '[{"id":"30000000-0000-4000-8000-000000000001","encrypted_data":"bWVtYmVyLW9w","ranges":[{"peerId":"1","start":0,"end":1}]}]');
 CREATE TEMP TABLE delegated AS SELECT * FROM public.create_session_delegation(
     repeat('2',64),(SELECT id FROM fixture WHERE n=1),repeat('4',64),'d3JhcHBlZA==');
 CREATE TEMP TABLE granted AS SELECT * FROM public.rotate_realtime_grant(

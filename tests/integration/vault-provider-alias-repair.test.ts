@@ -19,7 +19,6 @@ const realtime = vi.hoisted(() => {
     interface RemotePayload {
         id: string;
         encryptedData: string;
-        versionVector: string;
         authorPubkeyHash: string;
         createdAt: string;
     }
@@ -213,7 +212,6 @@ describe("production vault hydration alias repair", () => {
         await realtime.emit({
             id: "remote-delete",
             encryptedData: remoteDelete.encryptedData,
-            versionVector: "remote-version",
             authorPubkeyHash: "remote-user",
             createdAt: "2026-07-20T00:00:00Z"
         });

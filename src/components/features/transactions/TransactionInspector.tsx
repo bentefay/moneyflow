@@ -6,6 +6,7 @@ import { type ReactElement, useCallback, useEffect, useMemo, useRef, useState } 
 
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
+import { useTypingSync } from "@/hooks/use-sync-status";
 import { cn } from "@/lib/utils";
 
 import type { TransactionGridWorkspaceController } from "./hooks/useTransactionGridController";
@@ -103,7 +104,7 @@ export function TransactionInspector({
     open,
     transaction
 }: TransactionInspectorProps) {
-    const [section, setSection] = useState<InspectorSection>("Notes");
+    const typing = useTypingSync();
     const transactionOwner = transaction == null ? null : asTransactionId(transaction.id);
     const inspectorRootRef = useRef<HTMLElement | null>(null);
     const inspectorOpenRef = useRef(open);
@@ -425,16 +426,61 @@ export function TransactionInspector({
                             </Button>
                         </>
                     )}
-                    <Button
-                        ref={registerClose}
-                        aria-label="Close transaction inspector"
-                        className="text-muted-foreground shrink-0 max-md:size-[44px]"
-                        data-inspector-action="close"
-                        data-transaction-owner={transactionOwner ?? undefined}
-                        onClick={closeFromInspector}
-                        size="icon-sm"
-                        type="button"
-                        variant="ghost"
+                </div>
+                <Button
+                    ref={registerClose}
+                    aria-label="Close transaction inspector"
+                    className="text-muted-foreground shrink-0"
+                    data-inspector-action="close"
+                    data-transaction-owner={transactionOwner ?? undefined}
+                    onClick={closeFromInspector}
+                    size="icon-sm"
+                    type="button"
+                    variant="ghost"
+                >
+                    <X className="size-4" />
+                </Button>
+            </div>
+
+            {transaction == null || transactionOwner == null ? (
+                <div className="flex min-h-48 items-center justify-center px-6 py-8 text-center">
+                    <p className="text-muted-foreground max-w-56 text-sm">
+                        Focus a transaction cell to inspect its details.
+                    </p>
+                </div>
+            ) : (
+                <div className="space-y-6 p-4">
+                    <section aria-labelledby="transaction-inspector-notes-title">
+                        <label
+                            className="text-sm font-medium"
+                            htmlFor="transaction-inspector-notes"
+                            id="transaction-inspector-notes-title"
+                        >
+                            Notes
+                        </label>
+                        <Textarea
+                            ref={registerNotes}
+                            className="mt-2 min-h-28 resize-y"
+                            data-inspector-action="notes"
+                            data-testid="notes-editable"
+                            data-transaction-owner={transactionOwner}
+                            id="transaction-inspector-notes"
+                            onChange={(event) => {
+                                const notes = event.currentTarget.value;
+                                typing.update(() => onNotesChange(transactionOwner, notes));
+                            }}
+                            onBlur={typing.flush}
+                            placeholder="Add notes or a memo..."
+                            value={transaction.notes}
+                        />
+                    </section>
+
+                    <section
+                        aria-labelledby="transaction-inspector-automation-title"
+                        className="border-border border-t pt-4"
+                        data-inspector-action="automation"
+                        data-testid="transaction-inspector-automation-section"
+                        data-transaction-owner={transactionOwner}
                     >
                         <X className="size-4" />
                     </Button>

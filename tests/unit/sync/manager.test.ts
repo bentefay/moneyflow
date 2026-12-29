@@ -20,6 +20,7 @@ import {
     getUnpushedOps,
     hasUnpushedOps
 } from "@/lib/sync/persistence";
+import { prepareTypingUploads } from "@/lib/sync/typing";
 
 import { seedEmptyVault } from "./empty-vault";
 
@@ -174,13 +175,27 @@ describe("SyncManager browser reconnect", () => {
 
     it("forces only after every observed local update is encrypted and durably queued", async () => {
         const vaultId = uniqueVaultId();
-        await seedEmptyVault(vaultId);
+        const { createEncryptedSnapshot } = await import("@/lib/crdt/snapshot");
+        const { saveLocalSnapshot } = await import("@/lib/sync/persistence");
+        const original = new LoroDoc();
+        original.getMap("values").set("base", 0);
+        original.commit();
+        const base = await createEncryptedSnapshot(original, new Uint8Array(32), 1);
+        await saveLocalSnapshot({
+            vault_id: vaultId,
+            encrypted_data: base.encryptedData,
+            version_vector: base.metadata.versionVector
+        });
+        const ceilings: string[] = [];
         const doc = new LoroDoc();
         const queuedCounts: number[] = [];
         const pushOps = vi
             .fn<NonNullable<SyncManagerOptions["trpc"]>["sync"]["pushOps"]["mutate"]>()
             .mockImplementation(async () => {
-                queuedCounts.push((await getUnpushedOps(vaultId)).length);
+                const pending = await getUnpushedOps(vaultId);
+                queuedCounts.push(pending.length);
+                for (const op of pending)
+                    if (op.recovery_ceiling) ceilings.push(op.recovery_ceiling);
                 return { insertedIds: [] };
             });
         const manager = new SyncManager({
@@ -209,6 +224,9 @@ describe("SyncManager browser reconnect", () => {
                 [{ peerId: "18446744073709551614", start: 1, end: 2 }]
             ])
         );
+        expect(ceilings).toEqual([base.metadata.versionVector]);
+        for (const op of pushOps.mock.calls[0][0].ops)
+            expect(Object.keys(op).sort()).toEqual(["encryptedData", "id", "ranges"]);
         expect(queuedCounts).toEqual([2]);
         expect(await getUnpushedOps(vaultId)).toEqual([]);
         await manager.disconnect();
@@ -366,7 +384,6 @@ describe("SyncManager browser reconnect", () => {
             vault_id: vaultId,
             encrypted_data: "encrypted",
             ranges: [{ peerId: "1", start: 0, end: 1 }],
-            version_vector: "version",
             pushed: false
         });
 
@@ -422,13 +439,15 @@ describe("SyncManager after a vault key rotation", () => {
         offline.getMap("edits").set("pending", 2);
         offline.commit();
         const update = await createEncryptedUpdate(offline, oldKey, 1, version);
-        await appendOp({
-            id: "old",
-            vault_id: vaultId,
-            encrypted_data: update.encryptedData,
-            ranges: update.ranges,
-            version_vector: "pending-vector"
-        });
+        await appendOp(
+            {
+                id: "old",
+                vault_id: vaultId,
+                encrypted_data: update.encryptedData,
+                ranges: update.ranges
+            },
+            () => snapshot.metadata.versionVector
+        );
         const pushOps = vi
             .fn<NonNullable<SyncManagerOptions["trpc"]>["sync"]["pushOps"]["mutate"]>()
             .mockRejectedValueOnce(new Error("lost acknowledgement"))
@@ -453,13 +472,18 @@ describe("SyncManager after a vault key rotation", () => {
             const migrated = first.ops[0];
             expect(migrated.id).not.toBe("old");
             expect(migrated.ranges).toEqual([{ peerId: offline.peerIdStr, start: 1, end: 2 }]);
-            expect(migrated.versionVector).toEqual("pending-vector");
+            expect(Object.keys(migrated).sort()).toEqual(["encryptedData", "id", "ranges"]);
             expect(await decryptUpdate(migrated, current)).toEqual(
                 await decryptUpdate(update, oldKey)
             );
             await expect(decryptUpdate(migrated, oldKey)).rejects.toThrow();
             expect(await getUnpushedOps(vaultId)).toMatchObject([
-                { id: migrated.id, encrypted_data: migrated.encryptedData, key_version: 2 }
+                {
+                    id: migrated.id,
+                    encrypted_data: migrated.encryptedData,
+                    key_version: 2,
+                    recovery_ceiling: snapshot.metadata.versionVector
+                }
             ]);
             await manager.forceSync();
             expect(pushOps.mock.calls[1][0]).toEqual(first);
@@ -589,7 +613,7 @@ describe("snapshot catch-up", () => {
             }
             query.mockResolvedValueOnce({
                 type: "ops",
-                ops: [{ id: "later", encryptedData: update.encryptedData, versionVector: "later" }]
+                ops: [{ id: "later", encryptedData: update.encryptedData }]
             });
             const manager = new SyncManager({
                 vaultId,
@@ -683,7 +707,7 @@ describe("background snapshot catch-up", () => {
         try {
             pull.resolve({
                 type: "ops",
-                ops: [{ id: "invalid", versionVector: "AA==", encryptedData: "AA==" }]
+                ops: [{ id: "invalid", encryptedData: "AA==" }]
             });
             await vi.waitFor(() => expect(manager.state).toBe("error"));
             expect(states).not.toContain("idle");
@@ -778,8 +802,7 @@ describe("atomic catch-up into a live vault", () => {
             vault_id: vaultId,
             id: "redo",
             encrypted_data: pending.encryptedData,
-            ranges: pending.ranges,
-            version_vector: "pending"
+            ranges: pending.ranges
         });
         const pull = Promise.withResolvers<void>();
         const trpc = createTrpc({ mutate: vi.fn(async () => ({ insertedIds: ["redo"] })) });
@@ -789,8 +812,7 @@ describe("atomic catch-up into a live vault", () => {
                 type: "ops",
                 ops: [imported, deleted].map((op, index) => ({
                     id: String(index),
-                    encryptedData: op.encryptedData,
-                    versionVector: "remote"
+                    encryptedData: op.encryptedData
                 }))
             };
         });
@@ -849,8 +871,7 @@ describe("local updates missing snapshot dependencies", () => {
                 vault_id: vaultId,
                 id: "pending",
                 encrypted_data: pending.encryptedData,
-                ranges: pending.ranges,
-                version_vector: "pending"
+                ranges: pending.ranges
             });
             const doc = new LoroDoc();
             const trpc = createTrpc({ mutate: vi.fn(async () => ({ insertedIds: ["pending"] })) });
@@ -883,4 +904,230 @@ describe("local updates missing snapshot dependencies", () => {
             }
         }
     );
+});
+
+describe("typing uploads", () => {
+    async function setup() {
+        const vaultId = uniqueVaultId();
+        await seedEmptyVault(vaultId);
+        const doc = new LoroDoc();
+        const vaultKey = new Uint8Array(32);
+        const push = vi
+            .fn<NonNullable<SyncManagerOptions["trpc"]>["sync"]["pushOps"]["mutate"]>()
+            .mockResolvedValue({ insertedIds: [] });
+        const options = {
+            vaultId,
+            doc,
+            vaultKey,
+            pubkeyHash: "owner",
+            trpc: createTrpc({ mutate: push })
+        };
+        const manager = new SyncManager(options);
+        await manager.initialize();
+        await vi.waitFor(() => expect(manager.state).toBe("idle"));
+        const type = (value: string) =>
+            manager.runTypingUpdate(() => {
+                doc.getMap("row").set("notes", value);
+                doc.commit({ origin: "user:edit" });
+            });
+        return { manager, doc, vaultId, vaultKey, push, type, options };
+    }
+
+    it("persists every commit, exports one compact ID-preserving run on blur and retries the frozen ciphertext", async () => {
+        const { manager, doc, vaultId, vaultKey, push, type } = await setup();
+        vi.spyOn(console, "error").mockImplementation(() => undefined);
+        push.mockRejectedValueOnce(new Error("lost acknowledgement"));
+        try {
+            for (const value of ["h", "he", "hel", "hell", "hello"]) type(value);
+            await manager.awaitLocalPersistence();
+            const originals = await getUnpushedOps(vaultId);
+            expect(originals).toHaveLength(5);
+            expect(push).not.toHaveBeenCalled();
+            manager.flushPendingUpdates();
+            manager.flushPendingUpdates();
+            await vi.waitFor(() => expect(manager.state).toBe("error"));
+            expect(push).toHaveBeenCalledOnce();
+            const sent = push.mock.calls[0][0].ops;
+            expect(sent).toHaveLength(1);
+            const merged = sent[0];
+            expect(merged.ranges).toEqual([{ peerId: doc.peerIdStr, start: 0, end: 5 }]);
+            expect(merged.encryptedData.length).toBeLessThan(
+                originals.reduce((n, o) => n + o.encrypted_data.length, 0)
+            );
+            expect(originals.map((op) => op.id)).not.toContain(merged.id);
+            const replica = new LoroDoc();
+            replica.import(await decryptUpdate(merged, vaultKey));
+            expect(replica.toJSON()).toEqual(doc.toJSON());
+            replica.checkout([{ peer: doc.peerIdStr, counter: 1 }]);
+            expect(replica.getMap("row").get("notes")).toBe("he");
+            expect(await getUnpushedOps(vaultId)).toMatchObject([
+                { id: merged.id, encrypted_data: merged.encryptedData }
+            ]);
+            type("hello!");
+            await manager.forceSync();
+            expect(push.mock.calls[1][0].ops).toHaveLength(2);
+            expect(push.mock.calls[1][0].ops).toContainEqual(merged);
+            expect(await getUnpushedOps(vaultId)).toEqual([]);
+        } finally {
+            await manager.disconnect();
+        }
+    });
+
+    it("keeps the two-second cadence while typing and flushes only newer counters on blur", async () => {
+        const { manager, doc, type, push } = await setup();
+        try {
+            type("a");
+            type("ab");
+            await manager.awaitLocalPersistence();
+            await new Promise((resolve) => setTimeout(resolve, 800));
+            type("abc");
+            await manager.awaitLocalPersistence();
+            expect(push).not.toHaveBeenCalled();
+            await vi.waitFor(() => expect(push).toHaveBeenCalledOnce(), { timeout: 1800 });
+            expect(push.mock.calls[0][0].ops.map((op) => op.ranges)).toEqual([
+                [{ peerId: doc.peerIdStr, start: 0, end: 3 }]
+            ]);
+            type("abcd");
+            type("abcde");
+            manager.flushPendingUpdates();
+            await vi.waitFor(() => expect(push).toHaveBeenCalledTimes(2));
+            expect(push.mock.calls[1][0].ops.map((op) => op.ranges)).toEqual([
+                [{ peerId: doc.peerIdStr, start: 3, end: 5 }]
+            ]);
+        } finally {
+            await manager.disconnect();
+        }
+    });
+
+    it("reuses one atomic claim across simultaneous attempts and a stale tab", async () => {
+        const { manager, doc, type, vaultId, vaultKey } = await setup();
+        try {
+            doc.getMap("row").set("base", 1);
+            doc.commit();
+            await manager.forceSync();
+            type("x");
+            type("xy");
+            await manager.awaitLocalPersistence();
+            const stale = await getUnpushedOps(vaultId);
+            const claim = () => prepareTypingUploads(doc, vaultId, vaultKey, 1, stale);
+            const [a, b] = await Promise.all([claim(), claim()]);
+            expect(a).toHaveLength(1);
+            expect(a).toEqual(b);
+            expect(a[0].recovery_ceiling).toBeDefined();
+            expect(a[0].ranges).toEqual([{ peerId: doc.peerIdStr, start: 1, end: 3 }]);
+            expect(await getUnpushedOps(vaultId)).toEqual(a);
+            await manager.forceSync();
+            expect(await claim()).toEqual([]);
+        } finally {
+            await manager.disconnect();
+        }
+    });
+
+    it("freezes individual ciphertexts if a shallow root trimmed any requested counter", async () => {
+        const { manager, doc, type, vaultId, vaultKey } = await setup();
+        try {
+            type("a");
+            type("ab");
+            type("abc");
+            await manager.awaitLocalPersistence();
+            const original = await getUnpushedOps(vaultId);
+            const shallow = new LoroDoc();
+            shallow.import(
+                doc.export({ mode: "shallow-snapshot", frontiers: doc.oplogFrontiers() })
+            );
+            shallow.setPeerId(doc.peerIdStr);
+            const singles = await prepareTypingUploads(shallow, vaultId, vaultKey, 1, original);
+            expect(singles.map((op) => op.encrypted_data)).toEqual(
+                original.map((op) => op.encrypted_data)
+            );
+            expect(singles.every((op) => !op.typing_group)).toBe(true);
+            expect(await prepareTypingUploads(doc, vaultId, vaultKey, 1, original)).toEqual(
+                singles
+            );
+        } finally {
+            await manager.disconnect();
+        }
+    });
+
+    it("leaves commits durable without starting an upload when disconnected during blur", async () => {
+        const { manager, type, push, vaultId } = await setup();
+        type("a");
+        type("ab");
+        manager.flushPendingUpdates();
+        await manager.disconnect();
+        expect(push).not.toHaveBeenCalled();
+        expect(await getUnpushedOps(vaultId)).toHaveLength(2);
+    });
+
+    it("keeps memory-only typing IDs stable after storage and transport fail", async () => {
+        const { manager, type, push } = await setup();
+        const storage = await import("@/lib/sync/persistence");
+        vi.spyOn(console, "error").mockImplementation(() => undefined);
+        vi.spyOn(console, "warn").mockImplementation(() => undefined);
+        vi.spyOn(storage, "appendOp").mockRejectedValueOnce(new Error("storage unavailable"));
+        push.mockRejectedValueOnce(new Error("offline"));
+        try {
+            type("x");
+            type("xy");
+            manager.flushPendingUpdates();
+            await vi.waitFor(() => expect(manager.state).toBe("error"));
+            await expect(manager.awaitDurableEdits()).rejects.toThrow();
+            expect(push.mock.calls[0][0].ops).toHaveLength(2);
+            await manager.retryDurableEdits();
+            expect(push.mock.calls[1][0]).toEqual(push.mock.calls[0][0]);
+            await manager.awaitDurableEdits();
+        } finally {
+            await manager.disconnect();
+        }
+    });
+
+    it("queues blur during a previous upload and waits to send just the new counters", async () => {
+        const { manager, type, push, doc } = await setup();
+        const ack = createDeferred<{ insertedIds: string[] }>();
+        push.mockReturnValueOnce(ack.promise);
+        try {
+            type("a");
+            type("ab");
+            manager.flushPendingUpdates();
+            await vi.waitFor(() => expect(push).toHaveBeenCalledOnce());
+            type("abc");
+            type("abcd");
+            manager.flushPendingUpdates();
+            await manager.awaitLocalPersistence();
+            expect(push).toHaveBeenCalledOnce();
+            ack.resolve({ insertedIds: [] });
+            await vi.waitFor(() => expect(push).toHaveBeenCalledTimes(2));
+            expect(push.mock.calls[1][0].ops.map((op) => op.ranges)).toEqual([
+                [{ peerId: doc.peerIdStr, start: 2, end: 4 }]
+            ]);
+        } finally {
+            await manager.disconnect();
+        }
+    });
+
+    it("flushes after encryption and keeps unrelated commits separate", async () => {
+        const { manager, doc, push, type } = await setup();
+        try {
+            type("1");
+            type("12");
+            doc.getMap("row").set("another", 3);
+            doc.commit();
+            type("123");
+            type("1234");
+            manager.flushPendingUpdates();
+            await vi.waitFor(() => expect(push).toHaveBeenCalledOnce());
+            expect(
+                push.mock.calls[0][0].ops
+                    .flatMap((op) => op.ranges)
+                    .map((r) => [r.start, r.end])
+                    .sort()
+            ).toEqual([
+                [0, 2],
+                [2, 3],
+                [3, 5]
+            ]);
+        } finally {
+            await manager.disconnect();
+        }
+    });
 });

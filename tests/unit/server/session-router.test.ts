@@ -290,7 +290,6 @@ function page(start: number, length: number, total: number, genesis = true) {
             encrypted_data: wrapper,
             created_at: "2026-01-01T00:00:00Z",
             author_pubkey_hash: principal,
-            version_vector: "AA==",
             total_count: start === 0 ? total : null,
             has_more: start + i + 1 < total,
             has_genesis: genesis
@@ -320,10 +319,9 @@ describe("indexed sync pagination", () => {
         const read = vi.fn(() => page(0, 1, 1));
         mockSyncReads(() => null, read);
         const { caller } = await signedContext("sync.getUpdates", input);
-        await expect(caller.sync.getUpdates(input)).resolves.toMatchObject({
-            type: "ops",
-            ops: [{ id: "0", encryptedData: wrapper }]
-        });
+        const result = await caller.sync.getUpdates(input);
+        expect(result).toMatchObject({ type: "ops", ops: [{ id: "0", encryptedData: wrapper }] });
+        if (result.type === "ops") expect(result.ops[0]).not.toHaveProperty("versionVector");
         expect(read).toHaveBeenCalledTimes(1);
     });
     it.each([true, false])(
@@ -405,7 +403,6 @@ describe("indexed sync pagination", () => {
     it("forwards signed update ranges with the encrypted operation", async () => {
         const op = {
             id: otherVault,
-            versionVector: vector("2", 8),
             encryptedData: wrapper,
             ranges: [{ peerId: "2", start: 3, end: 8 }]
         };
@@ -426,7 +423,6 @@ describe("indexed sync pagination", () => {
                 p_ops: [
                     {
                         id: otherVault,
-                        version_vector: op.versionVector,
                         encrypted_data: wrapper,
                         ranges: op.ranges
                     }
@@ -452,7 +448,6 @@ describe("atomic vault initialization", () => {
         genesis: {
             id: "30000000-0000-4000-8000-000000000001",
             encryptedData: "aHMwMTUtZW5jcnlwdGVkLW9w",
-            versionVector: vector("1", 3),
             ranges: [{ peerId: "1", start: 0, end: 3 }]
         }
     };
@@ -470,7 +465,6 @@ describe("atomic vault initialization", () => {
             p_enc_public_key: input.encPublicKey,
             p_operation_id: input.genesis.id,
             p_encrypted_data: input.genesis.encryptedData,
-            p_version_vector: input.genesis.versionVector,
             p_ranges: input.genesis.ranges
         });
         expect(from).not.toHaveBeenCalled();
@@ -479,8 +473,8 @@ describe("atomic vault initialization", () => {
         [
             [],
             [{ peerId: "01", start: 0, end: 1 }],
-            [{ peerId: "1", start: 0, end: 4 }],
-            [{ peerId: "2", start: 0, end: 1 }],
+            [{ peerId: "1", start: 0, end: 2147483648 }],
+            [{ peerId: "1", start: 2, end: 1 }],
             [{ peerId: "18446744073709551616", start: 0, end: 1 }],
             [{ peerId: "1", start: -1, end: 1 }],
             [{ peerId: "1", start: 1, end: 1 }],

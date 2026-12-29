@@ -69,7 +69,6 @@ describe("Offline Operations", () => {
                     ranges,
                     id: `${vaultId}-op-${i}`,
                     vault_id: vaultId,
-                    version_vector: JSON.stringify({ peer1: i }),
                     encrypted_data: createEncryptedData(`change-${i}`),
                     pushed: false
                 });
@@ -89,7 +88,6 @@ describe("Offline Operations", () => {
                     ranges,
                     id: `${vaultId}-op-${i}`,
                     vault_id: vaultId,
-                    version_vector: JSON.stringify({ peer1: i }),
                     encrypted_data: createEncryptedData(`change-${i}`),
                     pushed: false
                 });
@@ -116,7 +114,6 @@ describe("Offline Operations", () => {
                     ranges,
                     id: `${vaultId}-op-${i}`,
                     vault_id: vaultId,
-                    version_vector: JSON.stringify({ peer1: i }),
                     encrypted_data: createEncryptedData(`change-${i}`),
                     pushed: false
                 });
@@ -142,7 +139,6 @@ describe("Offline Operations", () => {
                 ranges,
                 id: `${vaultId}-op-1`,
                 vault_id: vaultId,
-                version_vector: '{"peer1": 6}',
                 encrypted_data: createEncryptedData("new-change"),
                 pushed: false
             });
@@ -181,7 +177,6 @@ describe("Coming Online", () => {
                     ranges,
                     id: opId,
                     vault_id: vaultId,
-                    version_vector: JSON.stringify({ peer1: i }),
                     encrypted_data: createEncryptedData(`change-${i}`),
                     pushed: false
                 });
@@ -209,7 +204,6 @@ describe("Coming Online", () => {
                     ranges,
                     id: opId,
                     vault_id: vaultId,
-                    version_vector: JSON.stringify({ peer1: i }),
                     encrypted_data: createEncryptedData(`change-${i}`),
                     pushed: false
                 });
@@ -230,7 +224,6 @@ describe("Coming Online", () => {
                 ranges,
                 id: `${vaultId}-op-1`,
                 vault_id: vaultId,
-                version_vector: "{}",
                 encrypted_data: createEncryptedData("change-1"),
                 pushed: false
             });
@@ -261,7 +254,6 @@ describe("Coming Online", () => {
                     ranges,
                     id: `${vaultId}-remote-op-${i}`,
                     vault_id: vaultId,
-                    version_vector: JSON.stringify({ peer2: i }),
                     encrypted_data: createEncryptedData(`remote-change-${i}`),
                     pushed: true // Remote ops are already "pushed" from our perspective
                 });
@@ -283,7 +275,6 @@ describe("Coming Online", () => {
                 ranges,
                 id: `${vaultId}-local-op`,
                 vault_id: vaultId,
-                version_vector: '{"peer1": 1}',
                 encrypted_data: createEncryptedData("local-change"),
                 pushed: false
             });
@@ -293,7 +284,6 @@ describe("Coming Online", () => {
                 ranges,
                 id: `${vaultId}-remote-op`,
                 vault_id: vaultId,
-                version_vector: '{"peer2": 1}',
                 encrypted_data: createEncryptedData("remote-change"),
                 pushed: true
             });
@@ -332,7 +322,6 @@ describe("Snapshot Management", () => {
                 ranges,
                 id: `${vaultId}-op-${i}`,
                 vault_id: vaultId,
-                version_vector: JSON.stringify({ peer1: i }),
                 encrypted_data: createEncryptedData(`data-${i}`),
                 pushed: true
             });
@@ -390,7 +379,6 @@ describe("Network State Transitions", () => {
                 ranges,
                 id: opId,
                 vault_id: vaultId,
-                version_vector: JSON.stringify({ peer1: 5 + i }),
                 encrypted_data: createEncryptedData(`offline-change-${i}`),
                 pushed: false
             });
@@ -406,7 +394,6 @@ describe("Network State Transitions", () => {
                 ranges,
                 id: `${vaultId}-remote-${i}`,
                 vault_id: vaultId,
-                version_vector: JSON.stringify({ peer2: i }),
                 encrypted_data: createEncryptedData(`remote-change-${i}`),
                 pushed: true
             });
@@ -429,7 +416,6 @@ describe("Network State Transitions", () => {
             ranges,
             id: `${vaultId}-op-1`,
             vault_id: vaultId,
-            version_vector: '{"peer1": 1}',
             encrypted_data: createEncryptedData("change-1"),
             pushed: false
         });
@@ -440,7 +426,6 @@ describe("Network State Transitions", () => {
             ranges,
             id: `${vaultId}-op-2`,
             vault_id: vaultId,
-            version_vector: '{"peer1": 2}',
             encrypted_data: createEncryptedData("change-2"),
             pushed: false
         });
@@ -448,7 +433,6 @@ describe("Network State Transitions", () => {
             ranges,
             id: `${vaultId}-op-3`,
             vault_id: vaultId,
-            version_vector: '{"peer1": 3}',
             encrypted_data: createEncryptedData("change-3"),
             pushed: false
         });
@@ -480,7 +464,6 @@ describe("Multi-Peer Sync", () => {
             ranges,
             id: `${vaultId}-peer1-op`,
             vault_id: vaultId,
-            version_vector: '{"peer1": 1}',
             encrypted_data: createEncryptedData("peer1-change"),
             pushed: false
         });
@@ -490,7 +473,6 @@ describe("Multi-Peer Sync", () => {
             ranges,
             id: `${vaultId}-peer2-op`,
             vault_id: vaultId,
-            version_vector: '{"peer2": 1}',
             encrypted_data: createEncryptedData("peer2-change"),
             pushed: true
         });
@@ -500,7 +482,6 @@ describe("Multi-Peer Sync", () => {
             ranges,
             id: `${vaultId}-peer3-op`,
             vault_id: vaultId,
-            version_vector: '{"peer3": 1}',
             encrypted_data: createEncryptedData("peer3-change"),
             pushed: true
         });
@@ -514,32 +495,23 @@ describe("Multi-Peer Sync", () => {
         expect(unpushed[0].id).toBe(`${vaultId}-peer1-op`);
     });
 
-    it("preserves version vectors for conflict resolution", async () => {
-        const vaultId = uniqueVaultId("vault-vectors");
-
-        const ops = [
-            { id: `${vaultId}-op-1`, vv: { peer1: 1, peer2: 0 } },
-            { id: `${vaultId}-op-2`, vv: { peer1: 1, peer2: 1 } },
-            { id: `${vaultId}-op-3`, vv: { peer1: 2, peer2: 1 } }
+    it("preserves precise ranges for edits from different peers", async () => {
+        const vaultId = uniqueVaultId("vault-ranges");
+        const edits = [
+            { peerId: "1", start: 0, end: 1 },
+            { peerId: "2", start: 0, end: 1 },
+            { peerId: "1", start: 1, end: 2 }
         ];
-
-        for (const op of ops) {
+        for (const [index, edit] of edits.entries()) {
             await appendOp({
-                ranges,
-                id: op.id,
+                ranges: [edit],
+                id: `${vaultId}-op-${index}`,
                 vault_id: vaultId,
-                version_vector: JSON.stringify(op.vv),
                 encrypted_data: createEncryptedData("data"),
                 pushed: true
             });
         }
-
         const allOps = await getAllOps(vaultId);
-        expect(allOps).toHaveLength(3);
-
-        // Verify version vectors preserved correctly
-        expect(JSON.parse(allOps[0].version_vector)).toEqual({ peer1: 1, peer2: 0 });
-        expect(JSON.parse(allOps[1].version_vector)).toEqual({ peer1: 1, peer2: 1 });
-        expect(JSON.parse(allOps[2].version_vector)).toEqual({ peer1: 2, peer2: 1 });
+        expect(allOps.flatMap((op) => op.ranges)).toEqual(edits);
     });
 });

@@ -9,7 +9,7 @@ import { base64ToBytes, bytesToBase64 } from "@/lib/crdt/snapshot";
 export function recoveryCeiling(
     doc: LoroDoc,
     update: Uint8Array,
-    localPostEdit?: string
+    queuedCeiling?: string
 ): string | undefined {
     const { mode, changeNum, startFrontiers, partialStartVersionVector, partialEndVersionVector } =
         decodeImportBlobMeta(update, true);
@@ -17,23 +17,20 @@ export function recoveryCeiling(
         if (mode !== "update" || changeNum !== 1 || !startFrontiers.length) return;
         const ends = partialEndVersionVector.toJSON();
         if (ends.size !== 1) return;
-        const [[peer, end]] = ends;
+        const [[peer]] = ends;
         const start = partialStartVersionVector.get(peer) ?? 0;
         let ceiling: VersionVector;
         try {
             ceiling = doc.frontiersToVV(startFrontiers);
         } catch {
-            // Trimmed dependencies may no longer resolve here. A queued local
-            // commit captured its own clock synchronously before persistence.
-            if (!localPostEdit) return;
-            const encoded = base64ToBytes(localPostEdit);
+            // Only the first queued change can have a locally recorded base.
+            if (!queuedCeiling) return;
+            const encoded = base64ToBytes(queuedCeiling);
             ceiling = VersionVector.decode(encoded);
-            if (ceiling.encode().length !== encoded.length || ceiling.get(peer) !== end) {
+            if (ceiling.encode().length !== encoded.length) {
                 ceiling.free();
                 return;
             }
-            if (start === 0) ceiling.remove(peer);
-            else ceiling.setEnd({ peer, counter: start });
         }
         try {
             if ((ceiling.get(peer) ?? 0) !== start) return;
