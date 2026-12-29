@@ -94,15 +94,17 @@ export function FeaturesSection() {
             className={`${styles.features} relative isolate scroll-mt-16 bg-[#f6f7fc] py-12 text-zinc-900 sm:py-20 dark:bg-[#141b42] dark:text-white dark:[--wash:#8056ff38]`}
         >
             <div className="mx-auto max-w-7xl px-6 lg:px-8">
-                {/* Section Header */}
-                <div className="mx-auto max-w-2xl text-center">
-                    <h2 className="text-3xl font-bold tracking-[-0.04em] sm:text-4xl">
-                        What MoneyTag does
+                <div className="mx-auto max-w-3xl text-center">
+                    <h2 className="text-[clamp(1.625rem,5vw,2.75rem)] leading-[1.15] font-bold tracking-[-0.04em] text-balance">
+                        MoneyTag takes the transactions you already have and makes them{" "}
+                        <em className="text-violet-700 shadow-[inset_0_-0.24em_0_#22d3ee40] dark:text-[#62efea] dark:shadow-[inset_0_-0.24em_0_#895afa55]">
+                            legible.
+                        </em>
                     </h2>
-                    <p className="mt-6 text-lg leading-8 text-zinc-600 dark:text-[#d0dcfa]">
-                        It takes the transactions you already have and makes them legible: tagged,
-                        split between the right people, and kept that way as new statements come in.
-                        It does not set budgets, track you against limits, or tell you how to spend.
+                    <p className="mx-auto mt-6 max-w-2xl text-lg leading-8 text-pretty text-zinc-600 dark:text-[#d0dcfa]">
+                        Tag transactions, split them between the right people and save rules for
+                        future statements. MoneyTag doesn’t set budgets, track you against limits or
+                        tell you how to spend.
                     </p>
                 </div>
 
