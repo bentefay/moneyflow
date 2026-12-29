@@ -230,10 +230,7 @@ function AppLayoutContent({
                     variant="ghost"
                     aria-label="Lock"
                     onClick={handleLogout}
-                    className={cn(
-                        "text-muted-foreground hover:text-accent-foreground w-full min-w-0 justify-start overflow-hidden font-medium max-md:min-h-[44px]",
-                        !isMobile && compact && "justify-center"
-                    )}
+                    className="text-muted-foreground hover:text-accent-foreground w-full min-w-0 justify-start overflow-hidden font-medium max-md:min-h-[44px] md:has-[>svg]:pl-4"
                 >
                     <LogOut className="h-4 w-4 shrink-0" />
                     {(isMobile || !compact) && (
@@ -342,10 +339,10 @@ function AppLayoutContent({
                             <Link
                                 href="/transactions"
                                 onClick={handleNavClick}
-                                className="inline-flex items-center gap-1.5 text-lg font-semibold whitespace-nowrap"
+                                aria-label="MoneyTag"
+                                className="hover:bg-accent inline-flex size-10 shrink-0 items-center justify-center rounded-md"
                             >
-                                <Image src="/icon.svg" alt="" width={22} height={22} />
-                                MoneyTag
+                                <Image src="/icon.svg" alt="" width={28} height={28} />
                             </Link>
                         )}
                         {!compact && <UndoControls className="ml-auto" />}
@@ -358,7 +355,7 @@ function AppLayoutContent({
                                 setIsCollapsed(!isCollapsed);
                             }}
                             aria-label={isCollapsed ? "Expand sidebar" : "Collapse sidebar"}
-                            className={cn("shrink-0", isCollapsed && "order-first")}
+                            className={cn("shrink-0", isCollapsed && "order-first ml-1")}
                         >
                             {isCollapsed ? <ChevronRight /> : <ChevronLeft />}
                         </Button>
@@ -369,7 +366,7 @@ function AppLayoutContent({
                             classNames={{
                                 button: cn(
                                     "h-[42px] w-full min-w-0 overflow-hidden whitespace-nowrap",
-                                    compact && "px-1.5"
+                                    isCollapsed && "px-1.5"
                                 )
                             }}
                             className="min-w-0"
@@ -381,7 +378,8 @@ function AppLayoutContent({
                         <div
                             className={cn(
                                 "border-border bg-muted flex h-9 max-w-full min-w-0 items-center justify-between gap-4 self-start overflow-hidden rounded-b-lg border py-1 whitespace-nowrap",
-                                compact ? "w-full justify-center" : "ml-1 pr-4 pl-2"
+                                isCollapsed ? "pl-1.5" : "ml-1 pl-2",
+                                compact ? "w-full" : "pr-4"
                             )}
                         >
                             <SyncStatus
@@ -435,10 +433,7 @@ function CommandPaletteButton({
             aria-label="Commands"
             aria-keyshortcuts={platform === "mac" ? "Meta+K" : "Control+K"}
             data-testid="command-palette-button"
-            className={cn(
-                "text-muted-foreground hover:text-accent-foreground w-full min-w-0 justify-start overflow-hidden font-medium max-md:min-h-[44px]",
-                isCollapsed && "justify-center"
-            )}
+            className="text-muted-foreground hover:text-accent-foreground w-full min-w-0 justify-start overflow-hidden font-medium max-md:min-h-[44px] md:has-[>svg]:pl-4"
         >
             <Search className="h-4 w-4 shrink-0" />
             {!isCollapsed && (
@@ -471,8 +466,7 @@ function NavLink({
             aria-label={item.label}
             onClick={onClick}
             className={cn(
-                "hover:bg-accent hover:text-accent-foreground flex min-h-9 min-w-0 items-center gap-3 overflow-hidden rounded-md px-3 py-2 text-sm whitespace-nowrap max-md:min-h-[44px]",
-                isCollapsed && "justify-center",
+                "hover:bg-accent hover:text-accent-foreground flex min-h-9 min-w-0 items-center gap-3 overflow-hidden rounded-md px-3 py-2 text-sm whitespace-nowrap max-md:min-h-[44px] md:pl-4",
                 isActive
                     ? "bg-violet-500/10 font-semibold text-violet-800 shadow-[inset_3px_0_0_var(--color-violet-500)] dark:text-violet-300"
                     : "text-muted-foreground font-medium"

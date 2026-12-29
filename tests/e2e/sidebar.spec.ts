@@ -13,12 +13,25 @@ test.describe("Desktop sidebar", () => {
         await page.mouse.move(900, 500);
         await expect(sidebar).toHaveCSS("width", "64px");
         const bounds = await main.boundingBox();
+        const iconPositions = () =>
+            sidebar
+                .locator("nav svg, [data-testid=command-palette-button] svg")
+                .evaluateAll((icons) =>
+                    icons.map((icon) => {
+                        const { x, y } = icon.getBoundingClientRect();
+                        return { x, y };
+                    })
+                );
+        const positions = await iconPositions();
+        expect(positions.length).toBeGreaterThan(0);
         await tags.hover();
         await expect(sidebar.getByText("Automations", { exact: true })).toBeVisible();
         await expect(sidebar).toHaveCSS("width", "256px");
         expect(await main.boundingBox()).toEqual(bounds);
+        expect(await iconPositions()).toEqual(positions);
         await page.mouse.move(900, 500);
         await expect(sidebar).toHaveCSS("width", "64px");
+        expect(await iconPositions()).toEqual(positions);
         await page.keyboard.press("Tab");
         await expect(sidebar).toHaveCSS("width", "256px");
         await page.keyboard.press("Escape");
