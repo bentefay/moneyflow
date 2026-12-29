@@ -28,7 +28,12 @@ import {
     vaultTags,
     seedVaultPeople
 } from "./transactions-page-harness";
-import { HARNESS_ROW_HEIGHT, installVirtualGridLayout, scrollGridTo } from "./virtual-grid-harness";
+import {
+    clickGridCell,
+    HARNESS_ROW_HEIGHT,
+    installVirtualGridLayout,
+    scrollGridTo
+} from "./virtual-grid-harness";
 
 const gridControllerProbe = vi.hoisted<{
     current: TransactionGridWorkspaceController | null;
@@ -140,7 +145,7 @@ describe("transaction page tag commit", () => {
     // the converging UI barriers rather than letting scheduler contention masquerade as a hang.
     it("creates a tag and assigns it in one final vault action", async () => {
         await renderTransactionsPage();
-        fireEvent.doubleClick(gridCell("tags"));
+        clickGridCell(gridCell("tags"));
         const search = await screen.findByPlaceholderText("Search tags...");
 
         fireEvent.change(search, { target: { value: "Created locally" } });
@@ -195,7 +200,7 @@ describe("transaction page tag commit", () => {
     it("retains exact staged creation authority when the active cell is double-clicked again", async () => {
         await renderTransactionsPage();
         const tags = gridCell("tags");
-        fireEvent.doubleClick(tags);
+        clickGridCell(tags);
         const search = await screen.findByPlaceholderText("Search tags...");
 
         fireEvent.change(search, { target: { value: "NewInlineTag" } });
@@ -243,7 +248,7 @@ describe("transaction page tag commit", () => {
         };
         vaultTags[workTag.id] = workTag;
         await renderTransactionsPage();
-        fireEvent.doubleClick(gridCell("tags"));
+        clickGridCell(gridCell("tags"));
         fireEvent.click(screen.getByText("Work"));
         const destination = gridCell("description");
         fireEvent.pointerDown(destination, { button: 0, pointerId: 87 });
@@ -294,7 +299,7 @@ describe("transaction page tag commit", () => {
         };
         vaultTags[workTag.id] = workTag;
         await renderTransactionsPage();
-        fireEvent.doubleClick(gridCell("tags"));
+        clickGridCell(gridCell("tags"));
         fireEvent.click(screen.getByText("Work"));
         const destination = gridCell("description");
         fireEvent.pointerDown(destination, { button: 0, pointerId: 87 });
@@ -351,7 +356,7 @@ describe("transaction page tag commit", () => {
         vaultTags[workTag.id] = workTag;
         await renderTransactionsPage();
         fireEvent.click(screen.getByTestId("transaction-inspector-toggle"));
-        fireEvent.doubleClick(gridCell("tags"));
+        clickGridCell(gridCell("tags"));
         fireEvent.click(screen.getByRole("button", { name: "Remove Work" }));
 
         const destination = gridCell("description");
@@ -380,7 +385,7 @@ describe("transaction page tag commit", () => {
         vaultTags[workTag.id] = workTag;
         transactionTagCommitBoundaryMode.current = "missing";
         await renderTransactionsPage();
-        fireEvent.doubleClick(gridCell("tags"));
+        clickGridCell(gridCell("tags"));
         fireEvent.click(screen.getByText("Work"));
 
         const destination = gridCell("description");
@@ -423,7 +428,7 @@ describe("transaction page tag commit", () => {
         vaultTags[workTag.id] = workTag;
         vaultTags[foodTag.id] = foodTag;
         await renderTransactionsPage();
-        fireEvent.doubleClick(gridCell("tags"));
+        clickGridCell(gridCell("tags"));
         fireEvent.click(screen.getByRole("option", { name: "Work" }));
         fireEvent.click(screen.getByRole("option", { name: "Work" }));
 
@@ -449,7 +454,7 @@ describe("transaction page tag commit", () => {
         vaultTags[workTag.id] = workTag;
         transactionTagCommitBoundaryMode.current = "unchanged";
         await renderTransactionsPage();
-        fireEvent.doubleClick(gridCell("tags"));
+        clickGridCell(gridCell("tags"));
         fireEvent.click(screen.getByText("Work"));
 
         const destination = gridCell("description");
@@ -574,7 +579,7 @@ describe("transaction page tag commit", () => {
         });
         seedVaultWith(transactions);
         await renderTransactionsPage();
-        fireEvent.doubleClick(gridCell("tags", sourceId));
+        clickGridCell(gridCell("tags", sourceId));
         const search = await screen.findByPlaceholderText("Search tags...");
         fireEvent.change(search, { target: { value: "Persisted off window" } });
         fireEvent.click(await screen.findByTestId("create-tag-button"));
@@ -626,7 +631,7 @@ describe("transaction page tag commit", () => {
             useAmountScope: false
         });
         await renderTransactionsPage();
-        fireEvent.doubleClick(gridCell("tags", sourceId));
+        clickGridCell(gridCell("tags", sourceId));
         const search = await screen.findByPlaceholderText("Search tags...");
         fireEvent.change(search, { target: { value: "Same row pending" } });
         fireEvent.click(await screen.findByTestId("create-tag-button"));
@@ -671,7 +676,7 @@ describe("transaction page tag commit", () => {
         });
         fieldRuleCreateFailure.current = true;
         await renderTransactionsPage();
-        fireEvent.doubleClick(gridCell("tags", sourceId));
+        clickGridCell(gridCell("tags", sourceId));
         const search = await screen.findByPlaceholderText("Search tags...");
         fireEvent.change(search, { target: { value: "Rejected automatic" } });
         fireEvent.click(await screen.findByTestId("create-tag-button"));
@@ -720,7 +725,7 @@ describe("transaction page tag commit", () => {
             useAmountScope: false
         });
         await renderTransactionsPage();
-        fireEvent.doubleClick(gridCell("tags", sourceId));
+        clickGridCell(gridCell("tags", sourceId));
         const search = await screen.findByPlaceholderText("Search tags...");
         fireEvent.change(search, { target: { value: "Created automatically" } });
         fireEvent.click(await screen.findByTestId("create-tag-button"));

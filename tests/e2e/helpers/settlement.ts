@@ -332,7 +332,7 @@ export async function addTransaction(page: Page, spec: TransactionSpec): Promise
     if (spec.account != null) {
         const accountCell = transactionGridCell(row, "account");
         await expect(accountCell).toHaveAttribute("data-cell-content", "display");
-        await accountCell.dblclick();
+        await accountCell.click();
         const account = accountCell.getByRole("combobox");
         await expect(accountCell).toHaveAttribute("data-cell-content", "editor");
         await expect(account).toHaveAttribute("aria-expanded", "true");

@@ -46,7 +46,8 @@ export async function activateTransactionEditor(
     const cell = transactionGridCell(stableRow, column);
     if ((await cell.getAttribute("data-cell-content")) !== "editor") {
         await expect(cell).toHaveAttribute("data-cell-content", "display");
-        await cell.dblclick();
+        if (column === "tags" || column === "status") await cell.click();
+        else await cell.dblclick();
     }
 
     const editor = stableRow.getByTestId(EDITOR_TEST_ID[column]);

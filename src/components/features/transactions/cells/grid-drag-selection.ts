@@ -21,7 +21,9 @@ export interface GridDragSelectionOptions {
     /** The grid's own scroll container; edge scrolling never touches any ancestor. */
     readonly scrollElement: HTMLElement | null;
     /** Extends the latest range to the registered cell containing `target`, if any. */
-    readonly extendTo: (target: EventTarget | null) => void;
+    readonly extendTo: (target: EventTarget | null) => boolean;
+    /** Suppress the click a browser still sends after dragging back onto the original cell. */
+    readonly onDrag: () => void;
 }
 
 function clampInto(point: GridPoint, scrollElement: HTMLElement): GridPoint {
@@ -37,6 +39,7 @@ function clampInto(point: GridPoint, scrollElement: HTMLElement): GridPoint {
 /** Starts one drag gesture and returns its cleanup. The gesture ends on release or cancel. */
 export function startGridDragSelection({
     extendTo,
+    onDrag,
     ownerDocument,
     pointerId,
     scrollElement,
@@ -49,10 +52,12 @@ export function startGridDragSelection({
         const hitPoint = scrollElement == null ? point : clampInto(point, scrollElement);
         const stack = ownerDocument.elementsFromPoint(hitPoint.x, hitPoint.y);
         // Floating chrome such as the bulk-edit toolbar can overlay the grid's edge; look beneath it.
-        extendTo(
+        const extended = extendTo(
             stack.find((element) => scrollElement == null || scrollElement.contains(element)) ??
                 null
         );
+        // Allow a few pixels of hand movement on a click, unless it changed the range.
+        if (extended || Math.hypot(point.x - start.x, point.y - start.y) >= 4) onDrag();
     };
 
     const scrollFrame = (): void => {

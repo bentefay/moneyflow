@@ -45,6 +45,7 @@ import * as dateFormat from "@/lib/utils/date-format";
 import {
     contiguousRowWindow,
     createTestTransactionGridController,
+    clickGridCell,
     installVirtualGridLayout,
     updateTestTransactionGridController
 } from "./virtual-grid-harness";
@@ -2856,9 +2857,9 @@ describe("cell selection gestures", () => {
 
     it.each([
         { gesture: "Enter", populated: false },
-        { gesture: "double-click", populated: false },
+        { gesture: "click", populated: false },
         { gesture: "Enter", populated: true },
-        { gesture: "double-click", populated: true }
+        { gesture: "click", populated: true }
     ] as const)(
         "activates Search tags for $gesture with populated=$populated",
         async ({ gesture, populated }) => {
@@ -2878,7 +2879,7 @@ describe("cell selection gestures", () => {
             act(() => tagsCell.focus());
 
             if (gesture === "Enter") fireEvent.keyDown(tagsCell, { key: "Enter" });
-            else fireEvent.doubleClick(tagsCell);
+            else clickGridCell(tagsCell);
             completePendingEditorActivation(controller, "tags", "interacting");
 
             const search = await screen.findByPlaceholderText("Search tags...");

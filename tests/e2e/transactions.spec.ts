@@ -1141,7 +1141,7 @@ test.describe("Transactions", () => {
 
         await test.step("filter accounts while retaining the create option", async () => {
             const row = page.getByTestId("transaction-row").first();
-            await row.locator('[data-cell="account"]').dblclick();
+            await row.locator('[data-cell="account"]').click();
             const accountButton = row.getByRole("combobox", { name: /select account/i });
             await expect(accountButton).toHaveAttribute("aria-expanded", "true");
 
@@ -1181,7 +1181,7 @@ test.describe("Transactions", () => {
             await expect(accountCell).toBeFocused();
             await expect(accountEditor).toHaveCount(0);
 
-            await accountCell.dblclick();
+            await accountCell.click();
             await page.getByRole("option", { name: /create new account/i }).click();
             await expect(dialog).toBeVisible();
             await expect(name).toBeFocused();
@@ -1563,9 +1563,9 @@ test.describe("Transactions", () => {
                 });
             });
 
-            await test.step("double click the status cell to open its editor", async () => {
+            await test.step("click the status cell to open its editor", async () => {
                 const row = page.locator('[data-testid="transaction-row"]').first();
-                await row.locator('[role="gridcell"][data-cell="status"]').dblclick();
+                await row.locator('[role="gridcell"][data-cell="status"]').click();
                 await expect(row.getByTestId("status-editable")).toHaveAttribute(
                     "aria-expanded",
                     "true"
@@ -1589,7 +1589,7 @@ test.describe("Transactions", () => {
                     .locator('[data-testid="transaction-row"]')
                     .first()
                     .locator('[role="gridcell"][data-cell="status"]');
-                await statusCell.dblclick();
+                await statusCell.click();
                 await page.getByRole("option", { name: "For Review" }).click();
                 await expect(statusCell).toContainText("For Review");
             });
@@ -1620,7 +1620,7 @@ test.describe("Transactions", () => {
                 const transactionRow = page.locator('[data-testid="transaction-row"]').first();
                 await expect(transactionRow).toBeVisible({ timeout: 15_000 });
 
-                await transactionRow.locator('[data-cell="account"]').dblclick();
+                await transactionRow.locator('[data-cell="account"]').click();
                 const accountTrigger = transactionRow.getByRole("combobox", {
                     name: "Select account"
                 });
@@ -1680,9 +1680,9 @@ test.describe("Transactions", () => {
                 });
             });
 
-            await test.step("double click the tags cell to open its editor", async () => {
+            await test.step("click the tags cell to open its editor", async () => {
                 const row = page.locator('[data-testid="transaction-row"]').first();
-                await row.locator('[role="gridcell"][data-cell="tags"]').dblclick();
+                await row.locator('[role="gridcell"][data-cell="tags"]').click();
 
                 // Wait for the dropdown to appear with search input (portaled to body)
                 const searchInput = page.getByPlaceholder("Search tags...");
@@ -1722,7 +1722,7 @@ test.describe("Transactions", () => {
                     .first()
                     .locator('[data-cell="tags"]');
 
-                await tagsCell.dblclick();
+                await tagsCell.click();
 
                 // Dropdown is portaled to body
                 const searchInput = page.getByPlaceholder("Search tags...");
@@ -1759,7 +1759,7 @@ test.describe("Transactions", () => {
                     .locator('[data-testid="transaction-row"]')
                     .first()
                     .locator('[data-cell="tags"]');
-                await tagsCell.dblclick();
+                await tagsCell.click();
 
                 const searchInput = page.getByPlaceholder("Search tags...");
                 await expect(searchInput).toBeVisible({ timeout: 15_000 });
@@ -3383,7 +3383,8 @@ test.describe("Transactions", () => {
                     ];
                     for (const { column, label, locator } of controls) {
                         const cell = row.locator(`[role="gridcell"][data-cell="${column}"]`);
-                        await cell.dblclick();
+                        if (column === "date") await cell.dblclick();
+                        else await cell.click();
                         await expect(cell).toHaveAttribute("data-cell-content", "editor");
                         await locator.hover({ force: true });
                         // A modal listbox, as the status editor opens, blocks the pointer from the
@@ -3645,6 +3646,10 @@ test.describe("Transactions", () => {
                         const target = await clickCellEdge(cellName, edge);
                         expect(target).toMatchObject({ isGridcell: true, tagName: "DIV" });
                         const cell = row.locator(`[role="gridcell"][data-cell="${cellName}"]`);
+                        if (["account", "tags", "status"].includes(cellName)) {
+                            await expect(cell).toHaveAttribute("data-cell-content", "editor");
+                            await page.keyboard.press("Escape");
+                        }
                         await expect(cell).toBeFocused();
                         expect(
                             await row
@@ -3792,32 +3797,23 @@ test.describe("Transactions", () => {
                 await page.emulateMedia({ colorScheme: "light" });
             });
 
-            const activateLegacyFullEdit = async (
-                cellName: string,
-                gesture: "Enter" | "double click"
-            ) => {
-                await settleClearOfTheGrid();
-                const target = await clickCellEdge(cellName, "top", gesture === "Enter" ? 1 : 2);
-                expect(target).toMatchObject({
-                    cell: cellName,
-                    isGridcell: true,
-                    tagName: "DIV"
-                });
-                if (gesture === "Enter") {
-                    await expect(
-                        row.locator(`[role="gridcell"][data-cell="${cellName}"]`)
-                    ).toBeFocused();
-                    await page.keyboard.press("Enter");
-                }
-            };
-
-            const fullEditGestures: readonly ("Enter" | "double click")[] = [
-                "Enter",
-                "double click"
-            ];
-            for (const gesture of fullEditGestures) {
+            for (const gesture of ["Enter", "pointer"] as const) {
+                const activateFullEdit = async (cellName: string) => {
+                    await settleClearOfTheGrid();
+                    if (gesture === "Enter") {
+                        await row
+                            .locator(`[role="gridcell"][data-cell="${cellName}"]`)
+                            .press("Enter");
+                    } else {
+                        await clickCellEdge(
+                            cellName,
+                            "top",
+                            cellName === allocationCellName ? 2 : 1
+                        );
+                    }
+                };
                 await test.step(`${gesture} fully activates account, status and allocation`, async () => {
-                    await activateLegacyFullEdit("account", gesture);
+                    await activateFullEdit("account");
                     await expect(page.getByRole("option", { name: "Default" })).toBeVisible();
                     await page.keyboard.press("Escape");
                     await expect(page.getByRole("option", { name: "Default" })).toHaveCount(0, {
@@ -3830,7 +3826,7 @@ test.describe("Transactions", () => {
                         row.getByRole("combobox", { name: "Select account", exact: true })
                     ).toHaveCount(0);
 
-                    await activateLegacyFullEdit("status", gesture);
+                    await activateFullEdit("status");
                     await expect(page.getByRole("option", { name: "Paid" })).toBeVisible();
                     await page.keyboard.press("Escape");
                     await expect(page.getByRole("option", { name: "Paid" })).toHaveCount(0, {
@@ -3841,7 +3837,7 @@ test.describe("Transactions", () => {
                     await expect(statusCell).toBeFocused();
                     await expect(row.getByTestId("status-editable")).toHaveCount(0);
 
-                    await activateLegacyFullEdit(allocationCellName, gesture);
+                    await activateFullEdit(allocationCellName);
                     await expect(allocationCell.getByRole("textbox")).toBeFocused();
                     await page.keyboard.press("Escape");
                     await expect(allocationCell).toHaveAttribute("data-cell-content", "display");
@@ -3861,7 +3857,7 @@ test.describe("Transactions", () => {
                 await clickCellEdge("description", "top");
                 await expectMainRowHeight("selected and focused");
 
-                await row.locator('[data-cell="account"]').dblclick();
+                await row.locator('[data-cell="account"]').click();
                 await expect(
                     row.getByRole("combobox", { name: "Select account", exact: true })
                 ).toBeVisible();
@@ -3876,7 +3872,7 @@ test.describe("Transactions", () => {
                 await expectMainRowHeight("allocation draft");
                 await invalidAllocation.press("Escape");
 
-                await row.locator('[data-cell="tags"]').dblclick();
+                await row.locator('[data-cell="tags"]').click();
                 const tags = row.getByTestId("tags-editable");
                 const searchTags = page.getByPlaceholder("Search tags...");
                 await expect(searchTags).toBeFocused();
@@ -3990,7 +3986,7 @@ test.describe("Transactions", () => {
             const searchInput = page.getByPlaceholder("Search tags...");
 
             await test.step("put a tag on the row while its editor is active", async () => {
-                await tagsCell.dblclick();
+                await tagsCell.click();
                 await expect(tagsCell).toHaveAttribute("data-cell-content", "editor");
                 await expect(searchInput).toBeVisible({ timeout: 15_000 });
                 await page.getByRole("option", { name: tagName, exact: true }).click();

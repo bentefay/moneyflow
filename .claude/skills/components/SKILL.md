@@ -31,6 +31,11 @@ description:
 - Virtualize long lists (TransactionTable already does this)
 - Avoid inline object/array literals in JSX props
 
+## Transaction grid
+
+- An unmodified click opens Account, Tags and Status. Dragging and modified clicks keep grid
+  selection. Text and numeric editors retain double-click entry and native text selection.
+
 ## Accessibility
 
 - Semantic HTML, aria-labels on icon-only buttons
