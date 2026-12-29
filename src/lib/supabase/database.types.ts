@@ -680,6 +680,7 @@ export type Database = {
                 Args: {
                     p_duration_hours?: number;
                     p_encrypted_vault_key: string;
+                    p_expires_by?: string;
                     p_key_version?: number;
                     p_pubkey_hash: string;
                     p_session_pubkey_hash: string;

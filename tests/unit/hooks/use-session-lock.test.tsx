@@ -2,7 +2,14 @@ import { act, renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { useSessionLock } from "@/hooks/use-session-lock";
-import { clearSession, idleKey, LOCK_KEY, storeSession } from "@/lib/crypto/session";
+import {
+    clearSession,
+    idleKey,
+    LOCK_KEY,
+    preferenceKey,
+    SESSION_KEY,
+    storeSession
+} from "@/lib/crypto/session";
 
 const lockSession = vi.hoisted(() => vi.fn());
 vi.mock("@/lib/crypto/delegation", () => ({ lockSession }));
@@ -42,6 +49,54 @@ describe("vault locking", () => {
             expect(disconnect).toHaveBeenCalledOnce();
         }
     );
+    it.each([720, 1440, 4320, 10080, 21600])(
+        "checks %i idle minutes before accepting activity on wake",
+        async (minutes) => {
+            localStorage.setItem(idleKey(hash), String(minutes));
+            const disconnect = vi.fn(() => new Promise<void>(() => {}));
+            const { result } = renderHook(() => useSessionLock(disconnect));
+            vi.setSystemTime(Date.now() + minutes * 60000 - 1);
+            act(() => {
+                window.dispatchEvent(new Event("keydown"));
+            });
+            expect(result.current.locking).toBe(false);
+            vi.setSystemTime(Date.now() + minutes * 60000);
+            act(() => {
+                window.dispatchEvent(new Event("pointerdown"));
+            });
+            expect(result.current.locking).toBe(true);
+            expect(disconnect).toHaveBeenCalledOnce();
+        }
+    );
+    it.each([12, 24, 168, 720])(
+        "locks a fully unlocked tab after %i hours despite activity and remount",
+        async (hours) => {
+            localStorage.setItem(preferenceKey(hash), String(hours));
+            localStorage.setItem(SESSION_KEY, "synthetic");
+            const disconnect = vi.fn(() => new Promise<void>(() => {}));
+            const first = renderHook(() => useSessionLock(disconnect));
+            vi.setSystemTime(Date.now() + hours * 3600000 - 1000);
+            act(() => {
+                window.dispatchEvent(new Event("keydown"));
+            });
+            expect(first.result.current.locking).toBe(false);
+            first.unmount();
+            const { result } = renderHook(() => useSessionLock(disconnect));
+            await act(async () => vi.advanceTimersByTime(1000));
+            expect(result.current.locking).toBe(true);
+            expect(localStorage.getItem(SESSION_KEY)).toBeNull();
+            expect(disconnect).toHaveBeenCalledOnce();
+        }
+    );
+    it.each(["off", "0"])("does not impose a fixed deadline with %s", (value) => {
+        localStorage.setItem(preferenceKey(hash), value);
+        const { result } = renderHook(() => useSessionLock(vi.fn()));
+        vi.setSystemTime(Date.now() + 31 * 86400000);
+        act(() => {
+            document.dispatchEvent(new Event("visibilitychange"));
+        });
+        expect(result.current.locking).toBe(false);
+    });
     it("has no idle lock by default and reacts to lock in another tab", async () => {
         const disconnect = vi.fn(() => new Promise<void>(() => {}));
         const { result } = renderHook(() => useSessionLock(disconnect));

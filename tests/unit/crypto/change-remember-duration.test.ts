@@ -52,6 +52,30 @@ afterEach(() => {
 });
 
 describe("Changing how long to remember a vault", () => {
+    it("requests the same absolute deadline on a later vault switch", async () => {
+        const owner = getSession();
+        if (!owner) throw new Error("Missing test identity");
+        await changeRememberDuration(720);
+        const first = api.delegate.mock.calls[0][0].expiresBy;
+        expect(Date.parse(first)).toBeGreaterThan(Date.now() + 29 * 86400000);
+        const clock = vi.spyOn(Date, "now").mockReturnValue(Date.now() + 60000);
+        try {
+            await startDelegation(
+                owner,
+                crypto.randomUUID(),
+                1,
+                sodium.randombytes_buf(32),
+                () => false
+            );
+            expect(api.delegate).toHaveBeenLastCalledWith(
+                expect.objectContaining({ expiresBy: first })
+            );
+            expect(api.delegate).toHaveBeenCalledTimes(2);
+        } finally {
+            clock.mockRestore();
+        }
+    });
+
     it("skips grants when off, then replaces keys on each duration change and revokes on disable", async () => {
         expect(api.delegate).not.toHaveBeenCalled();
         await changeRememberDuration(0);

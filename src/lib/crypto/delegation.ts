@@ -17,7 +17,8 @@ import {
     rememberDuration,
     type RememberDuration,
     setRemember,
-    type SessionData
+    type SessionData,
+    unlockDeadline
 } from "./session";
 
 export async function revokeGrant(grant: DelegatedSession): Promise<void> {
@@ -59,6 +60,9 @@ async function issueDelegation(
             vaultId,
             keyVersion,
             durationHours,
+            ...(durationHours === 0
+                ? {}
+                : { expiresBy: new Date(unlockDeadline(durationHours)).toISOString() }),
             encryptedVaultKey,
             sessionPubkeyHash: computePubkeyHash(signing.publicKey)
         });

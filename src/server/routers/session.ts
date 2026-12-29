@@ -19,6 +19,7 @@ export const sessionRouter = router({
             p_vault_id: input.vaultId,
             p_key_version: input.keyVersion,
             p_duration_hours: input.durationHours,
+            p_expires_by: input.expiresBy,
             p_session_pubkey_hash: input.sessionPubkeyHash,
             p_encrypted_vault_key: input.encryptedVaultKey
         });

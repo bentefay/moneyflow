@@ -1,6 +1,6 @@
 BEGIN;
 CREATE EXTENSION IF NOT EXISTS pgtap WITH SCHEMA extensions;
-SELECT plan(42);
+SELECT plan(46);
 
 CREATE FUNCTION public.future_rpc_fixture() RETURNS boolean LANGUAGE sql AS 'SELECT true';
 SELECT ok(NOT has_function_privilege('anon','public.future_rpc_fixture()', 'EXECUTE')
@@ -121,5 +121,16 @@ SELECT throws_ok($$SELECT public.create_session_delegation(
 SELECT throws_ok($$SELECT public.create_session_delegation(
     repeat('1',64),(SELECT id FROM fixture),repeat('9',64),'d3JhcHBlZA==',2,-1)$$,
     '22023','invalid session duration','negative duration rejected');
+SELECT ok(to_regprocedure('public.create_session_delegation(text,uuid,text,text,integer,integer)') IS NULL,
+    'only the deadline-aware session issuer remains');
+SELECT is((SELECT expires_at FROM public.create_session_delegation(
+    repeat('1',64),(SELECT id FROM fixture),repeat('9',64),'d3JhcHBlZA==',2,720,now()+interval '3 days')),
+    now()+interval '3 days','a vault switch cannot renew the original full unlock');
+SELECT ok((SELECT expires_at <= clock_timestamp()+interval '12 hours' FROM public.create_session_delegation(
+    repeat('1',64),(SELECT id FROM fixture),repeat('9',64),'d3JhcHBlZA==',2,12,now()+interval '30 days')),
+    'a client clock cannot extend the server lifetime');
+SELECT throws_ok($$SELECT public.create_session_delegation(
+    repeat('1',64),(SELECT id FROM fixture),repeat('9',64),'d3JhcHBlZA==',2,720,now()-interval '1 second')$$,
+    '22023','session deadline elapsed','refuse a grant after the full unlock deadline');
 SELECT * FROM finish();
 ROLLBACK;

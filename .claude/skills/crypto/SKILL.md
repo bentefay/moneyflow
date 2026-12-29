@@ -16,6 +16,10 @@ description: Client-side cryptography with libsodium. Use when working on files 
 
 ## Session and vault keys
 
+- A fixed remember duration limits both the full unlock and saved access. Anchor it to the last full
+  unlock, including when changing vaults. Activity resets only the inactivity timer. Check both
+  deadlines before counting new activity and use the protected lock path for pending edits.
+
 - Keep the full unlock in document memory. Only a delegated signing and encryption pair for one
   vault may persist after explicit opt-in. Encrypt this record in localStorage with the
   non-exportable browser key in IndexedDB. Discard old sessionStorage credentials. Check the shared

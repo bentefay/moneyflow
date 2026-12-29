@@ -10,7 +10,7 @@ import { goToTransactions } from "./helpers/nav";
 import { awaitVaultPersistence } from "./helpers/persistence";
 
 function durationSelector(page: Page) {
-    return page.getByLabel("Keep this vault unlocked on this device");
+    return page.getByLabel("Require full unlock after");
 }
 
 // Never return a stored credential to the runner, including in a failing assertion.
@@ -58,6 +58,17 @@ test("refresh requires a fresh unlock unless the current vault is remembered", a
     });
     const idle = page.getByLabel("Lock after inactivity");
     await expect(idle).toHaveValue("0");
+    await expect(idle.locator("option")).toHaveText([
+        "Off",
+        "5 minutes",
+        "15 minutes",
+        "1 hour",
+        "12 hours",
+        "1 day",
+        "3 days",
+        "7 days",
+        "15 days"
+    ]);
     await idle.selectOption("15");
     await awaitVaultPersistence(page);
     await page.reload();
@@ -149,6 +160,25 @@ test("explicit lock clears active tabs and remembered sessions", async ({ page, 
             plaintextKeys: false
         });
     }
+});
+
+test("a full unlock expires after 30 days even when the last activity was recent", async ({
+    page
+}) => {
+    await createNewIdentity(page);
+    await page.getByLabel("Lock after inactivity").selectOption("21600");
+    await chooseDuration(page, "720");
+    await awaitVaultPersistence(page);
+    const start = Date.now();
+    for (const day of [12, 24]) {
+        await page.clock.setFixedTime(new Date(start + day * 86400000));
+        await page.keyboard.press("Tab");
+        await expect(durationSelector(page)).toHaveValue("720");
+    }
+    await page.clock.setFixedTime(new Date(start + 30 * 86400000));
+    await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+    await page.waitForURL((url) => url.pathname === "/unlock");
+    expect((await storedSession(page)).remembered).toBe(false);
 });
 
 test("activity is shared between tabs and inactivity locks both", async ({ page, context }) => {

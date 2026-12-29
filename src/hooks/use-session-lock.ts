@@ -7,6 +7,7 @@ import {
     beginLock,
     missedLock,
     getSession,
+    fullUnlockExpired,
     idleExpired,
     isUnexpired,
     savedSessionMatches,
@@ -69,7 +70,11 @@ export function useSessionLock(disconnect: () => Promise<void>) {
         let lastActivity = Date.now();
         let lastSaved = 0;
         const check = () => {
-            if (!missedLock() && idleExpired(hash, lastActivity)) {
+            if (
+                !missedLock() &&
+                (idleExpired(hash, lastActivity) ||
+                    (!session.delegationId && fullUnlockExpired(hash)))
+            ) {
                 void lock(true);
                 return false;
             }
@@ -107,6 +112,7 @@ export function useSessionLock(disconnect: () => Promise<void>) {
         for (const event of events) window.addEventListener(event, activity, { passive: true });
         window.addEventListener("storage", storage);
         window.addEventListener(LOCK_EVENT, localLock);
+        window.addEventListener("focus", check);
         window.addEventListener("pageshow", check);
         document.addEventListener("visibilitychange", check);
         return () => {
@@ -114,6 +120,7 @@ export function useSessionLock(disconnect: () => Promise<void>) {
             for (const event of events) window.removeEventListener(event, activity);
             window.removeEventListener("storage", storage);
             window.removeEventListener(LOCK_EVENT, localLock);
+            window.removeEventListener("focus", check);
             window.removeEventListener("pageshow", check);
             document.removeEventListener("visibilitychange", check);
         };

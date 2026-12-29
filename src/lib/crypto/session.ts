@@ -36,6 +36,7 @@ export type SessionData = (z.infer<typeof keys> & { delegationId?: never }) | De
 // This state must never be populated during server rendering.
 let identity: SessionData | null = null;
 let temporary: DelegatedSession | null = null;
+let unlockedAt = 0;
 
 export type RememberDuration = "off" | DelegatedSession["durationHours"];
 
@@ -59,13 +60,38 @@ export function isUnexpired(expiresAt: string) {
     return expiresAt === "infinity" || Date.parse(expiresAt) > Date.now();
 }
 
+// Reissuing a vault-scoped grant must not extend the original unlock.
+export function unlockDeadline(hours: RememberDuration) {
+    return hours === "off" || hours === 0 ? Infinity : unlockedAt + hours * 3600000;
+}
+
+export function fullUnlockExpired(hash: string) {
+    const duration = rememberDuration(hash);
+    return (
+        Date.now() >= unlockDeadline(duration) ||
+        (temporary?.durationHours === duration && !isUnexpired(temporary.expiresAt))
+    );
+}
+
+export const inactivityOptions = [
+    { minutes: 0, label: "Off" },
+    { minutes: 5, label: "5 minutes" },
+    { minutes: 15, label: "15 minutes" },
+    { minutes: 60, label: "1 hour" },
+    { minutes: 720, label: "12 hours" },
+    { minutes: 1440, label: "1 day" },
+    { minutes: 4320, label: "3 days" },
+    { minutes: 10080, label: "7 days" },
+    { minutes: 21600, label: "15 days" }
+] as const;
+
 export const idleKey = (hash: string) => "moneyflow_idle:" + hash;
 const lastActiveKey = "moneyflow_last_activity";
 
 export function idleMinutes(hash: string) {
     try {
         const value = Number(localStorage.getItem(idleKey(hash)));
-        return [5, 15, 60].includes(value) ? value : 0;
+        return inactivityOptions.find((option) => option.minutes === value)?.minutes ?? 0;
     } catch {
         return 0;
     }
@@ -131,7 +157,12 @@ export function beginLock(allTabs: boolean) {
 async function persist(grant: DelegatedSession, changePreference: boolean) {
     const operation = ++revision;
     const preference = rememberDuration(grant.pubkeyHash);
-    const sealed = await sealSession(JSON.stringify(grant), grant.delegationId, generation ?? "");
+    const deadline = unlockDeadline(grant.durationHours);
+    const saved =
+        deadline < Date.parse(grant.expiresAt)
+            ? { ...grant, expiresAt: new Date(deadline).toISOString() }
+            : grant;
+    const sealed = await sealSession(JSON.stringify(saved), grant.delegationId, generation ?? "");
     if (
         locking ||
         missedLock() ||
@@ -169,6 +200,7 @@ export function storeSession(data: SessionData): void {
     clearSession();
     generation = currentGeneration();
     locking = false;
+    unlockedAt = Date.now();
     identity = data;
 }
 

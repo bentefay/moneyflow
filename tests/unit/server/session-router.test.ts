@@ -63,6 +63,7 @@ describe("signed vault delegations", () => {
         const input = {
             vaultId,
             keyVersion: 3,
+            expiresBy: "2030-01-01T00:00:00Z",
             sessionPubkeyHash: "b".repeat(64),
             encryptedVaultKey: wrapper
         };
@@ -73,6 +74,7 @@ describe("signed vault delegations", () => {
             p_vault_id: vaultId,
             p_key_version: 3,
             p_duration_hours: 12,
+            p_expires_by: input.expiresBy,
             p_session_pubkey_hash: input.sessionPubkeyHash,
             p_encrypted_vault_key: wrapper
         });

@@ -9,6 +9,7 @@ import {
     getSession,
     idleKey,
     idleMinutes,
+    inactivityOptions,
     preferenceKey,
     rememberDuration,
     type RememberDuration
@@ -28,7 +29,7 @@ export function SessionSettings({ children }: { children: ReactNode }) {
     const hash = session?.pubkeyHash ?? "";
     const [duration, setDuration] = useState(() => rememberDuration(hash));
     const [saving, setSaving] = useState(false);
-    const [idle, setIdle] = useState(() => idleMinutes(hash));
+    const [idle, setIdle] = useState<number>(() => idleMinutes(hash));
     const [failed, setFailed] = useState(false);
     const restored = Boolean(session?.delegationId);
 
@@ -66,7 +67,7 @@ export function SessionSettings({ children }: { children: ReactNode }) {
                 </h2>
                 <div className="space-y-2">
                     <label htmlFor="remember-duration" className="block text-sm font-medium">
-                        Keep this vault unlocked on this device
+                        Require full unlock after
                     </label>
                     <select
                         id="remember-duration"
@@ -87,9 +88,12 @@ export function SessionSettings({ children }: { children: ReactNode }) {
                         ))}
                     </select>
                     <p id="remember-help" className="text-muted-foreground text-sm">
-                        Only use this on a trusted device. Anyone using this browser can open this
-                        vault until the selected time runs out or you lock it. Restoring after a
-                        refresh or browser restart requires an internet connection.
+                        {duration === "off"
+                            ? "Off means you must unlock after every refresh or browser restart."
+                            : "Only use this on a trusted device. Anyone using this browser can reopen this vault while it’s remembered. Reopening requires an internet connection."}
+                        {duration !== "off" &&
+                            duration !== 0 &&
+                            " Time starts at your last full unlock. When it runs out, even an active tab locks."}
                         {duration === 0 &&
                             " This option has no automatic expiry. Lock while online to revoke access on the server."}
                         {restored && " Choosing Off locks restored tabs now."}
@@ -105,6 +109,7 @@ export function SessionSettings({ children }: { children: ReactNode }) {
                     <select
                         className="bg-background rounded-md border px-3 py-2"
                         disabled={restored}
+                        aria-describedby="idle-help"
                         value={idle}
                         onChange={(event) => {
                             try {
@@ -116,14 +121,17 @@ export function SessionSettings({ children }: { children: ReactNode }) {
                             }
                         }}
                     >
-                        <option value={0}>Off</option>
-                        {[5, 15, 60].map((minutes) => (
+                        {inactivityOptions.map(({ minutes, label }) => (
                             <option key={minutes} value={minutes}>
-                                {minutes} minutes
+                                {label}
                             </option>
                         ))}
                     </select>
                 </label>
+                <p id="idle-help" className="text-muted-foreground text-sm">
+                    Activity restarts this timer. Time with the browser closed counts as inactivity.
+                    Whichever limit comes first locks the vault and clears remembered access.
+                </p>
                 {failed && (
                     <p role="alert" className="text-destructive text-sm">
                         Could not save this preference. Check your connection and browser storage
