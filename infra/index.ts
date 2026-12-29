@@ -56,7 +56,7 @@ export const repository = new github.Repository(
     {
         name: "moneytag",
         description: "A web app to help you understand where your money is going.",
-        homepageUrl: "https://moneythread.me",
+        homepageUrl: "https://moneytag.me",
         visibility: "public",
         defaultBranch: "main",
         allowForking: true,
@@ -143,7 +143,7 @@ new vercel.ProjectDomain(
 export const supabaseProject = new supabase.Project(
     "moneyflow",
     {
-        name: "moneyflow",
+        name: "moneytag",
         organizationId: "ivarzkjjdqmqxukfyakl",
         region: "ap-southeast-2",
         legacyApiKeysEnabled: true,

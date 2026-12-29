@@ -285,13 +285,16 @@ moneytag.me -> MoneyTag on Vercel -> existing Supabase project
 Pulumi -> custom domain + canonical WebAuthn origin
 \`\`\`
 
-Serve the application as MoneyTag at https://moneytag.me. Pulumi manages the custom domain and canonical production origin, which also defines the WebAuthn relying-party ID. Existing resource and storage identifiers remain unchanged.
+Serve the application as MoneyTag at https://moneytag.me. Pulumi manages the custom domain and canonical production origin, which also defines the WebAuthn relying-party ID. Stable resource IDs and storage identifiers remain unchanged; project display names use MoneyTag.
 
 ## Evidence
 
 - **Before:** MoneyFlow branding and a Vercel subdomain; no guarded MoneyTag release command.
   **After:** MoneyTag branding and Pulumi-managed moneytag.me configuration; 25 focused release tests pass, including wrong-SHA, wrong-branch and duplicate-PR rejection.
-- CLI type checking and lint passed. Deployment SHA verification and browser passkey registration/unlock on moneytag.me follow rollout.
+- App, CLI and infrastructure type checking, lint and formatting passed; 190 CLI tests passed.
+- Full unit run: 4,108 passed, two skipped, one performance timing failure; all four performance tests passed in isolation.
+- Full browser run: 218 passed, one passkey-cancellation timeout; all 12 passkey tests passed in isolation.
+- moneytag.me responds over valid HTTPS. Exact deployment SHA and live-domain passkey registration/unlock are checked after release.
 
 ## Merge Danger
 

@@ -11,10 +11,10 @@ import { environmentInventorySchema } from "../lib/infraInspect";
 afterEach(() => vi.unstubAllGlobals());
 
 describe("production inspection boundaries", () => {
-    it("binds production passkeys to the public MoneyThread hostname", () => {
+    it("binds production passkeys to the public MoneyTag hostname", () => {
         const relyingParty = new URL(production.appOrigin);
-        expect(relyingParty.origin).toBe("https://moneythread.me");
-        expect(relyingParty.hostname).toBe("moneythread.me");
+        expect(relyingParty.origin).toBe("https://moneytag.me");
+        expect(relyingParty.hostname).toBe("moneytag.me");
     });
 
     it("removes secret values and unknown metadata before inventory output", () => {

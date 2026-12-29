@@ -21,7 +21,7 @@ and wrapped as a Pulumi secret. Provider tokens and the database password stay o
 Browser-facing configuration and the canonical app origin use Vercel's Config classification. All
 five variables target Production only.
 
-The desired canonical production origin is `https://moneythread.me`. Pulumi sets
+The desired canonical production origin is `https://moneytag.me`. Pulumi sets
 `NEXT_PUBLIC_APP_ORIGIN` to this exact origin; passkey verification derives its trusted RP ID from
 that configuration, never request headers. A production rebuild is required after changing it.
 Passkeys created for previous `moneyflowvault.vercel.app` or
@@ -97,32 +97,29 @@ resource diff as proof that the application or migrations are deployed.
 `run check` includes app, CLI and infrastructure type checking, lint, formatting, and the existing
 unit, CLI and browser suites. A live Pulumi preview remains necessary to validate provider behavior.
 
-## MoneyTag domain transition
+## MoneyTag production configuration
 
-The public brand is MoneyTag and the target domain is `moneytag.me`. Its purchase and existing
-Vercel apex attachment were verified. The apex attachment has been imported into Pulumi and its
-readiness setting applied. Registration is still pending; do not switch the canonical origin until
-public DNS and HTTPS work. The `www` create operation reported an existing attachment; adopt it with
-`import-moneytag-www.json`, then preview its redirect settings before applying.
+The public domain is `moneytag.me`; DNS and valid HTTPS are available. Both the apex and `www`
+attachments have been imported into Pulumi. The desired `www` redirect points to the apex with
+HTTP308. The final origin and redirect configuration require a reviewed Pulumi apply, followed by a
+fresh production build; do not infer deployed application readiness from domain attachment alone.
+Existing protected previous-domain attachments remain separate resources.
 
-The application origin remains `https://moneythread.me`. That origin was applied to Vercel, but the
-branding branch has not been merged or deployed. Existing protected `moneythread-apex` and
-`moneythread-www` resources retain their hostnames. MoneyTag domains have separate protected logical
-resources. After readiness, update the canonical origin and repository homepage, preview/apply,
-merge for a fresh production build, and verify passkey registration and unlock on the new hostname.
-Existing passkeys and browser storage remain bound to their original hostname; recovery is required.
+The desired application origin and repository homepage are `https://moneytag.me`. This determines
+the WebAuthn relying-party ID. Existing passkeys and browser storage remain bound to their original
+hostname; recovery is required on the new hostname. Check actual registration and unlock after
+release.
 
 The repository is `bentefay/moneytag`, stable GitHub ID `140139877`, with production branch `main`.
-The Vercel project was renamed to `moneytag`; its project ID and Pulumi logical name remain
-unchanged. Supabase project identity and Pulumi provider/stack identities are unchanged. Refresh
-before applying; stop and review any proposed repository or ruleset replacement/deletion rather than
-recreating them.
+Vercel and Supabase display names are configured as `moneytag`; their stable project IDs and Pulumi
+logical identities remain unchanged. Refresh before applying; stop and review any proposed
+repository or ruleset replacement/deletion rather than recreating them.
 
-The user is renaming the 1Password vault to `MoneyTag` and requested `MoneyTag ` prefixes on the six
-infrastructure item titles. Update references together with the item-title migration; preserve all
-credential values. Earlier name-based references failed when the vault was renamed from MoneyFlow to
-MoneyThread. The annotation command obtains its service-account token directly, so it can migrate
-item titles before ordinary operations resolve the updated references.
+The 1Password vault is `MoneyTag`. Its six infrastructure item titles have the `MoneyTag ` prefix,
+and its four stored token-name labels are `moneytag-pulumi`. Credential/password values were
+preserved. Secret references use the renamed vault and items. The Supabase item's creation
+instructions list specific project permission levels for the current provider and maintenance
+commands.
 
 Vercel DNS-record inventory and registrant-verification endpoints returned403. Domain ownership,
 project attachments and DNS configuration metadata were readable. Do not infer broader DNS write

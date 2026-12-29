@@ -5,7 +5,7 @@ export const production = {
     vercelTeamId: "team_sgHoGdkKolBj895q2ySsmTsA",
     vercelProjectId: "prj_RZ24F3VbUqOvHQBjGoG4nmF7dh2Z",
     publicDomain: "moneytag.me",
-    appOrigin: "https://moneythread.me"
+    appOrigin: "https://moneytag.me"
 } as const;
 
 /** Never include response bodies in failures: management APIs can return credentials. */
