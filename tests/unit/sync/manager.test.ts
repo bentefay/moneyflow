@@ -8,7 +8,7 @@ import { getDefaultVaultState } from "@/lib/crdt/defaults";
 import { insertTransaction } from "@/lib/crdt/mutations";
 import { getAllTransactions } from "@/lib/crdt/queries";
 import { vaultSchema } from "@/lib/crdt/schema";
-import type { TransactionStore, VaultInput } from "@/lib/crdt/schema";
+import type { TransactionStore, VaultInput, VaultState } from "@/lib/crdt/schema";
 import { decryptUpdate } from "@/lib/crdt/snapshot";
 import { asMinorUnits } from "@/lib/domain/currency";
 import { SyncManager } from "@/lib/sync/manager";
@@ -308,7 +308,8 @@ describe("SyncManager browser reconnect", () => {
         await vi.waitFor(async () => expect(await hasUnpushedOps(vaultId)).toBe(false));
         expect(manager.state).toBe("idle");
         expect(states).toContain("error");
-        expect(states.slice(-2)).toEqual(["syncing", "idle"]);
+        expect(states).toContain("saving");
+        expect(states.at(-1)).toBe("idle");
 
         await manager.disconnect();
     });
@@ -425,6 +426,7 @@ describe("SyncManager after a vault key rotation", () => {
         try {
             await manager.initialize();
             expect(doc.getMap("edits").toJSON()).toEqual({ old: 1, pending: 2 });
+            await vi.waitFor(() => expect(pushOps).toHaveBeenCalledOnce());
             const first = pushOps.mock.calls[0][0];
             expect(first.keyVersion).toBe(2);
             const migrated = first.ops[0];
@@ -516,4 +518,332 @@ describe("SyncManager durable lock barrier", () => {
             await manager.disconnect();
         }
     });
+});
+
+describe("snapshot catch-up", () => {
+    it.each(["initial", "prefetched", "reconnect", "empty"])(
+        "merges dependent operations after the %s snapshot without echoing edits",
+        async (phase) => {
+            const { createEncryptedSnapshot, createEncryptedUpdate } =
+                await import("@/lib/crdt/snapshot");
+            const key = new Uint8Array(32).fill(3);
+            const source = new LoroDoc();
+            if (phase !== "empty") {
+                source.getMap("edits").set("first", 1);
+                source.commit();
+            }
+            const snapshot = await createEncryptedSnapshot(source, key, 1);
+            const version = source.oplogVersion();
+            source.getMap("edits").set("second", 2);
+            source.commit();
+            const update = await createEncryptedUpdate(source, key, 1, version);
+            const doc = new LoroDoc();
+            const pushOps = vi.fn(async () => ({ insertedIds: [] }));
+            const trpc = createTrpc({ mutate: pushOps });
+            const versionVector = snapshot.metadata.versionVector;
+            vi.mocked(trpc.sync.getSnapshot.query).mockResolvedValue({
+                encryptedData: snapshot.encryptedData,
+                versionVector: "stale-metadata"
+            });
+            if (phase === "prefetched") {
+                const persistence = await import("@/lib/sync/persistence");
+                vi.spyOn(persistence, "loadLocalSnapshot").mockRejectedValueOnce(
+                    new Error("blocked")
+                );
+            }
+            const query = vi.mocked(trpc.sync.getUpdates.query);
+            if (phase === "reconnect") query.mockResolvedValueOnce({ type: "ops", ops: [] });
+            if (phase !== "prefetched") {
+                query.mockResolvedValueOnce({
+                    type: "use_snapshot",
+                    snapshotVersionVector: "stale-metadata"
+                });
+            }
+            query.mockResolvedValueOnce({
+                type: "ops",
+                ops: [{ id: "later", encryptedData: update.encryptedData, versionVector: "later" }]
+            });
+            const manager = new SyncManager({
+                vaultId: uniqueVaultId(),
+                pubkeyHash: "remaining",
+                doc,
+                vaultKey: key,
+                trpc
+            });
+            try {
+                await manager.initialize();
+                await vi.waitFor(() => expect(manager.state).toBe("idle"));
+                expect(doc.getMap("edits").toJSON()).toEqual(source.getMap("edits").toJSON());
+                const mergeCall = phase === "prefetched" ? 1 : phase === "reconnect" ? 3 : 2;
+                expect(query).toHaveBeenNthCalledWith(
+                    mergeCall,
+                    expect.objectContaining({
+                        versionVector,
+                        hasUnpushed: phase === "empty"
+                    })
+                );
+                expect(query).toHaveBeenCalledTimes(mergeCall);
+                expect(trpc.sync.getSnapshot.query).toHaveBeenCalledOnce();
+                expect(pushOps).not.toHaveBeenCalled();
+            } finally {
+                await manager.disconnect();
+            }
+        }
+    );
+});
+
+describe("background snapshot catch-up", () => {
+    async function startPendingPull() {
+        const { createEncryptedSnapshot } = await import("@/lib/crdt/snapshot");
+        const { saveLocalSnapshot } = await import("@/lib/sync/persistence");
+        const vaultId = uniqueVaultId();
+        const key = new Uint8Array(32).fill(4);
+        const source = new LoroDoc();
+        source.getMap("edits").set("first", 1);
+        source.commit();
+        const snapshot = await createEncryptedSnapshot(source, key, 1);
+        await saveLocalSnapshot({
+            vault_id: vaultId,
+            encrypted_data: snapshot.encryptedData,
+            version_vector: "stale"
+        });
+        const doc = new LoroDoc();
+        const states: SyncState[] = [];
+        const trpc = createTrpc({ mutate: vi.fn(async () => ({ insertedIds: [] })) });
+        const pull =
+            Promise.withResolvers<Awaited<ReturnType<typeof trpc.sync.getUpdates.query>>>();
+        vi.mocked(trpc.sync.getUpdates.query).mockReturnValueOnce(pull.promise);
+        const manager = new SyncManager({
+            vaultId,
+            pubkeyHash: "remaining",
+            vaultKey: key,
+            doc,
+            trpc,
+            onSyncStateChange: (state) => states.push(state)
+        });
+        await manager.initialize();
+        expect(manager.initialized).toBe(true);
+        expect(doc.getMap("edits").get("first")).toBe(1);
+        await vi.waitFor(() => expect(trpc.sync.getUpdates.query).toHaveBeenCalledOnce());
+        expect(manager.state).toBe("syncing");
+        return { manager, doc, pull, vaultId, states };
+    }
+
+    it("accepts durable local edits before the pull completes and prioritizes saves and errors", async () => {
+        const { manager, doc, pull, vaultId } = await startPendingPull();
+        try {
+            doc.getMap("edits").set("local", 2);
+            doc.commit();
+            await manager.awaitDurableEdits();
+            expect(await getUnpushedOps(vaultId)).toHaveLength(1);
+            expect(manager.state).toBe("saving");
+            pull.reject(new Error("offline"));
+            await vi.waitFor(() => expect(manager.state).toBe("error"));
+            await manager.pushChanges();
+            expect(manager.state).toBe("error");
+            await manager.forceSync();
+            expect(manager.state).toBe("idle");
+        } finally {
+            await manager.disconnect();
+        }
+    });
+
+    it("keeps error status when a pulled operation fails to import", async () => {
+        vi.spyOn(console, "error").mockImplementation(() => undefined);
+        const { manager, pull, states } = await startPendingPull();
+        try {
+            pull.resolve({
+                type: "ops",
+                ops: [{ id: "invalid", versionVector: "AA==", encryptedData: "AA==" }]
+            });
+            await vi.waitFor(() => expect(manager.state).toBe("error"));
+            expect(states).not.toContain("idle");
+        } finally {
+            await manager.disconnect();
+        }
+    });
+
+    it("disconnects without waiting on transport and ignores late responses", async () => {
+        const { manager, pull, states } = await startPendingPull();
+        const before = states.slice();
+        await manager.disconnect();
+        pull.resolve({ type: "ops", ops: [] });
+        await Promise.resolve();
+        expect(states).toEqual(before);
+    });
+});
+
+describe("atomic catch-up into a live vault", () => {
+    it("merges both imported days and pending alias redo before notifying Mirror", async () => {
+        const { createVaultMirror } = await import("@/lib/crdt/mirror");
+        const {
+            createDescriptionAlias,
+            assignDescriptionAlias,
+            removeAllDescriptionAliases,
+            createAndAssignDescriptionAlias
+        } = await import("@/lib/crdt/description-aliases");
+        const { createEncryptedSnapshot, createEncryptedUpdate } =
+            await import("@/lib/crdt/snapshot");
+        const { saveLocalSnapshot } = await import("@/lib/sync/persistence");
+        const { VaultUndoCoordinator } = await import("@/lib/crdt/undo");
+        const key = new Uint8Array(32).fill(5);
+        const vaultId = uniqueVaultId();
+        const source = createVaultMirror();
+        const snapshot = await createEncryptedSnapshot(source.doc, key, 1);
+        await saveLocalSnapshot({
+            vault_id: vaultId,
+            encrypted_data: snapshot.encryptedData,
+            version_vector: snapshot.metadata.versionVector
+        });
+        const beforeImport = source.doc.version();
+        const date = Temporal.PlainDate.from("2026-07-02");
+        const location = { accountId: "account-default", date, transactionId: "a" };
+        source.mirror.setState((state: VaultState) => {
+            createDescriptionAlias(state, { aliasId: "shared", name: "Shared" });
+            for (const id of ["a", "b"]) {
+                const day = id === "a" ? date : date.subtract({ days: 1 });
+                insertTransaction(state.transactions, {
+                    transaction: {
+                        id,
+                        date: day,
+                        description: id,
+                        descriptionAliasId: undefined,
+                        originalAmount: undefined,
+                        importId: undefined,
+                        importRowIndex: undefined,
+                        deletedAt: undefined,
+                        notes: "",
+                        amount: asMinorUnits(100),
+                        accountId: location.accountId,
+                        tagIds: [],
+                        statusId: "status-for-review",
+                        allocations: {},
+                        creationInstant: Temporal.Instant.from("2026-07-24T00:00:00Z")
+                    }
+                });
+                assignDescriptionAlias(state, {
+                    aliasId: "shared",
+                    location: { ...location, date: day, transactionId: id }
+                });
+            }
+        });
+        const imported = await createEncryptedUpdate(source.doc, key, 1, beforeImport);
+        const beforeDelete = source.doc.version();
+        source.mirror.setState((state: VaultState) => {
+            removeAllDescriptionAliases(state, "shared");
+        });
+        const deleted = await createEncryptedUpdate(source.doc, key, 1, beforeDelete);
+        const beforeOffline = source.doc.version();
+        const undo = new VaultUndoCoordinator(source.doc);
+        source.mirror.setState((state: VaultState) => {
+            createAndAssignDescriptionAlias(state, {
+                location,
+                aliasId: "offline",
+                name: "Offline novel"
+            });
+        });
+        expect(undo.undo()).toBe(true);
+        expect(undo.redo()).toBe(true);
+        const pending = await createEncryptedUpdate(source.doc, key, 1, beforeOffline);
+        await appendOp({
+            vault_id: vaultId,
+            id: "redo",
+            encrypted_data: pending.encryptedData,
+            version_vector: "pending"
+        });
+        const pull = Promise.withResolvers<void>();
+        const trpc = createTrpc({ mutate: vi.fn(async () => ({ insertedIds: ["redo"] })) });
+        vi.mocked(trpc.sync.getUpdates.query).mockImplementationOnce(async () => {
+            await pull.promise;
+            return {
+                type: "ops",
+                ops: [imported, deleted].map((op, index) => ({
+                    id: String(index),
+                    encryptedData: op.encryptedData,
+                    versionVector: "remote"
+                }))
+            };
+        });
+        const doc = new LoroDoc();
+        const manager = new SyncManager({
+            vaultId,
+            doc,
+            vaultKey: key,
+            pubkeyHash: "member",
+            trpc
+        });
+        await manager.initialize();
+        const { mirror } = createVaultMirror({ doc });
+        const observed: string[][] = [];
+        const unsubscribe = mirror.subscribe((state) => {
+            observed.push(getAllTransactions(state.transactions).map((row) => row.id));
+        });
+        try {
+            pull.resolve();
+            await vi.waitFor(() => expect(manager.state).toBe("idle"));
+            expect(doc.getMap("transactions").toJSON()).toEqual(
+                source.doc.getMap("transactions").toJSON()
+            );
+            const rows = getAllTransactions(mirror.getState().transactions);
+            expect(rows.map((row) => row.id)).toEqual(["a", "b"]);
+            expect(rows[0].descriptionAliasId).toBe("offline");
+            expect(rows[1].descriptionAliasId).toBeUndefined();
+            expect(observed).toEqual([["a", "b"]]);
+        } finally {
+            unsubscribe();
+            mirror.dispose();
+            undo.dispose();
+            source.mirror.dispose();
+            await manager.disconnect();
+        }
+    });
+});
+
+describe("local updates missing snapshot dependencies", () => {
+    it.each([true, false])(
+        "reports Saved only after all dependencies resolve (snapshot available: %s)",
+        async (available) => {
+            const { createEncryptedSnapshot, createEncryptedUpdate } =
+                await import("@/lib/crdt/snapshot");
+            const vaultId = uniqueVaultId();
+            const key = new Uint8Array(32).fill(8);
+            const source = new LoroDoc();
+            source.getMap("edits").set("base", 1);
+            source.commit();
+            const snapshot = await createEncryptedSnapshot(source, key, 1);
+            const from = source.version();
+            source.getMap("edits").set("pending", 2);
+            source.commit();
+            const pending = await createEncryptedUpdate(source, key, 1, from);
+            await appendOp({
+                vault_id: vaultId,
+                id: "pending",
+                encrypted_data: pending.encryptedData,
+                version_vector: "pending"
+            });
+            const doc = new LoroDoc();
+            const trpc = createTrpc({ mutate: vi.fn(async () => ({ insertedIds: ["pending"] })) });
+            if (available)
+                vi.mocked(trpc.sync.getSnapshot.query).mockResolvedValue({
+                    encryptedData: snapshot.encryptedData,
+                    versionVector: snapshot.metadata.versionVector
+                });
+            const manager = new SyncManager({
+                vaultId,
+                pubkeyHash: "member",
+                trpc,
+                doc,
+                vaultKey: key
+            });
+            try {
+                await manager.initialize();
+                await vi.waitFor(() => expect(manager.state).toBe(available ? "idle" : "error"));
+                expect(trpc.sync.getSnapshot.query).toHaveBeenCalledOnce();
+                if (available)
+                    expect(doc.getMap("edits").toJSON()).toEqual({ base: 1, pending: 2 });
+            } finally {
+                await manager.disconnect();
+            }
+        }
+    );
 });

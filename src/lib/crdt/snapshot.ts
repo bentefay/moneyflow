@@ -83,11 +83,9 @@ export async function createEncryptedSnapshot(
     // Export full snapshot
     const snapshot = exportSnapshot(doc);
 
-    // Encrypt snapshot bytes
-    const encrypted = await encryptForStorage(snapshot, vaultKey);
-
-    // Get version vector for metadata (encoded as bytes for storage)
+    // Capture coverage before encryption yields to concurrent edits.
     const versionVectorBytes = getVersionEncoded(doc);
+    const encrypted = await encryptForStorage(snapshot, vaultKey);
 
     // Convert to base64 for JSON storage
     const encryptedData = bytesToBase64(encrypted);
@@ -123,11 +121,9 @@ export async function createEncryptedShallowSnapshot(
     // Export shallow snapshot (current state only, no history)
     const snapshot = exportShallowSnapshot(doc);
 
-    // Encrypt snapshot bytes
-    const encrypted = await encryptForStorage(snapshot, vaultKey);
-
-    // Get version vector for metadata
+    // Capture coverage before encryption yields to concurrent edits.
     const versionVectorBytes = getVersionEncoded(doc);
+    const encrypted = await encryptForStorage(snapshot, vaultKey);
 
     // Convert to base64 for JSON storage
     const encryptedData = bytesToBase64(encrypted);

@@ -1,4 +1,5 @@
 import sodium from "libsodium-wrappers";
+import { VersionVector } from "loro-crdt";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { computePubkeyHash } from "@/lib/crypto/identity";
@@ -165,45 +166,150 @@ describe("signed vault delegations", () => {
 });
 
 describe("scoped sync pagination", () => {
-    function pages(cap: number, failAt: number | undefined = undefined) {
-        const rows = Array.from({ length: 2001 }, (_, index) => ({
+    function vector(peer: `${number}`, counter: number) {
+        const version = new VersionVector(new Map([[peer, counter]]));
+        try {
+            return Buffer.from(version.encode()).toString("base64");
+        } finally {
+            version.free();
+        }
+    }
+
+    function pages(cap: number, failAt?: number, vectors?: string[]) {
+        const rows = Array.from({ length: vectors?.length ?? 2001 }, (_, index) => ({
             id: String(index),
             encrypted_data: "e30=",
             created_at: "2026-01-01T00:00:00Z",
             author_pubkey_hash: principal,
-            version_vector: "e30="
+            version_vector: vectors?.[index] ?? "e30="
         }));
-        const range = vi.fn(async (start: number, end: number) => ({
-            data: start === failAt ? null : rows.slice(start, Math.min(start + cap, end + 1)),
-            count: start === 0 ? rows.length : null,
-            error: start === failAt ? { code: "fixture" } : null
-        }));
+        const range = vi.fn((start: number, end: number) =>
+            rows.slice(start, Math.min(start + cap, end + 1))
+        );
+        const requested: string[][] = [];
         from.mockImplementation((table: string) => {
+            let scope: string | undefined;
+            let projection = "";
+            let ids: string[] | undefined;
             const query = {
-                select: () => query,
+                select: (columns: string) => {
+                    projection = columns;
+                    return query;
+                },
                 eq: (column: string, value: string) => {
-                    if (column === "vault_id") expect(value).toBe(vaultId);
+                    if (column === "vault_id") scope = value;
+                    return query;
+                },
+                in: (column: string, values: string[]) => {
+                    expect(column).toBe("id");
+                    ids = values;
+                    requested.push(values);
                     return query;
                 },
                 order: () => query,
                 limit: () => query,
                 single: async () => ({ data: { vault_id: vaultId }, error: null }),
-                maybeSingle: async () => ({ data: null, error: null }),
-                range
+                maybeSingle: async () => ({ data: { version_vector: "snapshot" }, error: null }),
+                range: async (start: number, end: number) => {
+                    expect(scope).toBe(vaultId);
+                    if (ids) {
+                        expect(projection).toBe("id, encrypted_data");
+                        const data = rows.filter((row) => ids?.includes(row.id)).reverse();
+                        return {
+                            data: data.slice(start, Math.min(start + cap, end + 1)),
+                            count: data.length,
+                            error: null
+                        };
+                    }
+                    if (projection !== "encrypted_data")
+                        expect(projection).not.toContain("encrypted_data");
+                    return {
+                        data: range(start, end),
+                        count: start === 0 ? rows.length : null,
+                        error: start === failAt ? { code: "fixture" } : null
+                    };
+                }
             };
             expect(["vault_memberships", "vault_ops", "vault_snapshots"]).toContain(table);
             return query;
         });
-        return range;
+        return { range, requested };
     }
+
+    it("fetches ciphertext only for newer, concurrent, empty and malformed vectors", async () => {
+        const client = vector("1", 2);
+        const { requested } = pages(1000, undefined, [
+            vector("1", 1),
+            client,
+            vector("1", 3),
+            vector("2", 1),
+            "AA==",
+            "e30=",
+            "malformed",
+            client + "!"
+        ]);
+        const input = { vaultId, versionVector: client, hasUnpushed: false };
+        const { caller } = await signedContext("sync.getUpdates", input);
+        const result = await caller.sync.getUpdates(input);
+        expect(result.type).toBe("ops");
+        const expected = ["2", "3", "4", "5", "6", "7"];
+        expect(requested).toEqual([expected]);
+        if (result.type === "ops") expect(result.ops.map((op) => op.id)).toEqual(expected);
+    });
+
+    it("never substitutes a stale snapshot for a large incremental catch-up", async () => {
+        const client = vector("1", 2);
+        const vectors = Array.from({ length: 2001 }, (_, index) =>
+            index === 2000 ? vector("2", 1) : client
+        );
+        const { requested } = pages(750, undefined, vectors);
+        const input = { vaultId, versionVector: client, hasUnpushed: false };
+        const { caller } = await signedContext("sync.getUpdates", input);
+        await expect(caller.sync.getUpdates(input)).resolves.toMatchObject({
+            type: "ops",
+            ops: [{ id: "2000" }]
+        });
+        expect(requested).toEqual([["2000"]]);
+    });
+
+    it("bootstraps only fresh clients without pending edits from an existing snapshot", async () => {
+        const { range } = pages(1, undefined, ["AA=="]);
+        const input = { vaultId, versionVector: "AA==", hasUnpushed: false };
+        const { caller } = await signedContext("sync.getUpdates", input);
+        await expect(caller.sync.getUpdates(input)).resolves.toEqual({
+            type: "use_snapshot",
+            snapshotVersionVector: "snapshot"
+        });
+        expect(range).not.toHaveBeenCalled();
+    });
+
+    it("includes all operations for malformed clients or pending edits with an empty vector", async () => {
+        for (const versionVector of ["malformed", "AA=="]) {
+            const input = { vaultId, versionVector, hasUnpushed: versionVector === "AA==" };
+            const { caller } = await signedContext("sync.getUpdates", input);
+            const { requested } = pages(2, undefined, [
+                vector("1", 1),
+                vector("2", 3),
+                vector("1", 2)
+            ]);
+            await expect(caller.sync.getUpdates(input)).resolves.toMatchObject({
+                type: "ops",
+                ops: [{ id: "0" }, { id: "1" }, { id: "2" }]
+            });
+            expect(requested.flat()).toEqual(["0", "1", "2"]);
+        }
+    });
+
     it("merges every operation past the PostgREST cap when local edits are pending", async () => {
-        const range = pages(1000);
+        const { range, requested } = pages(1000);
+
         const input = { vaultId, versionVector: "e30=", hasUnpushed: true };
         const { caller } = await signedContext("sync.getUpdates", input);
         const result = await caller.sync.getUpdates(input);
         expect(result.type).toBe("ops");
         if (result.type === "ops") {
             expect(result.ops).toHaveLength(2001);
+            expect(requested.every((batch) => batch.length <= 100)).toBe(true);
             expect(result.ops[2000]?.id).toBe("2000");
         }
         expect(range.mock.calls).toEqual([
@@ -213,7 +319,7 @@ describe("scoped sync pagination", () => {
         ]);
     });
     it("accumulates counts and bytes with a smaller response cap", async () => {
-        const range = pages(750);
+        const { range } = pages(750);
         const { caller } = await signedContext("sync.getSyncStatus", { vaultId });
         await expect(caller.sync.getSyncStatus({ vaultId })).resolves.toMatchObject({
             opsSinceSnapshot: 2001,

@@ -10,6 +10,7 @@
 import { expect, test } from "@playwright/test";
 
 import { createNewIdentity, createTag, goToTags, goToTransactions, reloadPage } from "./helpers";
+import { unlockFixture } from "./helpers/auth";
 
 test.describe("Sync Persistence", () => {
     test.describe("Sync Status Indicator", () => {
@@ -76,3 +77,43 @@ test.describe("Sync Persistence", () => {
  * assertion on Saving would need an arbitrary wait to be reliable. The test was deleted rather
  * than left vacuous.
  */
+
+test("a fresh device can edit during selective catch-up and sees both changes", async ({
+    browser,
+    page
+}) => {
+    test.setTimeout(90000);
+    await createNewIdentity(page);
+    await goToTags(page);
+    const pushed = page.waitForResponse(
+        (response) => response.url().includes("sync.pushOps") && response.ok()
+    );
+    await createTag(page, { name: "BeforeCatchup" });
+    await pushed;
+    const device = await browser.newContext();
+    let release = () => {};
+    const blocked = new Promise<void>((resolve) => {
+        release = resolve;
+    });
+    try {
+        const other = await device.newPage();
+        await other.route("**/api/trpc/*sync.getUpdates**", async (route) => {
+            if (!route.request().postData()?.includes('"versionVector":"AA=="')) await blocked;
+            await route.continue();
+        });
+        await other.goto("/tags");
+        await unlockFixture(other, page);
+        await expect(other.getByRole("status", { name: /syncing/i })).toBeVisible();
+        await expect(other.getByText("BeforeCatchup", { exact: true })).toHaveCount(0);
+        await createTag(other, { name: "DuringCatchup" });
+        release();
+        for (const tab of [other, page]) {
+            for (const name of ["BeforeCatchup", "DuringCatchup"])
+                await expect(tab.getByText(name, { exact: true })).toBeVisible();
+        }
+        await expect(other.getByRole("status", { name: /saved/i })).toBeVisible();
+    } finally {
+        release();
+        await device.close();
+    }
+});

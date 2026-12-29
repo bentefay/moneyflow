@@ -179,7 +179,7 @@ export async function ensureDefaultVault(
 
     // 6. Save initial snapshot
     // Get version vector from doc for server-side filtering
-    const versionVector = JSON.stringify(doc.version().toJSON());
+    const versionVector = sodium.to_base64(doc.version().encode(), sodium.base64_variants.ORIGINAL);
 
     await api.saveSnapshot({
         vaultId,

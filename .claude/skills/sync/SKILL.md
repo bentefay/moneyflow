@@ -14,6 +14,17 @@ description:
 3. **Shallow snapshots for fast start** - performance only, not compaction
 4. **Encryption at rest** - server sees encrypted blobs + plaintext version metadata
 
+## Selective catch-up
+
+- A device can use its decrypted snapshot after pending local edits have been replayed. Display
+  background catch-up through the existing sync indicator and preserve writes made during the pull.
+- Use the live Loro document version after import. Capture snapshot metadata at export, before
+  asynchronous encryption. Never use timestamps or the advertised snapshot vector to skip edits.
+- Page vault-scoped operation metadata. Skip ciphertext only when the device version equals or
+  dominates the operation vector. Include concurrent, missing, malformed and uncertain vectors.
+- A shallow snapshot can lack history needed to merge older concurrent edits. Keep pending records
+  durable and surface synchronization failures.
+
 ## Rotation
 
 - Carry the vault key version on writes. Version one also covers pre-rotation local rows.

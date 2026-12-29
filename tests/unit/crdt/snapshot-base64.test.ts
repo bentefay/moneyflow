@@ -7,9 +7,17 @@
  * non-trivial vault. Encoding is now chunked.
  */
 
+import { LoroDoc } from "loro-crdt";
 import { describe, expect, it } from "vitest";
 
-import { base64ToBytes, bytesToBase64 } from "@/lib/crdt/snapshot";
+import {
+    base64ToBytes,
+    bytesToBase64,
+    createEncryptedShallowSnapshot,
+    createEncryptedSnapshot,
+    loadEncryptedSnapshot
+} from "@/lib/crdt/snapshot";
+import { generateVaultKey } from "@/lib/crypto/encryption";
 
 function pseudoRandomBytes(length: number): Uint8Array {
     const bytes = new Uint8Array(length);
@@ -48,3 +56,22 @@ describe("bytesToBase64 / base64ToBytes", () => {
         expect(base64ToBytes(bytesToBase64(bytes))).toEqual(bytes);
     });
 });
+
+it.each([createEncryptedShallowSnapshot, createEncryptedSnapshot])(
+    "records only edits captured before encryption in %s",
+    async (create) => {
+        const doc = new LoroDoc();
+        const key = await generateVaultKey();
+        const map = doc.getMap("fixture");
+        map.set("before", true);
+        doc.commit();
+        const saving = create(doc, key, 1);
+        map.set("during", true);
+        doc.commit();
+        const snapshot = await saving;
+        const loaded = await loadEncryptedSnapshot(snapshot, key);
+        expect(loaded.getMap("fixture").get("during")).toBeUndefined();
+        expect(snapshot.metadata.versionVector).toBe(bytesToBase64(loaded.version().encode()));
+        expect(snapshot.metadata.versionVector).not.toBe(bytesToBase64(doc.version().encode()));
+    }
+);

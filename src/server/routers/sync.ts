@@ -18,6 +18,7 @@
  */
 
 import { TRPCError } from "@trpc/server";
+import { VersionVector } from "loro-crdt";
 
 import { createSupabaseClient } from "@/lib/supabase/server";
 
@@ -32,11 +33,41 @@ import {
 } from "../schemas/sync";
 import { protectedProcedure, router } from "../trpc";
 
-/** Max ops to return before telling client to use snapshot */
-const SERVER_OP_COUNT_THRESHOLD = 500;
+// Keep PostgREST's ID filter short enough for proxy request lines.
+const CIPHERTEXT_BATCH_SIZE = 100;
 
-/** Max bytes of ops to return before telling client to use snapshot */
-const SERVER_BYTE_THRESHOLD = 5 * 1024 * 1024; // 5MB
+function decodeVector(encoded: string): VersionVector | undefined {
+    // Buffer tolerates invalid base64 and Loro can decode a prefix. Neither is proof of coverage.
+    const bytes = Buffer.from(encoded, "base64");
+    if (!bytes.length || bytes.toString("base64") !== encoded) return undefined;
+    try {
+        const vector = VersionVector.decode(bytes);
+        if (
+            vector.length() === 0 ||
+            vector.encode().length !== bytes.length ||
+            Array.from(vector.toJSON().values()).some((counter) => counter <= 0)
+        ) {
+            vector.free();
+            return undefined;
+        }
+        return vector;
+    } catch {
+        // Legacy clocks and malformed vectors must still deliver their operations.
+        return undefined;
+    }
+}
+
+function isCovered(client: VersionVector | undefined, encoded: string) {
+    if (!client) return false;
+    const operation = decodeVector(encoded);
+    if (!operation) return false;
+    try {
+        const comparison = client.compare(operation);
+        return comparison !== undefined && comparison >= 0;
+    } finally {
+        operation.free();
+    }
+}
 
 /**
  * The version vector a client sends before it has imported anything.
@@ -168,16 +199,7 @@ export const syncRouter = router({
         };
     }),
 
-    /**
-     * Get updates since client's version vector.
-     *
-     * Server decides: return ops OR tell client to use snapshot.
-     *
-     * Decision logic:
-     * 1. If hasUnpushed=true, MUST return ops (client needs to merge)
-     * 2. If ops count > threshold OR ops bytes > threshold, return use_snapshot
-     * 3. Otherwise, return ops
-     */
+    /** Only an empty client without pending edits may bootstrap from a snapshot. */
     getUpdates: protectedProcedure.input(getUpdatesInput).query(async ({ ctx, input }) => {
         const supabase = await createSupabaseClient();
 
@@ -196,11 +218,25 @@ export const syncRouter = router({
             });
         }
 
+        if (!input.hasUnpushed && input.versionVector === EMPTY_ENCODED_VERSION_VECTOR) {
+            const { data: snapshot } = await supabase
+                .from("vault_snapshots")
+                .select("version_vector")
+                .eq("vault_id", input.vaultId)
+                .maybeSingle();
+            if (snapshot?.version_vector) {
+                return {
+                    type: "use_snapshot" as const,
+                    snapshotVersionVector: snapshot.version_vector
+                };
+            }
+        }
+
         const pages = readOpPages((start, end) =>
             supabase
                 .from("vault_ops")
                 .select(
-                    "id, encrypted_data, version_vector, author_pubkey_hash, created_at",
+                    "id, version_vector, author_pubkey_hash, created_at",
                     start === 0 ? { count: "exact" } : {}
                 )
                 .eq("vault_id", input.vaultId)
@@ -208,71 +244,49 @@ export const syncRouter = router({
                 .order("id", { ascending: true })
                 .range(start, end)
         );
+        const client = decodeVector(input.versionVector);
         const ops = [];
-        for await (const page of pages) ops.push(...page);
-
-        // Calculate total bytes. `vault_ops.encrypted_data` is NOT NULL in the schema, so this
-        // matches the unguarded read in getSyncStatus below.
-        const totalBytes = ops.reduce((sum, op) => sum + op.encrypted_data.length, 0);
-
-        // Decision: if client has unpushed changes, MUST return ops
-        if (input.hasUnpushed) {
-            return {
-                type: "ops" as const,
-                ops: ops.map((op) => ({
-                    id: op.id,
-                    encryptedData: op.encrypted_data,
-                    versionVector: op.version_vector,
-                    authorPubkeyHash: op.author_pubkey_hash,
-                    createdAt: op.created_at
-                }))
-            };
-        }
-
-        // Get snapshot version vector for comparison
-        const { data: snapshotRaw } = await supabase
-            .from("vault_snapshots")
-            .select("id, encrypted_data, version_vector, updated_at")
-            .eq("vault_id", input.vaultId)
-            .order("version", { ascending: false })
-            .limit(1)
-            .maybeSingle();
-
-        // Decision: if client has empty version vector (fresh state), use snapshot if available
-        // This handles the case where a vault was just created with initial snapshot but no ops yet
-        const clientVersionVector = input.versionVector ?? "";
-        const isClientFresh =
-            clientVersionVector === "" || clientVersionVector === EMPTY_ENCODED_VERSION_VECTOR;
-
-        if (isClientFresh && snapshotRaw?.encrypted_data) {
-            return {
-                type: "use_snapshot" as const,
-                snapshotVersionVector: snapshotRaw.version_vector
-            };
-        }
-
-        // Decision: if too many ops or too many bytes, tell client to use snapshot
-        if (ops.length > SERVER_OP_COUNT_THRESHOLD || totalBytes > SERVER_BYTE_THRESHOLD) {
-            if (snapshotRaw?.version_vector) {
-                return {
-                    type: "use_snapshot" as const,
-                    snapshotVersionVector: snapshotRaw.version_vector
-                };
+        try {
+            for await (const page of pages) {
+                const missing = page.filter((op) => !isCovered(client, op.version_vector));
+                for (let offset = 0; offset < missing.length; offset += CIPHERTEXT_BATCH_SIZE) {
+                    const batch = missing.slice(offset, offset + CIPHERTEXT_BATCH_SIZE);
+                    const ids = batch.map((op) => op.id);
+                    const ciphertext = new Map<string, string>();
+                    const payloads = readOpPages((start, end) =>
+                        supabase
+                            .from("vault_ops")
+                            .select("id, encrypted_data", start === 0 ? { count: "exact" } : {})
+                            .eq("vault_id", input.vaultId)
+                            .in("id", ids)
+                            .order("id", { ascending: true })
+                            .range(start, Math.min(end, ids.length - 1))
+                    );
+                    for await (const payload of payloads) {
+                        for (const row of payload) ciphertext.set(row.id, row.encrypted_data);
+                    }
+                    // A filtered second query can return rows in a different order.
+                    for (const op of batch) {
+                        const encryptedData = ciphertext.get(op.id);
+                        if (encryptedData == null)
+                            throw new TRPCError({
+                                code: "INTERNAL_SERVER_ERROR",
+                                message: "Incomplete synchronization data"
+                            });
+                        ops.push({
+                            id: op.id,
+                            encryptedData,
+                            versionVector: op.version_vector,
+                            authorPubkeyHash: op.author_pubkey_hash,
+                            createdAt: op.created_at
+                        });
+                    }
+                }
             }
-            // No snapshot yet, must return ops
+        } finally {
+            client?.free();
         }
-
-        // Return ops
-        return {
-            type: "ops" as const,
-            ops: ops.map((op) => ({
-                id: op.id,
-                encryptedData: op.encrypted_data,
-                versionVector: op.version_vector,
-                authorPubkeyHash: op.author_pubkey_hash,
-                createdAt: op.created_at
-            }))
-        };
+        return { type: "ops" as const, ops };
     }),
 
     /**
