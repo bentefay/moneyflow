@@ -7,6 +7,8 @@ import {
     cleanAuditedNotes,
     sameItemExceptTitleNotesAndRevision,
     infrastructureNotes,
+    updateSupabaseInstructions,
+    replaceSupabaseCreationInstructions,
     migrateInfrastructureItems
 } from "../lib/infraNotes";
 
@@ -194,5 +196,31 @@ describe("infrastructure notes", () => {
         access.put.mockClear();
         expect(await migrateInfrastructureItems(access, "vault")).toBe(0);
         expect(access.put).not.toHaveBeenCalled();
+    });
+    it("updates only Supabase creation notes and preserves credential fields on repeat", async () => {
+        const access = fixture();
+        const target = access.values.get("4");
+        if (target == null) throw new Error("missing fixture");
+        const notes =
+            "User introduction.\nHow to create or rotate:\nOld steps.\n\nMoneyTag infrastructure — access and usage\nUsed for production.";
+        access.values.set("4", { ...target, title: "MoneyTag Supabase", notes });
+        expect(await updateSupabaseInstructions(access, "vault")).toBe(0);
+        expect(access.put).toHaveBeenCalledTimes(1);
+        expect(access.get.mock.calls.every((args) => args[1] === "4")).toBe(true);
+        expect(access.values.get("4")?.fields).toEqual(target.fields);
+        expect(access.values.get("4")?.notes).toContain("User introduction.");
+        expect(access.values.get("4")?.notes).toContain("Add-ons: Read only");
+        expect(access.values.get("4")?.notes).toContain("Used for production.");
+        access.put.mockClear();
+        expect(await updateSupabaseInstructions(access, "vault")).toBe(0);
+        expect(access.put).not.toHaveBeenCalled();
+    });
+    it("rejects missing or ambiguous creation boundaries", () => {
+        expect(replaceSupabaseCreationInstructions("User notes only")).toBeUndefined();
+        expect(
+            replaceSupabaseCreationInstructions(
+                "How to create or rotate:\nHow to create or rotate:\nMoneyTag infrastructure — access and usage"
+            )
+        ).toBeUndefined();
     });
 });

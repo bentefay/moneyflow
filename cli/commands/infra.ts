@@ -114,8 +114,11 @@ export const infra = async ({
         return (await import("../lib/infraInspect")).inspectProduction(request);
     }
     if (args[0] === "annotate-secrets") {
-        if (args.length !== 1) return 1;
-        return (await import("../lib/infraNotes")).annotateInfraSecrets(request);
+        if (args.length !== 1 && !(args.length === 2 && args[1] === "supabase")) return 1;
+        return (await import("../lib/infraNotes")).annotateInfraSecrets(
+            request,
+            args[1] === "supabase" ? "supabase" : undefined
+        );
     }
     return (await import("../lib/infra")).runPulumi(args, request);
 };

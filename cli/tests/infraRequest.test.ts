@@ -162,4 +162,22 @@ describe("infrastructure credential requests", () => {
             "&lt;b&gt;name&lt;/b&gt; &amp; checkout"
         );
     });
+    it("rejects unknown annotate targets without prompting", async () => {
+        expect(
+            await infra({
+                command: "infra",
+                args: ["annotate-secrets", "unknown"],
+                requestId: undefined,
+                requester: undefined,
+                reason: undefined
+            })
+        ).toBe(1);
+        expect(askForSecret).not.toHaveBeenCalled();
+    });
+    it("describes only Supabase notes in targeted mode", () => {
+        const result = createInfrastructureRequest(["annotate-secrets", "supabase"], metadata);
+        if (result.kind !== "ready") throw new Error("invalid fixture");
+        expect(result.request.effect).toContain("only MoneyTag Supabase");
+        expect(result.request.vaultAccess).toBe("write-notes");
+    });
 });

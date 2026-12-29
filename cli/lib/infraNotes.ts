@@ -276,8 +276,77 @@ export const migrateInfrastructureItems = async (
     return 0;
 };
 
+export const supabaseCreationInstructions = `How to create or rotate:
+1. Open https://supabase.com/dashboard/account/tokens and create a Scoped token named moneytag-pulumi.
+2. Select only production project jyzsetsvvhawrbmhzyas; set expiry to 90 days. Start all permissions at No access.
+3. For existing-project infrastructure management, set:
+   - Project settings: Read and write
+   - Database config: Read and write
+   - API keys: Read and write
+   - API key secrets: Read only
+   - Data API config: Read only
+   - Data API JWT secret: Read only
+   - Add-ons: Read only
+4. For normal repository inspection, also set Database: Read only and Migrations: Read only.
+5. Only when using reset-migrations, also set Connection pooling: Read only; otherwise leave No access.
+6. Leave every other permission at No access, including Auth config, network settings and account-wide access. API key secrets requires API keys; Data API JWT secret requires Data API config, both included above.
+7. Generate the token, then save it in this item's existing credential field and update its expiry field. This command updates these instructions only; it does not create or rotate a token.
+
+`;
+
+export const replaceSupabaseCreationInstructions = (notes: string): string | undefined => {
+    const starts = [...notes.matchAll(/^How to create or rotate:?\r?$/gm)];
+    const marker = "MoneyTag infrastructure — access and usage";
+    const start = starts[0]?.index;
+    const end = notes.indexOf(marker);
+    if (
+        starts.length !== 1 ||
+        start == null ||
+        end <= start ||
+        notes.indexOf(marker, end + marker.length) !== -1
+    )
+        return undefined;
+    return notes.slice(0, start) + supabaseCreationInstructions + notes.slice(end);
+};
+
+export const updateSupabaseInstructions = async (
+    items: ItemAccess,
+    vaultId: string
+): Promise<ExitCode> => {
+    const matches = (await items.list(vaultId)).filter(
+        (item) => item.state === "active" && item.title === "MoneyTag Supabase"
+    );
+    const target = matches[0];
+    if (matches.length !== 1 || target == null) return 1;
+    const before = await items.get(vaultId, target.id);
+    if (before.title !== target.title || before.id !== target.id || before.vaultId !== vaultId)
+        return 1;
+    const notes = replaceSupabaseCreationInstructions(before.notes);
+    if (notes == null) {
+        console.error("Supabase creation section is missing or ambiguous; nothing changed.");
+        return 1;
+    }
+    const expected = { ...before, notes };
+    if (notes !== before.notes) await items.put(expected);
+    const after = await items.get(vaultId, target.id);
+    if (
+        !isDeepStrictEqual(
+            { ...expected, version: after.version, updatedAt: after.updatedAt },
+            after
+        )
+    ) {
+        console.error("Supabase notes readback failed; details withheld.");
+        return 1;
+    }
+    console.log("Updated Supabase creation instructions; all other item fields unchanged.");
+    return 0;
+};
+
 /** Item values stay in memory; errors deliberately omit SDK payloads, which can contain secrets. */
-export const annotateInfraSecrets = async (request: InfrastructureRequest): Promise<ExitCode> => {
+export const annotateInfraSecrets = async (
+    request: InfrastructureRequest,
+    target?: "supabase"
+): Promise<ExitCode> => {
     const answer = await obtainInfrastructureToken(request);
     if (answer.kind !== "entered") {
         console.error("run infra: notes update stopped because no token was received.");
@@ -299,7 +368,9 @@ export const annotateInfraSecrets = async (request: InfrastructureRequest): Prom
             );
             return 1;
         }
-        return await migrateInfrastructureItems(client.items, vault.id);
+        return target === "supabase"
+            ? await updateSupabaseInstructions(client.items, vault.id)
+            : await migrateInfrastructureItems(client.items, vault.id);
     } catch {
         console.error(
             "run infra: notes update failed. Earlier verified items may have been updated; no secret details are logged."

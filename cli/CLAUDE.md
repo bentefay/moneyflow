@@ -133,3 +133,7 @@ announcement and acknowledgement.
 `moneyflow-pulumi` to `moneytag-pulumi`. This changes stored labels only, not provider token names
 or credentials. Exact legacy notes are corrected; unrelated notes and credential fields are
 retained.
+
+`run infra annotate-secrets supabase` updates only the existing MoneyTag Supabase creation/rotation
+instructions. It reads no other full items, does not generate a provider token, and preserves all
+credential and expiry fields. The instructions describe manual token generation and storage.
