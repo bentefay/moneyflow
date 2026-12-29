@@ -19,6 +19,7 @@ import {
     type TransactionEditEntry,
     type TransactionEditorCaret,
     type TransactionGridAddress,
+    type TransactionGridKeyEvent,
     type TransactionGridKeyIntent,
     type TransactionSelectionVisibility,
     type TransactionTableCell
@@ -248,6 +249,10 @@ function editorCaret(
     }
     // An open suggestion list owns the arrows, as in the description's alias autocomplete.
     if (target.type !== "text" || target.getAttribute("aria-expanded") === "true") return "none";
+    return inputCaret(target);
+}
+
+function inputCaret(target: HTMLInputElement): TransactionEditorCaret {
     const start = target.selectionStart;
     if (start == null || start !== target.selectionEnd) return "none";
     const atStart = start === 0;
@@ -255,6 +260,33 @@ function editorCaret(
     if (atStart && atEnd) return "start-and-end";
     if (atStart) return "start";
     return atEnd ? "end" : "inside";
+}
+
+/** Read the active result, never the checked value. Radix focuses an option and cmdk
+ * keeps focus on the search input. Nested account dialogs own their keys independently. */
+function pickerKeyContext(
+    target: HTMLElement,
+    key: string
+): Pick<TransactionGridKeyEvent, "picker" | "caret"> {
+    if (key !== "Enter" && key !== "Tab" && !key.startsWith("Arrow")) return {};
+    const portal = target.closest<HTMLElement>("[data-owned-by-field]");
+    if (!portal || isNestedTransactionGridWidget(target)) return {};
+    const field = portal.dataset.ownedByField;
+    if (field !== "tags" && field !== "account" && field !== "status") return {};
+    const search = target instanceof HTMLInputElement && target.getAttribute("role") === "combobox";
+    if (field === "status" ? target.getAttribute("role") !== "option" : !search) return {};
+    const options = portal.querySelectorAll<HTMLElement>(
+        '[role="option"]:not([aria-disabled="true"])'
+    );
+    const active = search ? portal.querySelector('[role="option"][aria-selected="true"]') : target;
+    return {
+        caret: search ? inputCaret(target) : "none",
+        picker: {
+            field,
+            first: options.length === 0 || active === options[0],
+            last: options.length === 0 || active === options[options.length - 1]
+        }
+    };
 }
 
 function editorText(element: HTMLElement): string | null {
@@ -1191,6 +1223,10 @@ export function TransactionGridCell({
                 suppressEditorBlur.current = false;
                 return true;
             }
+            // Tag confirmation and Tab use the same editing state as text once the draft is valid.
+            if (address.columnId === "tags" && (key === "Enter" || key === "Tab")) {
+                controller.setEditorInteraction(address, "combobox", false);
+            }
             // Enter confirms the edited value. Keep the row active to allow adjusting reach
             // before a subsequent navigation applies the remembered choice.
             if (
@@ -1299,6 +1335,8 @@ export function TransactionGridCell({
             );
             if (context == null) return;
             const intent = transactionGridKeyIntent(context, {
+                ...pickerKeyContext(target, event.key),
+                repeat: event.repeat,
                 altKey: event.altKey,
                 ctrlKey: event.ctrlKey,
                 isComposing: event.isComposing,

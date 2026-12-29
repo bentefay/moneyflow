@@ -9,7 +9,7 @@
  */
 
 import { Check, Plus, X } from "lucide-react";
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 
 import {
@@ -48,8 +48,12 @@ export function normalizeTagName(name: string): string {
     return name.trim().toLowerCase();
 }
 
+function inlineSearchKey(name: string): string {
+    return normalizeTagName(name).replace(/[\s_-]+/gu, "");
+}
+
 function tagNameMatches(tag: TagOption, query: string): boolean {
-    return normalizeTagName(tag.name) === normalizeTagName(query);
+    return inlineSearchKey(tag.name) === inlineSearchKey(query);
 }
 
 function selectableTagOptions(
@@ -176,7 +180,8 @@ export function InlineEditableTags({
     const [isOpen, setIsOpen] = useTransactionGridStartOpen(startOpen);
     const [draftTagIds, setDraftTagIds] = useState<readonly string[]>(value);
     const [draftCreatedTags, setDraftCreatedTags] = useState<readonly TagOption[]>([]);
-    const [searchQuery, setSearchQuery] = useState(initialSearch);
+    const [searchQuery, setSearchQuery] = useState(initialSearch.trimStart());
+    const hintId = useId();
     const [isCreating, setIsCreating] = useState(false);
     const [dropdownPosition, setDropdownPosition] = useState({ top: 0, left: 0 });
     const containerRef = useRef<HTMLDivElement>(null);
@@ -312,13 +317,23 @@ export function InlineEditableTags({
         [disabled, setIsOpen]
     );
 
-    const toggleTag = useCallback((tagId: string) => {
-        setDraftTagIds((current) =>
-            current.includes(tagId)
-                ? current.filter((candidate) => candidate !== tagId)
-                : [...current, tagId]
-        );
+    const resumeSearch = useCallback(() => {
+        setSearchQuery("");
+        // Pointer selection can focus the listbox, where Enter would reselect the option.
+        inputRef.current?.focus({ preventScroll: true });
     }, []);
+
+    const toggleTag = useCallback(
+        (tagId: string) => {
+            resumeSearch();
+            setDraftTagIds((current) =>
+                current.includes(tagId)
+                    ? current.filter((candidate) => candidate !== tagId)
+                    : [...current, tagId]
+            );
+        },
+        [resumeSearch]
+    );
 
     const removeTag = useCallback((tagId: string) => {
         setDraftTagIds((current) => current.filter((candidate) => candidate !== tagId));
@@ -345,11 +360,11 @@ export function InlineEditableTags({
             setDraftTagIds((current) =>
                 current.includes(newTag.id) ? current : [...current, newTag.id]
             );
-            setSearchQuery("");
+            resumeSearch();
         } finally {
             setIsCreating(false);
         }
-    }, [isCreating, onCreateTag, searchQuery, selectableTags]);
+    }, [isCreating, onCreateTag, resumeSearch, searchQuery, selectableTags]);
 
     // Handle keyboard events on the display area (Enter/Space to open, Escape to close)
     const handleDisplayKeyDown = useCallback(
@@ -366,42 +381,25 @@ export function InlineEditableTags({
         [closePopupAndFocusEditor, disabled, isOpen, setIsOpen]
     );
 
-    // Handle keyboard events on input (Enter to create/toggle, Escape to close)
-    const handleInputKeyDown = useCallback(
-        (e: React.KeyboardEvent) => {
-            if (e.key === "Escape") {
-                e.preventDefault();
-                e.stopPropagation();
-                closePopupAndFocusEditor();
-            } else if (e.key === "Enter" && searchQuery.trim()) {
-                e.preventDefault();
-                e.stopPropagation(); // Prevent double-firing
-                // If there's an exact match, toggle it
-                const exactMatch = selectableTags.find((tag) => tagNameMatches(tag, searchQuery));
-                if (exactMatch) {
-                    toggleTag(exactMatch.id);
-                    setSearchQuery("");
-                } else if (onCreateTag) {
-                    // Otherwise materialize a local draft tag; the editor commit persists it.
-                    void handleCreateTag();
-                }
-            }
-        },
-        [
-            closePopupAndFocusEditor,
-            handleCreateTag,
-            onCreateTag,
-            searchQuery,
-            selectableTags,
-            toggleTag
-        ]
-    );
+    // Activate the same option as a click, including the explicit Create row.
+    const handleInputKeyDown = (event: React.KeyboardEvent<HTMLInputElement>) => {
+        if (event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) return;
+        if (event.key !== " " || event.altKey || event.ctrlKey || event.metaKey) return;
+        event.preventDefault();
+        event.stopPropagation();
+        if (event.repeat) return;
+        dropdownRef.current
+            ?.querySelector<HTMLElement>(
+                '[role="option"][aria-selected="true"]:not([aria-disabled="true"])'
+            )
+            ?.click();
+    };
 
-    const normalizedSearchQuery = normalizeTagName(searchQuery);
+    const normalizedSearchQuery = inlineSearchKey(searchQuery);
 
     // Filter available tags based on the same normalized query used for exact creation authority.
     const filteredTags = selectableTags.filter((tag) =>
-        normalizeTagName(tag.name).includes(normalizedSearchQuery)
+        inlineSearchKey(tag.name).includes(normalizedSearchQuery)
     );
 
     // Selected tags for display
@@ -463,15 +461,16 @@ export function InlineEditableTags({
                         // tell "the user moved into this row's own dropdown" from "the user left".
                         data-owned-by-row={ownerRowId}
                         data-owned-by-field="tags"
-                        className="bg-popover fixed z-[9999] w-56 rounded-md border shadow-lg"
+                        className="bg-popover fixed z-[9999] w-64 rounded-md border shadow-lg"
                         style={{
                             top: dropdownPosition.top,
                             left: dropdownPosition.left
                         }}
                     >
-                        <Command shouldFilter={false}>
+                        <Command label="Search tags" shouldFilter={false}>
                             <CommandInput
                                 ref={inputRef}
+                                aria-describedby={hintId}
                                 value={searchQuery}
                                 onValueChange={setSearchQuery}
                                 onKeyDown={handleInputKeyDown}
@@ -485,7 +484,8 @@ export function InlineEditableTags({
                                         return (
                                             <CommandItem
                                                 key={tag.id}
-                                                value={tag.name}
+                                                value={tag.id}
+                                                aria-checked={draftTagIds.includes(tag.id)}
                                                 onSelect={() => toggleTag(tag.id)}
                                             >
                                                 <span
@@ -515,6 +515,20 @@ export function InlineEditableTags({
                                 </CommandGroup>
                             </CommandList>
                         </Command>
+                        <div
+                            id={hintId}
+                            className="text-muted-foreground flex justify-between border-t px-3 py-2 text-xs"
+                        >
+                            <span>
+                                <kbd>Space</kbd> Toggle
+                            </span>
+                            <span>
+                                <kbd>Enter</kbd> Save
+                            </span>
+                            <span>
+                                <kbd>Esc</kbd> Cancel
+                            </span>
+                        </div>
                     </div>,
                     document.body
                 )}

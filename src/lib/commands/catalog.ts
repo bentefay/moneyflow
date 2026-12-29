@@ -157,7 +157,7 @@ function gridReference(
 
 /** The keys the transaction grid handles itself, for the cheat sheet. */
 export const GRID_REFERENCE_COMMANDS: readonly ReferenceCommand[] = [
-    gridReference("move", "Move between cells", [
+    gridReference("move", "Move between cells, including at picker edges", [
         "ArrowUp",
         "ArrowDown",
         "ArrowLeft",
@@ -169,7 +169,8 @@ export const GRID_REFERENCE_COMMANDS: readonly ReferenceCommand[] = [
         "Shift+ArrowLeft",
         "Shift+ArrowRight"
     ]),
-    gridReference("edit", "Edit the cell, or save and move down", ["Enter"]),
+    gridReference("edit", "Edit or confirm the cell", ["Enter"]),
+    gridReference("tag-toggle", "Toggle the highlighted tag or create it", ["Space"]),
     gridReference("escape", "Cancel the edit, then leave the grid", ["Escape"]),
     gridReference("tab", "Save and move to the next or previous cell", ["Tab", "Shift+Tab"]),
     gridReference("alt-move", "Save and move while editing", [

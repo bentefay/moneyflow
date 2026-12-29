@@ -37,6 +37,11 @@ description:
   explicit choices, and one vault action covers the entire selection.
 - An unmodified click opens Account, Tags and Status. Dragging and modified clicks keep grid
   selection. Text and numeric editors retain double-click entry and native text selection.
+- In the inline Tags picker, Space or click toggles the highlighted tag or stages creation and
+  clears the search. Enter confirms through the grid, Tab traverses, and Escape discards the draft.
+  Ignore spaces, hyphens and underscores for inline matching only. Preserve tag spelling.
+- Account, Tags and Status hand fresh plain arrows to the grid at caret and result boundaries.
+  Continue editing in the destination. Moving past a highlight never selects it.
 
 ## Accessibility
 
