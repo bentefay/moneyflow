@@ -200,8 +200,8 @@ export function DateRangeFilter({ value, onChange, className }: DateRangeFilterP
                 aria-controls={isOpen ? panelId : undefined}
                 className={cn(
                     "flex items-center gap-2 rounded-md border px-3 py-2 text-sm",
-                    "hover:bg-accent focus:ring-primary focus:ring-2 focus:outline-none",
-                    isOpen && "ring-primary ring-2"
+                    "hover:bg-accent focus:filter-ring",
+                    isOpen && "filter-ring"
                 )}
             >
                 <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">

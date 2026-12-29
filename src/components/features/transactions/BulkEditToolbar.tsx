@@ -219,7 +219,7 @@ export function BulkEditToolbar({
                             disabled={!!progress}
                             className={cn(
                                 "flex items-center gap-1.5 rounded-md px-3 py-1.5 text-sm",
-                                "hover:bg-accent focus:ring-primary focus:ring-2 focus:outline-none",
+                                "hover:bg-accent focus:ring-primary dark:focus:ring-ring focus:ring-2 focus:outline-none",
                                 "disabled:pointer-events-none disabled:opacity-50",
                                 activeDropdown === "tags" && "bg-accent"
                             )}
@@ -269,7 +269,7 @@ export function BulkEditToolbar({
                             disabled={!!progress}
                             className={cn(
                                 "flex items-center gap-1.5 rounded-md px-3 py-1.5 text-sm",
-                                "hover:bg-accent focus:ring-primary focus:ring-2 focus:outline-none",
+                                "hover:bg-accent focus:ring-primary dark:focus:ring-ring focus:ring-2 focus:outline-none",
                                 "disabled:pointer-events-none disabled:opacity-50",
                                 activeDropdown === "status" && "bg-accent"
                             )}
@@ -331,7 +331,7 @@ export function BulkEditToolbar({
                             disabled={!!progress}
                             className={cn(
                                 "flex items-center gap-1.5 rounded-md px-3 py-1.5 text-sm",
-                                "hover:bg-accent focus:ring-primary focus:ring-2 focus:outline-none",
+                                "hover:bg-accent focus:ring-primary dark:focus:ring-ring focus:ring-2 focus:outline-none",
                                 "disabled:pointer-events-none disabled:opacity-50",
                                 activeDropdown === "account" && "bg-accent"
                             )}
@@ -387,7 +387,7 @@ export function BulkEditToolbar({
                             disabled={!!progress}
                             className={cn(
                                 "flex items-center gap-1.5 rounded-md px-3 py-1.5 text-sm",
-                                "hover:bg-accent focus:ring-primary focus:ring-2 focus:outline-none",
+                                "hover:bg-accent focus:ring-primary dark:focus:ring-ring focus:ring-2 focus:outline-none",
                                 "disabled:pointer-events-none disabled:opacity-50",
                                 activeDropdown === "notes" && "bg-accent"
                             )}
@@ -473,7 +473,7 @@ export function BulkEditToolbar({
                             disabled={!!progress}
                             className={cn(
                                 "flex items-center gap-1.5 rounded-md px-3 py-1.5 text-sm",
-                                "hover:bg-accent focus:ring-primary focus:ring-2 focus:outline-none",
+                                "hover:bg-accent focus:ring-primary dark:focus:ring-ring focus:ring-2 focus:outline-none",
                                 "disabled:pointer-events-none disabled:opacity-50",
                                 activeDropdown === "amount" && "bg-accent"
                             )}

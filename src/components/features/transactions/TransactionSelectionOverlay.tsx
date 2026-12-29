@@ -27,9 +27,9 @@ export interface TransactionSelectionOverlayProps {
 }
 
 const VISIBLE_OUTLINE =
-    "outline-2 -outline-offset-2 outline-[color-mix(in_oklch,var(--primary)_55%,transparent)]";
+    "outline-2 -outline-offset-2 outline-[color-mix(in_oklch,var(--primary)_55%,transparent)] dark:outline-ring";
 const MUTED_OUTLINE =
-    "outline-1 -outline-offset-1 outline-[color-mix(in_oklch,var(--primary)_30%,transparent)]";
+    "outline-1 -outline-offset-1 outline-[color-mix(in_oklch,var(--primary)_30%,transparent)] dark:outline-ring/55";
 
 function sameEdges(
     first: ReadonlyMap<number, ColumnEdges>,

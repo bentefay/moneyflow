@@ -3643,6 +3643,18 @@ test.describe("Transactions", () => {
                 });
             }
 
+            await test.step("dark filters and grid cells share one subdued focus colour", async () => {
+                const search = page.getByTestId("search-filter");
+                await search.focus();
+                const edge = await search.evaluate((el) => getComputedStyle(el).borderColor);
+                expect(edge).not.toBe(await search.evaluate((el) => getComputedStyle(el).color));
+                await accountCell.focus();
+                await expect(page.getByTestId("cell-selection-outline")).toHaveCSS(
+                    "outline-color",
+                    edge
+                );
+            });
+
             await page.emulateMedia({ colorScheme: "light" });
         });
 

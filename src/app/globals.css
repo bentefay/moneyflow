@@ -116,7 +116,7 @@
         --destructive: oklch(0.704 0.191 22.216);
         --border: oklch(1 0 0 / 10%);
         --input: oklch(1 0 0 / 15%);
-        --ring: oklch(0.551 0.027 264.364);
+        --ring: oklch(0.61 0.055 264);
         --chart-1: oklch(0.488 0.243 264.376);
         --chart-2: oklch(0.696 0.17 162.48);
         --chart-3: oklch(0.769 0.188 70.08);
@@ -145,11 +145,26 @@
     body {
         @apply bg-background text-foreground;
     }
+    /* Native fields share the dark focus treatment of Input, Textarea and Select.
+       Grid editors and command inputs own their focus at the container level. */
+    :where(input, textarea, select):not([data-slot]):focus-visible {
+        @variant dark {
+            @apply border-ring ring-ring/50 ring-[3px] outline-none;
+        }
+    }
     select:not(:disabled) {
         @apply cursor-pointer;
     }
     select:disabled {
         @apply cursor-not-allowed;
+    }
+}
+
+/* Transaction filters stay highlighted while their popup owns focus. */
+@utility filter-ring {
+    @apply ring-primary ring-2 outline-none;
+    @variant dark {
+        @apply border-ring ring-ring/50 ring-[3px];
     }
 }
 
