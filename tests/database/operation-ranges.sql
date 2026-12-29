@@ -4,13 +4,13 @@ SELECT plan(23);
 
 SELECT ok(NOT EXISTS (
     SELECT FROM (VALUES ('anon'),('authenticated'),('service_role')) AS r(role_name)
-    CROSS JOIN (VALUES ('public.vault_op_ranges'),('public.vault_op_peers')) AS t(table_name)
+    CROSS JOIN (VALUES ('public.vault_op_ranges'),('public.vault_peers')) AS t(table_name)
     WHERE has_any_column_privilege(role_name,table_name,'SELECT,INSERT,UPDATE,REFERENCES')
         OR has_table_privilege(role_name,table_name,'DELETE,TRUNCATE,TRIGGER,MAINTAIN')
         OR has_function_privilege(role_name,'public.store_vault_ops(uuid,text,jsonb)','EXECUTE')
 ), 'index and internal writer have no runtime grants');
 SELECT ok(NOT EXISTS (
-    SELECT FROM pg_publication_tables WHERE schemaname='public' AND tablename IN ('vault_op_ranges','vault_op_peers')
+    SELECT FROM pg_publication_tables WHERE schemaname='public' AND tablename IN ('vault_op_ranges','vault_peers')
 ), 'index metadata stays outside realtime');
 
 CREATE TEMP TABLE fixture AS SELECT public.create_vault_with_genesis(

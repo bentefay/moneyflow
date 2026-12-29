@@ -194,7 +194,8 @@ test("an archived snapshot skips the initial operation when the latest cache is 
         p_version: 2,
         p_key_version: keyVersion,
         p_encrypted_data: "aW52YWxpZA==",
-        p_version_vector: "AA==",
+        p_version_vector: "AQEC",
+        p_clock: { "1": 1 },
         p_hlc_timestamp: "2:0:fixture"
     });
     if (error || !saved) throw new Error("Could not replace fixture snapshot");

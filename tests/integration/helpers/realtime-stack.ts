@@ -396,7 +396,8 @@ export function cleanUpVaultFixtures(vaultIds: readonly string[]): void {
          SET LOCAL session_replication_role = replica;
          DELETE FROM public.realtime_grants WHERE vault_id IN (${list});
          DELETE FROM public.vault_op_ranges WHERE vault_id IN (${list});
-         DELETE FROM public.vault_op_peers WHERE vault_id IN (${list});
+         DELETE FROM public.vault_snapshot_versions WHERE vault_id IN (${list});
+         DELETE FROM public.vault_peers WHERE vault_id IN (${list});
          DELETE FROM public.vault_ops WHERE vault_id IN (${list});
          DELETE FROM public.vault_updates_legacy WHERE vault_id IN (${list});
          DELETE FROM public.vault_snapshots WHERE vault_id IN (${list});
@@ -413,26 +414,36 @@ export function countVaultFixtureRows(vaultIds: readonly string[]): {
     readonly operations: number;
     readonly ranges: number;
     readonly peers: number;
+    readonly snapshotVersions: number;
     readonly grants: number;
     readonly memberships: number;
 } {
     if (vaultIds.length === 0)
-        return { vaults: 0, operations: 0, ranges: 0, peers: 0, grants: 0, memberships: 0 };
+        return {
+            vaults: 0,
+            operations: 0,
+            ranges: 0,
+            peers: 0,
+            snapshotVersions: 0,
+            grants: 0,
+            memberships: 0
+        };
     const list = vaultIds.map((vaultId) => `'${vaultId}'::uuid`).join(", ");
     const counts = runSql(
         `SELECT (SELECT count(*) FROM public.vaults WHERE id IN (${list}))
              || '|' || (SELECT count(*) FROM public.vault_ops WHERE vault_id IN (${list}))
              || '|' || (SELECT count(*) FROM public.vault_op_ranges WHERE vault_id IN (${list}))
-             || '|' || (SELECT count(*) FROM public.vault_op_peers WHERE vault_id IN (${list}))
+             || '|' || (SELECT count(*) FROM public.vault_peers WHERE vault_id IN (${list}))
+             || '|' || (SELECT count(*) FROM public.vault_snapshot_versions WHERE vault_id IN (${list}))
              || '|' || (SELECT count(*) FROM public.realtime_grants WHERE vault_id IN (${list}))
              || '|' || (SELECT count(*) FROM public.vault_memberships WHERE vault_id IN (${list}));`
     )
         .trim()
         .split("|")
         .map(Number);
-    const [vaults, operations, ranges, peers, grants, memberships] = counts;
-    if (counts.length !== 6 || counts.some(Number.isNaN)) {
+    const [vaults, operations, ranges, peers, snapshotVersions, grants, memberships] = counts;
+    if (counts.length !== 7 || counts.some(Number.isNaN)) {
         throw new Error("Fixture row counts could not be read");
     }
-    return { vaults, operations, ranges, peers, grants, memberships };
+    return { vaults, operations, ranges, peers, snapshotVersions, grants, memberships };
 }

@@ -21,13 +21,7 @@ BEGIN
     IF (p_after_created_at IS NULL) <> (p_after_id IS NULL) OR p_limit IS NULL OR p_limit NOT BETWEEN 1 AND 1000 THEN
         RAISE EXCEPTION 'invalid operation page' USING ERRCODE = '22023';
     END IF;
-    IF jsonb_typeof(p_clock) IS DISTINCT FROM 'object' OR EXISTS (
-        SELECT FROM jsonb_each(p_clock) c
-        WHERE c.key !~ '^(0|[1-9][0-9]{0,19})$'
-           OR (length(c.key) = 20 AND c.key COLLATE "C" > '18446744073709551615')
-           OR jsonb_typeof(c.value) <> 'number' OR c.value::text !~ '^[0-9]+$'
-           OR c.value::numeric > 2147483647
-    ) THEN
+    IF NOT public.valid_loro_clock(p_clock) THEN
         RAISE EXCEPTION 'invalid operation clock' USING ERRCODE = '22023';
     END IF;
 
@@ -76,7 +70,7 @@ BEGIN
     RETURN QUERY
     WITH missing AS (
         SELECT DISTINCT hit.op_id
-        FROM public.vault_op_peers p
+        FROM public.vault_peers p
         CROSS JOIN LATERAL (
             SELECT r.op_id FROM public.vault_op_ranges r
             WHERE r.vault_id = p_vault_id AND r.peer_id = p.peer_id

@@ -31,9 +31,9 @@ SELECT is((SELECT pubkey_hash FROM public.resolve_session_delegation((SELECT del
     repeat('2',64), 'session key resolves to member');
 SELECT is_empty($$SELECT * FROM public.resolve_session_delegation((SELECT delegation_id FROM first_session),repeat('5',64))$$,
     'different signing key cannot use session');
-SELECT ok(public.save_vault_snapshot((SELECT id FROM fixture),repeat('2',64),'aHMwMTUtZW5jcnlwdGVkLXNuYXBzaG90','e30=',1,'clock',
+SELECT ok(public.save_vault_snapshot((SELECT id FROM fixture),repeat('2',64),'aHMwMTUtZW5jcnlwdGVkLXNuYXBzaG90','AQEC',1,'clock','{"1":1}',
     (SELECT delegation_id FROM first_session)) IS NOT NULL, 'member with delegated authority can save');
-SELECT ok(public.save_vault_snapshot((SELECT id FROM fixture),repeat('3',64),'aHMwMTUtZW5jcnlwdGVkLXNuYXBzaG90','e30=',1,'clock') IS NULL,
+SELECT ok(public.save_vault_snapshot((SELECT id FROM fixture),repeat('3',64),'aHMwMTUtZW5jcnlwdGVkLXNuYXBzaG90','AQEC',1,'clock','{"1":1}') IS NULL,
     'outsider cannot save');
 UPDATE public.session_delegations SET expires_at = clock_timestamp() + interval '30 seconds';
 CREATE TEMP TABLE realtime AS SELECT * FROM public.rotate_delegated_realtime_grant(
@@ -49,7 +49,7 @@ SELECT ok(NOT public.realtime_topic_send_allowed('vault:'||(SELECT id FROM fixtu
 SELECT ok(NOT public.revoke_session_delegation((SELECT delegation_id FROM first_session), repeat('1',64)), 'different principal cannot revoke session');
 SELECT ok(public.revoke_session_delegation((SELECT delegation_id FROM first_session), repeat('2',64)), 'principal can revoke session');
 SELECT ok(NOT public.realtime_grant_allows((SELECT id FROM fixture),'sync'), 'revoked delegation loses realtime');
-SELECT ok(public.save_vault_snapshot((SELECT id FROM fixture),repeat('2',64),'aHMwMTUtZW5jcnlwdGVkLXNuYXBzaG90','e30=',1,'clock',
+SELECT ok(public.save_vault_snapshot((SELECT id FROM fixture),repeat('2',64),'aHMwMTUtZW5jcnlwdGVkLXNuYXBzaG90','AQEC',1,'clock','{"1":1}',
     (SELECT delegation_id FROM first_session)) IS NULL, 'revoked delegation cannot save');
 
 CREATE TEMP TABLE second_session AS SELECT * FROM public.create_session_delegation(
@@ -77,15 +77,15 @@ SELECT is((SELECT key_history FROM public.vaults WHERE id=(SELECT id FROM fixtur
 SELECT is_empty('SELECT * FROM public.vault_invites','old invitations destroyed');
 SELECT is_empty('SELECT * FROM public.session_delegations','all delegated sessions destroyed');
 SELECT is_empty('SELECT * FROM public.realtime_grants','removal destroys independent grants before any rejoin');
-SELECT throws_ok($$SELECT public.save_vault_snapshot((SELECT id FROM fixture),repeat('1',64),'d3JhcHBlZA==','e30=',1,'clock')$$,
+SELECT throws_ok($$SELECT public.save_vault_snapshot((SELECT id FROM fixture),repeat('1',64),'d3JhcHBlZA==','AQEC',1,'clock','{"1":1}')$$,
     'PT409','vault key changed','old snapshot blocked');
 SELECT throws_ok($$SELECT public.append_vault_ops((SELECT id FROM fixture),repeat('1',64),'[]')$$,
     'PT409','vault key changed','old ops blocked');
 SELECT throws_ok($$SELECT public.create_session_delegation(repeat('1',64),(SELECT id FROM fixture),repeat('7',64),'d3JhcHBlZA==')$$,
     'PT409','vault key changed','stale delegation blocked');
-SELECT ok(public.save_vault_snapshot((SELECT id FROM fixture),repeat('1',64),'d3JhcHBlZA==','e30=',1,'clock',NULL,2) IS NOT NULL,
+SELECT ok(public.save_vault_snapshot((SELECT id FROM fixture),repeat('1',64),'d3JhcHBlZA==','AQEC',1,'clock','{"1":1}',NULL,2) IS NOT NULL,
     'new snapshot permitted');
-SELECT ok(public.save_vault_snapshot((SELECT id FROM fixture),repeat('2',64),'d3JhcHBlZA==','e30=',1,'clock',NULL,2) IS NULL,
+SELECT ok(public.save_vault_snapshot((SELECT id FROM fixture),repeat('2',64),'d3JhcHBlZA==','AQEC',1,'clock','{"1":1}',NULL,2) IS NULL,
     'removed member blocked');
 
 SELECT ok(to_regprocedure('public.create_session_delegation(text,uuid,text,text,integer)') IS NULL,

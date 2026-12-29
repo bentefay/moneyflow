@@ -39,6 +39,7 @@ import {
     replacePendingCiphertext,
     saveLocalSnapshot
 } from "./persistence";
+import { recoveryCeiling } from "./recovery-ceiling";
 import { PRIOR_SNAPSHOT_COUNT } from "./snapshot-retention";
 
 /** Ops count threshold for creating snapshot */
@@ -51,7 +52,19 @@ const LOCAL_CACHE_GRACE_MS = 250;
 const BASE64_BYTE_CHUNK_SIZE = 0x8000;
 
 class UnreadableVaultData extends Error {}
-class TrimmedHistory extends Error {}
+class TrimmedHistory extends Error {
+    constructor(
+        message: string,
+        readonly affectedUpdate?: string
+    ) {
+        super(message);
+    }
+}
+
+interface RecoveryUpdate {
+    encryptedData: string;
+    localPostEdit?: string;
+}
 
 interface OperationPage {
     type: "ops";
@@ -124,7 +137,11 @@ export interface SyncManagerOptions {
                 } | null>;
             };
             getRecoverySnapshot?: {
-                query: (input: { vaultId: string; index: number }) => Promise<{
+                query: (input: {
+                    vaultId: string;
+                    index: number;
+                    maxVersionVector?: string;
+                }) => Promise<{
                     encryptedData: string;
                     versionVector: string;
                 } | null>;
@@ -712,7 +729,7 @@ export class SyncManager {
 
         const pending = localUnpushed
             .sort((a, b) => a.created_at - b.created_at)
-            .map((op) => ({ encryptedData: op.encrypted_data }));
+            .map((op) => ({ encryptedData: op.encrypted_data, localPostEdit: op.version_vector }));
         this.durableUnpushedOps = pending.length > 0;
         if (!this.trpc && localSnapshot) await this.applySnapshot(localSnapshot.encrypted_data);
 
@@ -730,7 +747,7 @@ export class SyncManager {
                     await this.importUpdates(this.doc, pending);
                 } catch (error) {
                     if (!(error instanceof TrimmedHistory)) throw error;
-                    await this.reconstruct(pending);
+                    await this.reconstruct(pending, undefined, error.affectedUpdate);
                 } finally {
                     this.autoSyncEnabled = true;
                 }
@@ -791,18 +808,27 @@ export class SyncManager {
 
     /** Reconstruct off-screen. Never expose an incomplete lineage to the subscribed document. */
     private async reconstruct(
-        pending: readonly { encryptedData: string }[],
-        complete?: OperationPage
+        pending: readonly RecoveryUpdate[],
+        complete?: OperationPage,
+        affectedUpdate?: string
     ): Promise<void> {
         if (!this.trpc) throw new UnreadableVaultData("A complete vault history is unavailable");
         await this.awaitDurableEdits();
         if (this.disconnectRequested) return;
         const history = this.trpc.sync.getRecoverySnapshot;
         if (history) {
+            const affected = affectedUpdate
+                ? (pending.find((op) => op.encryptedData === affectedUpdate) ?? {
+                      encryptedData: affectedUpdate
+                  })
+                : pending[0];
+            const bound = affected && (await this.readRecoveryCeiling(affected));
+            // The server ranks matching snapshots first, then includes the remaining candidates.
+            const ranking = bound ? { maxVersionVector: bound } : {};
             for (let index = 0; index < PRIOR_SNAPSHOT_COUNT; index++) {
                 if (this.disconnectRequested) return;
                 const snapshot = await this.readUntilDisconnect(
-                    history.query({ vaultId: this.vaultId, index })
+                    history.query({ vaultId: this.vaultId, index, ...ranking })
                 );
                 if (this.disconnectRequested) return;
                 if (!snapshot) break;
@@ -856,6 +882,20 @@ export class SyncManager {
             await this.installRecovery(restored);
         } finally {
             if (this.doc !== restored) restored.free();
+        }
+    }
+
+    private async readRecoveryCeiling(op: RecoveryUpdate): Promise<string | undefined> {
+        try {
+            const bytes = await this.readWithHistory((key) => decryptUpdate(op, key));
+            try {
+                return recoveryCeiling(this.doc, bytes, op.localPostEdit);
+            } finally {
+                bytes.fill(0);
+            }
+        } catch {
+            // This optional lookup hint never replaces authenticated merge checks.
+            return undefined;
         }
     }
 
@@ -1034,15 +1074,15 @@ export class SyncManager {
                 if (this.disconnectRequested) return;
             }
             const result = target.importBatchDetailed(decrypted);
-            if (
-                target.isShallow() &&
-                result.blobs.some(
+            if (target.isShallow()) {
+                const trimmed = result.blobs.findIndex(
                     (blob) =>
                         blob.type === "failed" &&
                         blob.error.includes("Required history was trimmed")
-                )
-            )
-                throw new TrimmedHistory();
+                );
+                if (trimmed >= 0)
+                    throw new TrimmedHistory("Required history was trimmed", batch[trimmed]);
+            }
             if (result.blobs.some((blob) => blob.type !== "imported")) {
                 throw new UnreadableVaultData("Failed to import encrypted updates");
             }
@@ -1106,10 +1146,17 @@ export class SyncManager {
                 const pending = this.localPersistenceAvailable
                     ? await getUnpushedOps(this.vaultId)
                     : [];
-                await this.reconstruct([
-                    ...updates,
-                    ...pending.map((op) => ({ encryptedData: op.encrypted_data }))
-                ]);
+                await this.reconstruct(
+                    [
+                        ...updates,
+                        ...pending.map((op) => ({
+                            encryptedData: op.encrypted_data,
+                            localPostEdit: op.version_vector
+                        }))
+                    ],
+                    undefined,
+                    error.affectedUpdate
+                );
                 return;
             }
             if (error instanceof UnreadableVaultData) {

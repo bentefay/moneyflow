@@ -318,30 +318,6 @@ export type Database = {
                     }
                 ];
             };
-            vault_op_peers: {
-                Row: {
-                    peer_id: string;
-                    vault_id: string;
-                };
-                ComputedFields: never;
-                Insert: {
-                    peer_id: string;
-                    vault_id: string;
-                };
-                Update: {
-                    peer_id?: string;
-                    vault_id?: string;
-                };
-                Relationships: [
-                    {
-                        foreignKeyName: "vault_op_peers_vault_id_fkey";
-                        columns: ["vault_id"];
-                        isOneToOne: false;
-                        referencedRelation: "vaults";
-                        referencedColumns: ["id"];
-                    }
-                ];
-            };
             vault_op_ranges: {
                 Row: {
                     end_counter: number;
@@ -384,7 +360,7 @@ export type Database = {
                         foreignKeyName: "vault_op_ranges_vault_id_peer_id_fkey";
                         columns: ["vault_id", "peer_id"];
                         isOneToOne: false;
-                        referencedRelation: "vault_op_peers";
+                        referencedRelation: "vault_peers";
                         referencedColumns: ["vault_id", "peer_id"];
                     }
                 ];
@@ -434,33 +410,64 @@ export type Database = {
                     }
                 ];
             };
-            vault_snapshot_history: {
+            vault_peers: {
                 Row: {
-                    encrypted_data: string;
-                    id: number;
+                    peer_id: string;
                     vault_id: string;
-                    version_vector: string;
                 };
                 ComputedFields: never;
                 Insert: {
-                    encrypted_data: string;
-                    id?: never;
+                    peer_id: string;
                     vault_id: string;
-                    version_vector: string;
                 };
                 Update: {
-                    encrypted_data?: string;
-                    id?: never;
+                    peer_id?: string;
                     vault_id?: string;
-                    version_vector?: string;
                 };
                 Relationships: [
                     {
-                        foreignKeyName: "vault_snapshot_history_vault_id_fkey";
+                        foreignKeyName: "vault_peers_vault_id_fkey";
                         columns: ["vault_id"];
                         isOneToOne: false;
                         referencedRelation: "vaults";
                         referencedColumns: ["id"];
+                    }
+                ];
+            };
+            vault_snapshot_versions: {
+                Row: {
+                    counter: number;
+                    peer_id: string;
+                    snapshot_id: string;
+                    vault_id: string;
+                };
+                ComputedFields: never;
+                Insert: {
+                    counter: number;
+                    peer_id: string;
+                    snapshot_id: string;
+                    vault_id: string;
+                };
+                Update: {
+                    counter?: number;
+                    peer_id?: string;
+                    snapshot_id?: string;
+                    vault_id?: string;
+                };
+                Relationships: [
+                    {
+                        foreignKeyName: "vault_snapshot_versions_vault_id_peer_id_fkey";
+                        columns: ["vault_id", "peer_id"];
+                        isOneToOne: false;
+                        referencedRelation: "vault_peers";
+                        referencedColumns: ["vault_id", "peer_id"];
+                    },
+                    {
+                        foreignKeyName: "vault_snapshot_versions_vault_id_snapshot_id_fkey";
+                        columns: ["vault_id", "snapshot_id"];
+                        isOneToOne: false;
+                        referencedRelation: "vault_snapshots";
+                        referencedColumns: ["vault_id", "id"];
                     }
                 ];
             };
@@ -470,6 +477,7 @@ export type Database = {
                     encrypted_data: string;
                     hlc_timestamp: string;
                     id: string;
+                    revision: number;
                     updated_at: string | null;
                     vault_id: string;
                     version: number;
@@ -481,6 +489,7 @@ export type Database = {
                     encrypted_data: string;
                     hlc_timestamp: string;
                     id?: string;
+                    revision: number;
                     updated_at?: string | null;
                     vault_id: string;
                     version: number;
@@ -491,6 +500,7 @@ export type Database = {
                     encrypted_data?: string;
                     hlc_timestamp?: string;
                     id?: string;
+                    revision?: number;
                     updated_at?: string | null;
                     vault_id?: string;
                     version?: number;
@@ -500,7 +510,7 @@ export type Database = {
                     {
                         foreignKeyName: "vault_snapshots_vault_id_fkey";
                         columns: ["vault_id"];
-                        isOneToOne: true;
+                        isOneToOne: false;
                         referencedRelation: "vaults";
                         referencedColumns: ["id"];
                     }
@@ -789,6 +799,7 @@ export type Database = {
                     p_delegation_id?: string;
                     p_include_data?: boolean;
                     p_index?: number;
+                    p_max_clock?: Json;
                     p_pubkey_hash: string;
                     p_vault_id: string;
                 };
@@ -970,6 +981,7 @@ export type Database = {
             };
             save_vault_snapshot: {
                 Args: {
+                    p_clock: Json;
                     p_delegation_id?: string;
                     p_encrypted_data: string;
                     p_hlc_timestamp: string;
@@ -989,6 +1001,7 @@ export type Database = {
                 Args: { p_author: string; p_ops: Json; p_vault_id: string };
                 Returns: string[];
             };
+            valid_loro_clock: { Args: { p_clock: Json }; Returns: boolean };
         };
         Enums: {
             [_ in never]: never;

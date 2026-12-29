@@ -1,18 +1,6 @@
 /**
- * Sync Router
- *
- * Handles CRDT synchronization with the new vault persistence architecture.
- *
- * New architecture (Phase 6a):
- * - vault_ops: ALL ops stored forever (server source of truth)
- * - vault_snapshots: latest shallow snapshot per vault (fast cold start)
- * - vault_snapshot_history: four prior encrypted snapshots for exceptional recovery
- * - Server decides whether to return ops or tell client to use snapshot
- * - Client creates snapshots (server can't decrypt)
- *
- * Schema:
- * - vault_ops: id, vault_id, version_vector, encrypted_data, author_pubkey_hash, created_at
- * - vault_snapshots: id, vault_id, version_vector, encrypted_data, updated_at (unique per vault)
+ * The immutable log is the source of truth. The newest of five encrypted snapshots
+ * accelerates cold starts. Earlier snapshots can help recover concurrent offline edits.
  */
 
 import { TRPCError } from "@trpc/server";
@@ -82,11 +70,13 @@ async function readSnapshot(
     supabase: SyncClient,
     scope: SyncScope,
     index: number,
-    includeData: boolean
+    includeData: boolean,
+    maxVersionVector?: string
 ) {
     const { data, error } = await supabase
         .rpc("read_sync_snapshot", {
             ...scope,
+            ...(maxVersionVector ? { p_max_clock: readClock(maxVersionVector) } : {}),
             p_index: index,
             p_include_data: includeData
         })
@@ -146,7 +136,12 @@ async function saveAuthorizedSnapshot(
     input: SaveSnapshotInput
 ) {
     const supabase = await createSupabaseClient();
+    const clock = readClock(input.versionVector);
+    if (!Object.keys(clock).length) {
+        throw new TRPCError({ code: "BAD_REQUEST", message: "Invalid snapshot version" });
+    }
     const { data, error } = await supabase.rpc("save_vault_snapshot", {
+        p_clock: clock,
         p_pubkey_hash: pubkeyHash,
         p_delegation_id: delegationId,
         p_key_version: input.keyVersion,
@@ -208,7 +203,8 @@ export const syncRouter = router({
                 supabase,
                 readScope(ctx, input.vaultId),
                 input.index,
-                true
+                true,
+                input.maxVersionVector
             );
             if (!data) return null;
             return { encryptedData: data.encrypted_data, versionVector: data.version_vector };
@@ -221,9 +217,7 @@ export const syncRouter = router({
         const scope = readScope(ctx, input.vaultId);
 
         if (!input.hasUnpushed && input.versionVector === EMPTY_ENCODED_VERSION_VECTOR) {
-            const bootstrap =
-                (await readSnapshot(supabase, scope, -1, false)) ??
-                (await readSnapshot(supabase, scope, 0, false));
+            const bootstrap = await readSnapshot(supabase, scope, -1, false);
             if (bootstrap) {
                 return {
                     type: "use_snapshot" as const,
@@ -280,8 +274,6 @@ export const syncRouter = router({
 
     /**
      * Push a new snapshot (client creates when threshold exceeded).
-     *
-     * Uses UPSERT since there's only one snapshot per vault.
      */
     pushSnapshot: protectedProcedure.input(pushSnapshotInput).mutation(async ({ ctx, input }) => {
         await saveAuthorizedSnapshot(ctx.pubkeyHash, ctx.delegation?.id, {

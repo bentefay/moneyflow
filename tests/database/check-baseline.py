@@ -52,6 +52,37 @@ def assert_tap(database, filename):
     print(f"{filename}: {passed} assertions passed")
 
 
+def assert_concurrent_snapshot_retention(database):
+    """Concurrent writers must leave five ordered snapshots with their own counters."""
+    vault_id = uuid.UUID(sql(database, """
+        SELECT public.create_vault_for_owner(repeat('1',64),'d3JhcHBlZA==','cHVibGlj');
+    """).strip())
+
+    def save_snapshot(number):
+        sql(database, f"""
+            BEGIN;
+            SET LOCAL ROLE service_role;
+            SELECT public.save_vault_snapshot(
+                '{vault_id}',repeat('1',64),encode(convert_to('test-{number}','UTF8'),'base64'),
+                'vector-{number}',{number},'clock',jsonb_build_object('1',{number}));
+            SELECT pg_sleep(0.05);
+            COMMIT;
+        """)
+
+    with ThreadPoolExecutor(max_workers=4) as connections:
+        list(connections.map(save_snapshot, range(1, 9)))
+    result = sql(database, f"""
+        SELECT count(*), min(s.revision), max(s.revision), count(DISTINCT s.revision),
+               count(*) FILTER (WHERE v.counter = s.version)
+        FROM public.vault_snapshots s
+        LEFT JOIN public.vault_snapshot_versions v ON v.snapshot_id=s.id
+        WHERE s.vault_id='{vault_id}';
+    """).strip()
+    if result != "5|4|8|5|5":
+        raise RuntimeError("Concurrent saves must retain five snapshots with matching counters")
+    print("Concurrent snapshot writes: five distinct snapshots and matching counters")
+
+
 def assert_single_invite_winner(database):
     """Race two distinct identities on a fresh synthetic vault in the disposable database."""
     vault_id = uuid.UUID(sql(database, """
@@ -185,6 +216,7 @@ def main():
             assert_tap(fresh, "operation-ranges.sql")
             assert_tap(fresh, "runtime-defaults.sql")
             assert_single_invite_winner(fresh)
+            assert_concurrent_snapshot_retention(fresh)
     finally:
         for database in reversed(created):
             command("docker", "exec", CONTAINER, "dropdb", "-w", "-U", "postgres", database)

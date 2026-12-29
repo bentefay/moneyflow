@@ -26,7 +26,7 @@ INSERT INTO public.vault_invites(vault_id, invite_pubkey, redemption_pubkey, enc
     SELECT id,'fixture','fixture','fixture','member',repeat('1',64),now()+interval '1 day' FROM fixture WHERE n=1;
 SELECT ok(NOT EXISTS (
     SELECT FROM (VALUES ('vaults'),('vault_memberships'),('vault_invites'),('vault_ops'),
-        ('vault_snapshots'),('vault_snapshot_history')) AS t(name)
+        ('vault_snapshots'),('vault_snapshot_versions')) AS t(name)
     WHERE has_any_column_privilege('service_role','public.'||name,'SELECT')
 ), 'no direct service reads of vault data or metadata');
 SELECT ok(NOT EXISTS (

@@ -5,7 +5,7 @@ CREATE TABLE public.vault_op_ranges (
     start_counter integer NOT NULL CHECK (start_counter >= 0),
     end_counter integer NOT NULL CHECK (end_counter > start_counter),
     PRIMARY KEY (op_id, peer_id),
-    FOREIGN KEY (vault_id, peer_id) REFERENCES public.vault_op_peers(vault_id, peer_id) ON DELETE RESTRICT
+    FOREIGN KEY (vault_id, peer_id) REFERENCES public.vault_peers(vault_id, peer_id) ON DELETE RESTRICT
 );
 ALTER TABLE public.vault_op_ranges ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.vault_op_ranges FORCE ROW LEVEL SECURITY;

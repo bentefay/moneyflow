@@ -27,10 +27,14 @@ description:
 ## Historical recovery
 
 - Keep five encrypted snapshots per vault at most, including the current one and four previous
-  versions. Only the database trigger writes history. Browser roles have no direct access.
-- During recovery, try earlier snapshots newest first. Import each into a separate document and use
-  its actual version to request missing changes. Include pending local changes and require causal
-  closure before using a replacement.
+  versions. The scoped save function retains five rows in `vault_snapshots` and atomically writes
+  the per-peer counters in `vault_snapshot_versions`. Both operation ranges and snapshot counters
+  reference `vault_peers`. Browser roles have no direct access.
+- A known pre-edit clock can prioritize candidate snapshots. The advertised counters are hints only.
+  Always verify the decrypted document can merge the pending and remote updates.
+- During recovery, try likely matches first, newest first within each group. Import each into a
+  separate document and use its actual version to request missing changes. Include pending local
+  changes and require causal closure before using a replacement.
 - Fall back to the complete verified log if no compatible snapshot remains. Never treat a transport
   error or denied session as authorization for a bulk recovery.
 

@@ -3,6 +3,7 @@ import { LoroDoc } from "loro-crdt";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import {
+    bytesToBase64,
     createEncryptedSnapshot,
     createEncryptedShallowSnapshot,
     createEncryptedUpdate,
@@ -29,7 +30,7 @@ afterEach(async () => {
     await closeDB();
 });
 
-async function fixture() {
+async function fixture(newServerPeer = false) {
     const vaultId = crypto.randomUUID();
     const oldKey = new Uint8Array(32).fill(1);
     const currentKey = new Uint8Array(32).fill(2);
@@ -40,6 +41,7 @@ async function fixture() {
     const previous = await createEncryptedShallowSnapshot(base, oldKey, 1);
     const offline = base.fork();
     const from = base.version();
+    if (newServerPeer) base.setPeerId("123");
     base.getMap("edits").set("server", 2);
     base.commit();
     const latest = await createEncryptedUpdate(base, currentKey, 1, from);
@@ -83,13 +85,13 @@ async function fixture() {
             encrypted_data: encryptedData,
             version_vector: "ignored"
         });
-    const queue = async () =>
+    const queue = async (version = bytesToBase64(offline.version().encode())) =>
         appendOp({
             vault_id: vaultId,
             id: "unsynced",
             encrypted_data: pending.encryptedData,
             ranges: pending.ranges,
-            version_vector: "unsynced",
+            version_vector: version,
             key_version: 1
         });
     return {
@@ -332,6 +334,107 @@ describe("historical snapshot recovery", () => {
         return query;
     }
 
+    it.each([false, true])(
+        "checks the queued edit clock when dependencies were trimmed, stale clock %s",
+        async (stale) => {
+            const f = await fixture();
+            f.base.getMap("edits").set("server", 4);
+            f.base.commit();
+            const deeper = await createEncryptedShallowSnapshot(f.base, f.currentKey, 1);
+            const full = await createEncryptedUpdate(f.base, f.currentKey, 1);
+            await f.local(deeper.encryptedData);
+            await f.queue(stale ? deeper.metadata.versionVector : undefined);
+            const history = withHistory(f, [f.previous.encryptedData]);
+            f.query.mockResolvedValueOnce({
+                type: "ops",
+                ops: [{ ...f.log.ops[0], encryptedData: full.encryptedData }],
+                hasGenesis: true
+            });
+            const manager = new SyncManager(f.options);
+            try {
+                await manager.initialize();
+                expect(history).toHaveBeenCalledExactlyOnceWith({
+                    vaultId: f.vaultId,
+                    index: 0,
+                    ...(stale ? {} : { maxVersionVector: f.previous.metadata.versionVector })
+                });
+                expect(manager.document.getMap("edits").toJSON()).toEqual({
+                    base: 1,
+                    server: 4,
+                    offline: 3
+                });
+            } finally {
+                await manager.disconnect();
+            }
+        }
+    );
+
+    it("stops on access denial even when a filter was used", async () => {
+        const f = await fixture();
+        await f.local(f.shallow.encryptedData);
+        await f.queue();
+        const history = withHistory(f, [f.previous.encryptedData]).mockRejectedValueOnce(
+            Object.assign(new Error("Denied"), { data: { code: "FORBIDDEN" } })
+        );
+        const manager = new SyncManager(f.options);
+        try {
+            await expect(manager.initialize()).rejects.toThrow("Denied");
+            expect(history).toHaveBeenCalledOnce();
+            expect(f.query).not.toHaveBeenCalled();
+        } finally {
+            await manager.disconnect();
+        }
+    });
+
+    it("propagates a failed ranked read without restarting the download", async () => {
+        const f = await fixture();
+        await f.local(f.shallow.encryptedData);
+        await f.queue();
+        const history = withHistory(f, [f.previous.encryptedData]).mockRejectedValueOnce(
+            new Error("Unavailable")
+        );
+        const manager = new SyncManager(f.options);
+        try {
+            await expect(manager.initialize()).rejects.toThrow("Unavailable");
+            expect(history).toHaveBeenCalledOnce();
+            expect(f.query).not.toHaveBeenCalled();
+        } finally {
+            await manager.disconnect();
+        }
+    });
+
+    it.each([0, 4])(
+        "downloads each ranked candidate once before replay with %i candidates",
+        async (count) => {
+            const f = await fixture();
+            await f.local(f.shallow.encryptedData);
+            await f.queue();
+            const history = withHistory(
+                f,
+                Array.from({ length: count }, (_, i) => `invalid-${i}`)
+            );
+            f.query.mockResolvedValueOnce(f.log);
+            const manager = new SyncManager(f.options);
+            try {
+                await manager.initialize();
+                expect(history.mock.calls.map(([input]) => input)).toEqual(
+                    Array.from({ length: count || 1 }, (_, index) => ({
+                        vaultId: f.vaultId,
+                        index,
+                        maxVersionVector: f.previous.metadata.versionVector
+                    }))
+                );
+                expect(manager.document.getMap("edits").toJSON()).toEqual({
+                    base: 1,
+                    server: 2,
+                    offline: 3
+                });
+            } finally {
+                await manager.disconnect();
+            }
+        }
+    );
+
     it("uses the first compatible key-rotated snapshot and actual vector before merging queued edits", async () => {
         const f = await fixture();
         await f.local(f.shallow.encryptedData);
@@ -348,6 +451,11 @@ describe("historical snapshot recovery", () => {
         const manager = new SyncManager(f.options);
         try {
             await manager.initialize();
+            expect(history).toHaveBeenCalledWith({
+                vaultId: f.vaultId,
+                index: 0,
+                maxVersionVector: f.previous.metadata.versionVector
+            });
             expect(history.mock.calls.map(([input]) => input.index)).toEqual([0, 1, 2, 3]);
             expect(f.query).toHaveBeenNthCalledWith(2, {
                 vaultId: f.vaultId,
@@ -423,7 +531,7 @@ describe("historical snapshot recovery", () => {
     });
 
     it("retains mounted edits while caching a recovered prior snapshot for the next unlock", async () => {
-        const f = await fixture();
+        const f = await fixture(true);
         await f.local(f.shallow.encryptedData);
         const history = withHistory(f, [f.previous.encryptedData]);
         const manager = new SyncManager(f.options);
@@ -444,6 +552,11 @@ describe("historical snapshot recovery", () => {
                     return { type: "ops", hasGenesis: false, ops: [f.log.ops[0], concurrent] };
                 });
             await expect(manager.forceSync()).rejects.toThrow("Reload required");
+            expect(history).toHaveBeenCalledWith({
+                vaultId: f.vaultId,
+                index: 0,
+                maxVersionVector: f.previous.metadata.versionVector
+            });
             expect(manager.document).toBe(live);
             expect(manager.state).toBe("error");
             expect(history).toHaveBeenCalledOnce();

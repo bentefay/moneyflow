@@ -5,7 +5,7 @@
  *
  * New architecture:
  * - vault_ops: stores ALL ops forever (server source of truth)
- * - vault_snapshots: latest shallow snapshot per vault (fast cold start)
+ * - vault_snapshots: up to five encrypted snapshots per vault
  * - Version vectors used instead of integer versions
  */
 
@@ -49,6 +49,7 @@ export const getSnapshotInput = z.object({
 });
 
 export const getRecoverySnapshotInput = getSnapshotInput.extend({
+    maxVersionVector: versionVectorSchema.optional(),
     index: z
         .number()
         .int()

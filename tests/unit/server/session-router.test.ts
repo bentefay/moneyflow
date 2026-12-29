@@ -196,13 +196,30 @@ describe("signed vault delegations", () => {
         await expect(caller.vault.list()).rejects.toMatchObject({ code: "UNAUTHORIZED" });
         expect(from).not.toHaveBeenCalled();
     });
+    it.each(["e30=", "AA=="])(
+        "rejects empty or invalid snapshot clock %s",
+        async (versionVector) => {
+            const input = { vaultId, keyVersion: 3, encryptedData: wrapper, versionVector };
+            const { caller } = await signedContext("sync.pushSnapshot", input);
+            await expect(caller.sync.pushSnapshot(input)).rejects.toMatchObject({
+                code: "BAD_REQUEST"
+            });
+            expect(rpc).not.toHaveBeenCalledWith("save_vault_snapshot", expect.anything());
+        }
+    );
     it("propagates delegation to the transactional snapshot guard", async () => {
-        const input = { vaultId, keyVersion: 3, encryptedData: wrapper, versionVector: "e30=" };
+        const input = {
+            vaultId,
+            keyVersion: 3,
+            encryptedData: wrapper,
+            versionVector: vector("18446744073709551614", 7)
+        };
         const { caller } = await signedContext("sync.pushSnapshot", input);
         await expect(caller.sync.pushSnapshot(input)).resolves.toEqual({ success: true });
         expect(rpc).toHaveBeenCalledWith(
             "save_vault_snapshot",
             expect.objectContaining({
+                p_clock: { "18446744073709551614": 7 },
                 p_key_version: 3,
                 p_pubkey_hash: principal,
                 p_vault_id: vaultId,
@@ -490,6 +507,18 @@ describe("atomic vault initialization", () => {
 });
 
 describe("vault recovery snapshots", () => {
+    it("passes a recovery ceiling without losing 64-bit peer IDs", async () => {
+        const input = { vaultId, index: 0, maxVersionVector: vector("18446744073709551614", 42) };
+        const { caller } = await signedContext("sync.getRecoverySnapshot", input);
+        mockSyncReads(() => null);
+        await expect(caller.sync.getRecoverySnapshot(input)).resolves.toBeNull();
+        expect(rpc).toHaveBeenCalledWith("read_sync_snapshot", {
+            ...syncScope,
+            p_index: 0,
+            p_include_data: true,
+            p_max_clock: { "18446744073709551614": 42 }
+        });
+    });
     it("scopes a delegated read to one live membership and returns only ciphertext and vector", async () => {
         const input = { vaultId, index: 3 };
         const { caller } = await signedContext("sync.getRecoverySnapshot", input);
@@ -528,12 +557,13 @@ describe("vault recovery snapshots", () => {
         await expect(caller.sync.getRecoverySnapshot(input)).rejects.toThrow();
         expect(from).not.toHaveBeenCalled();
     });
-    it("avoids sending the full log when only a prior snapshot remains", async () => {
+    it("bootstraps from the newest retained snapshot without reading the log", async () => {
         const input = { vaultId, versionVector: "AA==", hasUnpushed: false };
         const { caller } = await signedContext("sync.getUpdates", input);
         mockSyncReads(({ p_index, p_include_data }) => {
             expect(p_include_data).toBe(false);
-            return p_index === 0 ? { version_vector: "prior" } : null;
+            expect(p_index).toBe(-1);
+            return { version_vector: "prior" };
         });
         await expect(caller.sync.getUpdates(input)).resolves.toEqual({
             type: "use_snapshot",

@@ -34,7 +34,7 @@ BEGIN
     )
     SELECT coalesce(array_agg(id), '{}'::uuid[]) INTO inserted_ids FROM inserted;
 
-    INSERT INTO public.vault_op_peers (vault_id, peer_id)
+    INSERT INTO public.vault_peers (vault_id, peer_id)
         SELECT DISTINCT p_vault_id, r->>'peerId'
         FROM jsonb_to_recordset(p_ops) AS i(id uuid, ranges jsonb)
         JOIN unnest(inserted_ids) AS added(id) USING (id)
