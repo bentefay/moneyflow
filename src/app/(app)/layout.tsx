@@ -8,7 +8,7 @@
  *
  * Features:
  * - Collapsible sidebar on desktop (md+)
- * - Collapsed mode shows vault icon and sync status with tooltips
+ * - Collapsed navigation opens over the page on hover or keyboard focus
  * - Mobile (<md) shows top bar with hamburger menu opening a full-screen drawer
  */
 
@@ -31,12 +31,11 @@ import {
 import Image from "next/image";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useCallback, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import {
     CommandRegistryProvider,
     GlobalCommands,
-    ShortcutTooltip,
     useCommandSurfaces,
     useShortcutPlatform
 } from "@/components/features/commands";
@@ -56,7 +55,6 @@ import { Button } from "@/components/ui/button";
 import { Kbd } from "@/components/ui/kbd";
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { SyncStatus } from "@/components/ui/sync-status";
-import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { useActiveVault } from "@/hooks/use-active-vault";
 import { SyncStatusProvider, usePollUnsavedChanges, useSyncStatus } from "@/hooks/use-sync-status";
 import { AuthGuard } from "@/lib/auth";
@@ -128,6 +126,21 @@ function AppLayoutContent({
 }) {
     const router = useRouter();
     const [isCollapsed, setIsCollapsed] = useState(false);
+    const [previewOpen, setPreviewOpen] = useState(false);
+    const compact = isCollapsed && !previewOpen;
+    const expandButton = useRef<HTMLButtonElement>(null);
+    useEffect(() => {
+        if (!previewOpen) return;
+        const dismiss = (event: KeyboardEvent) => {
+            if (event.key !== "Escape" || event.defaultPrevented) return;
+            const button = expandButton.current;
+            if (button?.closest("aside")?.contains(document.activeElement)) button.focus();
+            setPreviewOpen(false);
+        };
+        document.addEventListener("keydown", dismiss);
+        return () => document.removeEventListener("keydown", dismiss);
+    }, [previewOpen]);
+
     const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
     const { activeVault } = useActiveVault();
 
@@ -179,8 +192,8 @@ function AppLayoutContent({
         router.replace("/unlock");
     };
 
-    // Close mobile menu on navigation
-    const handleMobileNavClick = () => {
+    const handleNavClick = () => {
+        setPreviewOpen(false);
         setIsMobileMenuOpen(false);
     };
 
@@ -193,17 +206,14 @@ function AppLayoutContent({
                     <NavLink
                         key={item.href}
                         item={item}
-                        isCollapsed={!isMobile && isCollapsed}
-                        onClick={isMobile ? handleMobileNavClick : undefined}
+                        isCollapsed={!isMobile && compact}
+                        onClick={handleNavClick}
                     />
                 ))}
             </nav>
 
             <div className="p-2 pt-0">
-                <CommandPaletteButton
-                    isCollapsed={!isMobile && isCollapsed}
-                    onClick={isMobile ? handleMobileNavClick : undefined}
-                />
+                <CommandPaletteButton isCollapsed={!isMobile && compact} onClick={handleNavClick} />
             </div>
 
             {/* Bottom Navigation */}
@@ -212,20 +222,21 @@ function AppLayoutContent({
                     <NavLink
                         key={item.href}
                         item={item}
-                        isCollapsed={!isMobile && isCollapsed}
-                        onClick={isMobile ? handleMobileNavClick : undefined}
+                        isCollapsed={!isMobile && compact}
+                        onClick={handleNavClick}
                     />
                 ))}
                 <Button
                     variant="ghost"
+                    aria-label="Lock"
                     onClick={handleLogout}
                     className={cn(
                         "text-muted-foreground hover:text-accent-foreground w-full min-w-0 justify-start overflow-hidden font-medium max-md:min-h-[44px]",
-                        !isMobile && isCollapsed && "justify-center"
+                        !isMobile && compact && "justify-center"
                     )}
                 >
                     <LogOut className="h-4 w-4 shrink-0" />
-                    {(isMobile || !isCollapsed) && (
+                    {(isMobile || !compact) && (
                         <span className="min-w-0 overflow-hidden whitespace-nowrap">Lock</span>
                     )}
                 </Button>
@@ -299,72 +310,67 @@ function AppLayoutContent({
             </Sheet>
 
             {/* Desktop Sidebar */}
-            <aside
+            <div
                 className={cn(
-                    "bg-card hidden flex-col overflow-y-auto border-r transition-all duration-300 md:flex",
+                    "relative hidden shrink-0 transition-[width] duration-300 motion-reduce:transition-none md:block",
                     isCollapsed ? "w-16" : "w-64"
                 )}
             >
-                {/* Logo & Collapse Toggle */}
-                <div className="flex h-12 shrink-0 items-center justify-between border-b px-3">
-                    {!isCollapsed && (
-                        <Link
-                            href="/transactions"
-                            className="inline-flex items-center gap-1.5 text-lg font-semibold whitespace-nowrap"
-                        >
-                            <Image src="/icon.svg" alt="" width={22} height={22} />
-                            MoneyTag
-                        </Link>
+                <aside
+                    className={cn(
+                        "bg-card absolute inset-y-0 left-0 flex w-full flex-col overflow-x-hidden overflow-y-auto border-r",
+                        previewOpen && "z-40 w-64 shadow-xl"
                     )}
-                    {!isCollapsed && <UndoControls className="ml-auto" />}
-                    <Tooltip>
-                        <TooltipTrigger asChild>
-                            <Button
-                                variant="ghost"
-                                size="icon-sm"
-                                onClick={() => setIsCollapsed(!isCollapsed)}
-                                aria-label={isCollapsed ? "Expand sidebar" : "Collapse sidebar"}
-                                className="shrink-0"
+                    onPointerEnter={(event) => {
+                        if (isCollapsed && event.pointerType !== "touch") setPreviewOpen(true);
+                    }}
+                    onPointerLeave={(event) => {
+                        if (!event.currentTarget.querySelector(":focus-visible"))
+                            setPreviewOpen(false);
+                    }}
+                    onFocus={(event) => {
+                        if (isCollapsed && event.target.matches(":focus-visible"))
+                            setPreviewOpen(true);
+                    }}
+                    onBlur={(event) => {
+                        if (!event.currentTarget.contains(event.relatedTarget))
+                            setPreviewOpen(false);
+                    }}
+                >
+                    <div className="flex h-12 shrink-0 items-center justify-between gap-1 border-b px-3">
+                        {!compact && (
+                            <Link
+                                href="/transactions"
+                                onClick={handleNavClick}
+                                className="inline-flex items-center gap-1.5 text-lg font-semibold whitespace-nowrap"
                             >
-                                {isCollapsed ? (
-                                    <ChevronRight className="h-4 w-4" />
-                                ) : (
-                                    <ChevronLeft className="h-4 w-4" />
-                                )}
-                            </Button>
-                        </TooltipTrigger>
-                        {isCollapsed && (
-                            <TooltipContent side="right">Expand sidebar</TooltipContent>
+                                <Image src="/icon.svg" alt="" width={22} height={22} />
+                                MoneyTag
+                            </Link>
                         )}
-                    </Tooltip>
-                </div>
-
-                {/* Vault Selector & Status - Collapsed Mode */}
-                {isCollapsed && (
-                    <div className="flex flex-col items-center gap-2 border-b py-3">
-                        <VaultSelector
-                            vaults={vaultOptions}
-                            currentVaultName={currentVaultName}
-                            isLoading={isVaultsLoading}
-                            iconMode
-                        />
-                        <SyncStatus
-                            className="-mt-3"
-                            state={syncState}
-                            hasUnsavedChanges={hasUnsavedChanges}
-                            iconMode
-                            showLabel={false}
-                        />
-                        <UndoControls className="flex-col" />
+                        {!compact && <UndoControls className="ml-auto" />}
+                        <Button
+                            ref={expandButton}
+                            variant="ghost"
+                            size="icon-sm"
+                            onClick={() => {
+                                setPreviewOpen(false);
+                                setIsCollapsed(!isCollapsed);
+                            }}
+                            aria-label={isCollapsed ? "Expand sidebar" : "Collapse sidebar"}
+                            className={cn("shrink-0", isCollapsed && "order-first")}
+                        >
+                            {isCollapsed ? <ChevronRight /> : <ChevronLeft />}
+                        </Button>
                     </div>
-                )}
 
-                {/* Vault Selector & Status - Expanded Mode */}
-                {!isCollapsed && (
-                    <div className="flex min-w-0 flex-col items-stretch border-b p-3">
+                    <div className="flex min-w-0 shrink-0 flex-col items-stretch border-b p-3">
                         <VaultSelector
                             classNames={{
-                                button: "w-full min-w-0 overflow-hidden whitespace-nowrap"
+                                button: cn(
+                                    "h-[42px] w-full min-w-0 overflow-hidden whitespace-nowrap",
+                                    compact && "px-1.5"
+                                )
                             }}
                             className="min-w-0"
                             vaults={vaultOptions}
@@ -372,22 +378,27 @@ function AppLayoutContent({
                             isLoading={isVaultsLoading}
                             showAvatar
                         />
-                        <div className="border-border bg-muted ml-1 flex max-w-full min-w-0 items-center justify-between gap-4 self-start overflow-hidden rounded-b-lg border py-1 pr-4 pl-2 whitespace-nowrap">
+                        <div
+                            className={cn(
+                                "border-border bg-muted flex h-9 max-w-full min-w-0 items-center justify-between gap-4 self-start overflow-hidden rounded-b-lg border py-1 whitespace-nowrap",
+                                compact ? "w-full justify-center" : "ml-1 pr-4 pl-2"
+                            )}
+                        >
                             <SyncStatus
                                 state={syncState}
                                 hasUnsavedChanges={hasUnsavedChanges}
                                 iconMode
-                                showLabel
+                                showLabel={!compact}
                             />
-                            {isConnected && presentUsers.length > 0 && (
+                            {!compact && isConnected && presentUsers.length > 0 && (
                                 <PresenceAvatarGroup users={presentUsers} size="sm" />
                             )}
                         </div>
                     </div>
-                )}
 
-                {navigationContent(false)}
-            </aside>
+                    {navigationContent(false)}
+                </aside>
+            </div>
 
             {/* Main Content Area - allows vertical scrolling for non-virtualized pages */}
             <main className="flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto">
@@ -414,7 +425,7 @@ function CommandPaletteButton({
     const platform = useShortcutPlatform();
     const shortcut = formatBinding(GLOBAL_COMMANDS.commandPalette.shortcut.keys[0], platform);
 
-    const button = (
+    return (
         <Button
             variant="ghost"
             onClick={() => {
@@ -438,16 +449,6 @@ function CommandPaletteButton({
             )}
         </Button>
     );
-
-    return (
-        <ShortcutTooltip
-            label="Commands"
-            shortcut={GLOBAL_COMMANDS.commandPalette.shortcut}
-            side="right"
-        >
-            {button}
-        </ShortcutTooltip>
-    );
 }
 
 function NavLink({
@@ -463,14 +464,14 @@ function NavLink({
     const Icon = item.icon;
     const isActive = pathname === item.href || pathname.startsWith(`${item.href}/`);
 
-    const link = (
+    return (
         <Link
             href={item.href}
             aria-current={isActive ? "page" : undefined}
             aria-label={item.label}
             onClick={onClick}
             className={cn(
-                "hover:bg-accent hover:text-accent-foreground flex min-w-0 items-center gap-3 overflow-hidden rounded-md px-3 py-2 text-sm whitespace-nowrap max-md:min-h-[44px]",
+                "hover:bg-accent hover:text-accent-foreground flex min-h-9 min-w-0 items-center gap-3 overflow-hidden rounded-md px-3 py-2 text-sm whitespace-nowrap max-md:min-h-[44px]",
                 isCollapsed && "justify-center",
                 isActive
                     ? "bg-violet-500/10 font-semibold text-violet-800 shadow-[inset_3px_0_0_var(--color-violet-500)] dark:text-violet-300"
@@ -483,16 +484,4 @@ function NavLink({
             )}
         </Link>
     );
-
-    // Wrap in tooltip when collapsed
-    if (isCollapsed) {
-        return (
-            <Tooltip>
-                <TooltipTrigger asChild>{link}</TooltipTrigger>
-                <TooltipContent side="right">{item.label}</TooltipContent>
-            </Tooltip>
-        );
-    }
-
-    return link;
 }
