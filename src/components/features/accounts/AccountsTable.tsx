@@ -22,7 +22,7 @@ import type { Account, AccountInput } from "@/lib/crdt/schema";
 import { createEqualOwnerships } from "@/lib/domain/ownership";
 import { cn } from "@/lib/utils";
 
-import { AccountRow } from "./AccountRow";
+import { AccountRow, accountColumns } from "./AccountRow";
 
 export interface AccountsTableProps {
     /** Additional CSS classes */
@@ -132,10 +132,17 @@ export function AccountsTable({ className }: AccountsTableProps) {
     }, []);
 
     return (
-        <div className={cn("flex flex-col", className)} role="table" aria-label="Accounts">
+        <div
+            className={cn("@container flex flex-col", className)}
+            role="table"
+            aria-label="Accounts"
+        >
             {/* Header */}
             <div
-                className="bg-muted/50 flex items-center gap-4 border-b px-4 py-2 text-sm font-medium"
+                className={cn(
+                    accountColumns,
+                    "bg-muted/50 hidden rounded-t-lg border-b py-2 text-sm font-medium @4xl:grid"
+                )}
                 role="row"
             >
                 <div className="w-5 shrink-0" role="columnheader" aria-label="Expand" />
@@ -145,10 +152,10 @@ export function AccountsTable({ className }: AccountsTableProps) {
                 <div className="w-28 shrink-0" role="columnheader">
                     Type
                 </div>
-                <div className="w-32 shrink-0 text-center" role="columnheader">
+                <div className="min-w-0" role="columnheader">
                     Currency
                 </div>
-                <div className="hidden w-32 shrink-0 md:block" role="columnheader">
+                <div className="min-w-0" role="columnheader">
                     Owners
                 </div>
                 <div className="w-28 shrink-0 text-right" role="columnheader">
@@ -176,9 +183,9 @@ export function AccountsTable({ className }: AccountsTableProps) {
 
             {/* Add account row */}
             {isAddingAccount ? (
-                <div className="flex items-center gap-4 border-b px-4 py-3">
-                    <div className="w-5 shrink-0" />
-                    <div className="flex flex-1 items-center gap-2">
+                <div className="flex items-center gap-4 px-3 py-3 @4xl:px-4">
+                    <div className="hidden w-5 shrink-0 @4xl:block" />
+                    <div className="flex min-w-0 flex-1 items-center gap-2">
                         <Input
                             value={newAccountName}
                             onChange={(e) => setNewAccountName(e.target.value)}
@@ -202,7 +209,7 @@ export function AccountsTable({ className }: AccountsTableProps) {
                 <button
                     type="button"
                     onClick={() => setIsAddingAccount(true)}
-                    className="text-muted-foreground hover:bg-accent/50 flex cursor-pointer items-center gap-2 px-4 py-3 text-sm transition-colors"
+                    className="text-muted-foreground hover:bg-accent/50 flex cursor-pointer items-center gap-2 rounded-b-lg px-4 py-3 text-sm transition-colors"
                 >
                     <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                         <path

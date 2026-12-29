@@ -157,7 +157,7 @@ export function OwnershipEditor({
                             value={percentage.toFixed(2)}
                             onChange={(e) => handlePercentageChange(personId, e.target.value)}
                             disabled={disabled}
-                            className="w-20 text-right tabular-nums"
+                            className="w-28 text-right tabular-nums"
                             aria-label={`Ownership percentage for ${getPersonName(personId)}`}
                         />
                         <span className="text-muted-foreground text-sm">%</span>
@@ -250,7 +250,7 @@ export function OwnershipEditor({
             )}
 
             {/* Validation status */}
-            <div className="flex items-center justify-between pt-2 text-sm">
+            <div className="flex flex-wrap items-center justify-between gap-2 pt-2 text-sm">
                 <div
                     className={cn(
                         "font-medium",

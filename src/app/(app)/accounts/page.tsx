@@ -12,7 +12,7 @@ import { AccountsTable } from "@/components/features/accounts";
  */
 export default function AccountsPage() {
     return (
-        <div className="flex h-full flex-col">
+        <div className="flex h-full min-w-0 flex-col">
             {/* Page header */}
             <div className="border-b px-3 py-4 md:px-6">
                 <h1 className="text-2xl font-semibold">Accounts</h1>
@@ -22,8 +22,8 @@ export default function AccountsPage() {
             </div>
 
             {/* Accounts table */}
-            <div className="flex-1 overflow-auto">
-                <AccountsTable />
+            <div className="min-h-0 flex-1 overflow-auto md:p-6">
+                <AccountsTable className="max-w-6xl md:rounded-lg md:border" />
             </div>
         </div>
     );

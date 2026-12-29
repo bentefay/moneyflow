@@ -31,8 +31,7 @@ function getAccountRow(page: Page, accountName: string) {
  */
 async function getAccountCurrencyDisplay(page: Page, accountName: string) {
     const row = getAccountRow(page, accountName);
-    // The currency is in a w-32 div with text-center class
-    const currencyCell = row.locator("div.w-32.text-center");
+    const currencyCell = row.getByTitle("Click to change currency");
     const text = await currencyCell.textContent();
     return text?.trim() || "";
 }
@@ -63,6 +62,24 @@ test.describe("Accounts Page - Currency Display", () => {
 
             // Should show the "(default)" indicator since it's inherited
             expect(currencyDisplay).toContain("(default)");
+        });
+
+        await test.step("account details and ownership values fit the available width", async () => {
+            await page.getByRole("button", { name: "Expand ownership for Default" }).click();
+            const table = page.getByRole("table", { name: "Accounts" });
+            const percentage = table.getByRole("spinbutton", { name: /Ownership percentage/ });
+            await expect(percentage).toHaveValue("100.00");
+            for (const width of [2506, 768, 387, 320]) {
+                await page.setViewportSize({ width, height: 800 });
+                const name = table.getByText("Default", { exact: true });
+                await expect(name).toBeInViewport();
+                await expect(table.getByText("Checking", { exact: true })).toBeInViewport();
+                for (const element of [table, name, percentage]) {
+                    expect(
+                        await element.evaluate((node) => node.scrollWidth <= node.clientWidth)
+                    ).toBe(true);
+                }
+            }
         });
     });
 });

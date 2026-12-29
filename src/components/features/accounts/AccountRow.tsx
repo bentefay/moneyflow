@@ -94,6 +94,10 @@ function activateOnEnterOrSpace(activate: () => void) {
     };
 }
 
+// Header and body share tracks based on the available width beside the vault sidebar.
+export const accountColumns =
+    "items-center @4xl:grid-cols-[1.25rem_minmax(0,2fr)_7rem_8rem_minmax(0,1.4fr)_7rem_5rem] @4xl:gap-4 @4xl:px-4";
+
 /**
  * Account row component with per-field inline editing.
  */
@@ -327,7 +331,8 @@ export function AccountRow({
             {/* Main row */}
             <div
                 className={cn(
-                    "flex items-center gap-4 px-4 py-3",
+                    accountColumns,
+                    "grid grid-cols-[2rem_minmax(0,1fr)_7rem] gap-2 px-3 py-3",
                     "hover:bg-accent/50 cursor-pointer transition-colors",
                     isExpanded && "bg-accent/30"
                 )}
@@ -341,7 +346,7 @@ export function AccountRow({
                         onClick={handleExpandClick}
                         aria-expanded={isExpanded}
                         aria-label={`${isExpanded ? "Collapse" : "Expand"} ownership for ${account.name}`}
-                        className="text-muted-foreground hover:text-foreground focus-visible:ring-ring flex h-5 w-5 items-center justify-center rounded focus-visible:ring-2 focus-visible:outline-none"
+                        className="text-muted-foreground hover:text-foreground focus-visible:ring-ring -ml-2 flex size-[44px] items-center justify-center rounded focus-visible:ring-2 focus-visible:outline-none @4xl:-ml-3"
                     >
                         <svg
                             className={cn(
@@ -430,7 +435,7 @@ export function AccountRow({
                     ) : (
                         <div
                             className={cn(
-                                "text-muted-foreground/50 -mx-1 cursor-text rounded px-1 text-sm italic",
+                                "text-muted-foreground -mx-1 cursor-text truncate rounded px-1 text-sm",
                                 "hover:bg-accent/50 hover:ring-border hover:ring-1",
                                 "focus-visible:ring-ring focus-visible:ring-2 focus-visible:outline-none"
                             )}
@@ -447,100 +452,101 @@ export function AccountRow({
                     )}
                 </div>
 
-                {/* Account type */}
-                <div className="w-28 shrink-0">
-                    {editingField === "type" || isEditMode ? (
-                        <select
-                            ref={typeSelectRef}
-                            value={editedType}
-                            onChange={(e) => {
-                                const value = e.target.value as
-                                    | "checking"
-                                    | "savings"
-                                    | "credit"
-                                    | "cash"
-                                    | "loan";
-                                setEditedType(value);
-                                // In edit mode, just update state
-                                if (!isEditMode) {
-                                    if (value !== account.accountType) {
-                                        onUpdate(account.id, { accountType: value });
+                <div className="col-span-2 col-start-1 row-start-2 flex min-w-0 flex-wrap items-center gap-2 @4xl:contents">
+                    {/* Account type */}
+                    <div className="min-w-0 @4xl:w-28">
+                        {editingField === "type" || isEditMode ? (
+                            <select
+                                ref={typeSelectRef}
+                                value={editedType}
+                                onChange={(e) => {
+                                    const value = e.target.value as
+                                        | "checking"
+                                        | "savings"
+                                        | "credit"
+                                        | "cash"
+                                        | "loan";
+                                    setEditedType(value);
+                                    // In edit mode, just update state
+                                    if (!isEditMode) {
+                                        if (value !== account.accountType) {
+                                            onUpdate(account.id, { accountType: value });
+                                        }
+                                        setEditingField(null);
                                     }
-                                    setEditingField(null);
-                                }
-                            }}
-                            onKeyDown={(e) => !isEditMode && handleKeyDown(e, saveType)}
-                            onBlur={() => !isEditMode && saveType()}
-                            onClick={(e) => e.stopPropagation()}
-                            className="border-input bg-background h-8 w-full appearance-none rounded-md border bg-[url('data:image/svg+xml;charset=utf-8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20fill%3D%22none%22%20viewBox%3D%220%200%2020%2020%22%3E%3Cpath%20stroke%3D%22%236b7280%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%20stroke-width%3D%221.5%22%20d%3D%22m6%208%204%204%204-4%22%2F%3E%3C%2Fsvg%3E')] bg-[length:1.25rem] bg-[right_0.25rem_center] bg-no-repeat px-2 pr-6 text-sm"
-                        >
-                            {Object.entries(ACCOUNT_TYPES).map(([value, label]) => (
-                                <option key={value} value={value}>
-                                    {label}
-                                </option>
-                            ))}
-                        </select>
-                    ) : (
-                        <span
-                            className={cn(
-                                "bg-muted text-muted-foreground inline-block cursor-pointer rounded px-2 py-0.5 text-xs",
-                                "hover:bg-accent hover:ring-border hover:ring-1",
-                                "focus-visible:ring-ring focus-visible:ring-2 focus-visible:outline-none"
-                            )}
-                            onClick={(e) => startEditing("type", e)}
-                            onKeyDown={activateOnEnterOrSpace(() => setEditingField("type"))}
-                            role="button"
-                            tabIndex={0}
-                            title="Click to change type"
-                        >
-                            {ACCOUNT_TYPES[account.accountType || "checking"] ||
-                                account.accountType}
-                        </span>
-                    )}
-                </div>
+                                }}
+                                onKeyDown={(e) => !isEditMode && handleKeyDown(e, saveType)}
+                                onBlur={() => !isEditMode && saveType()}
+                                onClick={(e) => e.stopPropagation()}
+                                className="border-input bg-background h-8 w-full appearance-none rounded-md border bg-[url('data:image/svg+xml;charset=utf-8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20fill%3D%22none%22%20viewBox%3D%220%200%2020%2020%22%3E%3Cpath%20stroke%3D%22%236b7280%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%20stroke-width%3D%221.5%22%20d%3D%22m6%208%204%204%204-4%22%2F%3E%3C%2Fsvg%3E')] bg-[length:1.25rem] bg-[right_0.25rem_center] bg-no-repeat px-2 pr-6 text-sm"
+                            >
+                                {Object.entries(ACCOUNT_TYPES).map(([value, label]) => (
+                                    <option key={value} value={value}>
+                                        {label}
+                                    </option>
+                                ))}
+                            </select>
+                        ) : (
+                            <span
+                                className={cn(
+                                    "bg-muted text-muted-foreground inline-block cursor-pointer rounded px-2 py-0.5 text-xs",
+                                    "hover:bg-accent hover:ring-border hover:ring-1",
+                                    "focus-visible:ring-ring focus-visible:ring-2 focus-visible:outline-none"
+                                )}
+                                onClick={(e) => startEditing("type", e)}
+                                onKeyDown={activateOnEnterOrSpace(() => setEditingField("type"))}
+                                role="button"
+                                tabIndex={0}
+                                title="Click to change type"
+                            >
+                                {ACCOUNT_TYPES[account.accountType || "checking"] ||
+                                    account.accountType}
+                            </span>
+                        )}
+                    </div>
 
-                {/* Currency */}
-                <div
-                    className="w-32 shrink-0 text-center text-sm"
-                    onClick={(e) => e.stopPropagation()}
-                >
-                    {editingField === "currency" || isEditMode ? (
-                        <CurrencySelect
-                            value={editedCurrency}
-                            vaultDefaultCurrency={vaultDefaultCurrency}
-                            onChange={handleCurrencyChange}
-                        />
-                    ) : (
-                        <span
-                            className={cn(
-                                "-mx-1 inline-flex cursor-pointer items-center gap-1 rounded px-1",
-                                "hover:bg-accent/50 hover:ring-border hover:ring-1",
-                                "focus-visible:ring-ring focus-visible:ring-2 focus-visible:outline-none",
-                                isInherited && "text-muted-foreground"
-                            )}
-                            onClick={(e) => startEditing("currency", e)}
-                            onKeyDown={activateOnEnterOrSpace(() => setEditingField("currency"))}
-                            role="button"
-                            tabIndex={0}
-                            title="Click to change currency"
-                        >
-                            {resolvedCurrency}
-                            {isInherited && (
-                                <span className="text-muted-foreground/60 text-xs">(default)</span>
-                            )}
-                        </span>
-                    )}
+                    {/* Currency */}
+                    <div className="min-w-0 text-sm" onClick={(e) => e.stopPropagation()}>
+                        {editingField === "currency" || isEditMode ? (
+                            <CurrencySelect
+                                className="w-auto max-w-full gap-1 px-2"
+                                value={editedCurrency}
+                                vaultDefaultCurrency={vaultDefaultCurrency}
+                                onChange={handleCurrencyChange}
+                            />
+                        ) : (
+                            <span
+                                className={cn(
+                                    "-mx-1 inline-flex cursor-pointer items-center gap-1 rounded px-1",
+                                    "hover:bg-accent/50 hover:ring-border hover:ring-1",
+                                    "focus-visible:ring-ring focus-visible:ring-2 focus-visible:outline-none",
+                                    isInherited && "text-muted-foreground"
+                                )}
+                                onClick={(e) => startEditing("currency", e)}
+                                onKeyDown={activateOnEnterOrSpace(() =>
+                                    setEditingField("currency")
+                                )}
+                                role="button"
+                                tabIndex={0}
+                                title="Click to change currency"
+                            >
+                                {resolvedCurrency}
+                                {isInherited && (
+                                    <span className="text-muted-foreground text-xs">(default)</span>
+                                )}
+                            </span>
+                        )}
+                    </div>
                 </div>
-
                 {/* Owners */}
-                <div className="text-muted-foreground hidden w-32 shrink-0 truncate text-sm md:block">
+                <div className="text-muted-foreground hidden min-w-0 truncate text-sm @4xl:block">
                     {ownerNames || <span className="text-amber-500 italic">No owners</span>}
                 </div>
 
                 {/* Balance */}
                 <div
                     className={cn(
-                        "w-28 shrink-0 text-right font-medium tabular-nums",
+                        "w-28 shrink-0 text-right font-medium wrap-anywhere tabular-nums",
                         balance < 0 ? "text-red-600 dark:text-red-400" : "text-foreground"
                     )}
                 >
@@ -550,10 +556,10 @@ export function AccountRow({
                 {/* Actions */}
                 <div
                     className={cn(
-                        "flex w-20 shrink-0 gap-1 transition-opacity",
+                        "flex justify-end gap-1 transition-opacity @max-4xl:[&>button]:size-[44px]",
                         isEditMode
                             ? "opacity-100"
-                            : "opacity-0 group-hover:opacity-100 focus-within:opacity-100"
+                            : "group-hover:opacity-100 focus-within:opacity-100 @4xl:opacity-0"
                     )}
                 >
                     {/* Edit / Done button */}
@@ -647,8 +653,8 @@ export function AccountRow({
 
             {/* Expanded ownership editor */}
             {isExpanded && (
-                <div className="bg-accent/20 border-t px-4 py-4">
-                    <div className="mx-auto max-w-md">
+                <div className="bg-accent/20 border-t p-4 @4xl:pl-[3.25rem]">
+                    <div className="max-w-md">
                         <h4 className="mb-3 text-sm font-medium">Ownership</h4>
                         <OwnershipEditor
                             ownerships={account.ownerships || {}}
