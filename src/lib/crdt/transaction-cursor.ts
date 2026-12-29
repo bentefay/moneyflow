@@ -595,8 +595,21 @@ export function createTransactionCursor(
         canUseLiveAmounts(filter)
     );
 
-    const orderEntry = (entryIndex: number): readonly Transaction[] =>
-        orderGroupMatches(index.dateGroups[census.groupIndexes[entryIndex]], accountIds, matches);
+    // Navigation reads the target, resolves its position and pins it in succession.
+    // Retain only the last day so scrolling never materializes the full matching order.
+    let lastEntry = -1;
+    let lastRows: readonly Transaction[] = NO_TRANSACTIONS;
+    const orderEntry = (entryIndex: number): readonly Transaction[] => {
+        if (lastEntry !== entryIndex) {
+            lastRows = orderGroupMatches(
+                index.dateGroups[census.groupIndexes[entryIndex]],
+                accountIds,
+                matches
+            );
+            lastEntry = entryIndex;
+        }
+        return lastRows;
+    };
 
     const slice = (offset: number, limit: number): readonly Transaction[] => {
         const start = Math.max(0, Math.trunc(offset));

@@ -33,6 +33,10 @@ description:
 
 ## Transaction grid
 
+- Keep the cursor block stable when focus moves within it. Bind row callbacks inside the memoized
+  row projection. The overlay owns range edges. The active editor must continue to refresh its
+  portal listeners when the table renders.
+
 - Bulk tags use row checkboxes. Add keeps existing assignments. Remove, Replace and Clear are
   explicit choices, and one vault action covers the entire selection.
 - An unmodified click opens Account, Tags and Status. Dragging and modified clicks keep grid

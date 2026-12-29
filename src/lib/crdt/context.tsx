@@ -1276,14 +1276,20 @@ export function useActiveFieldRuleIndex(retained?: ReadonlySet<string>): RuleInd
     return useMemo(() => buildRuleIndex(rules), [rules]);
 }
 
-/**
- * Every active transaction projected for `countRulePopulation`. Memoised on the transaction and
- * alias stores, so a draft edit recounts without re-walking the vault.
- */
+// Inspector cards remount on navigation. Share their expensive population projection
+// across consumers of the same immutable Mirror snapshot, never across changes.
+const rulePopulations = new WeakMap<VaultState, readonly RulePopulationTransaction[]>();
+
+function selectRulePopulation(state: VaultState): readonly RulePopulationTransaction[] {
+    const cached = rulePopulations.get(state);
+    if (cached) return cached;
+    const rows = readRulePopulation(state.transactions, state.descriptionAliases);
+    rulePopulations.set(state, rows);
+    return rows;
+}
+
 export function useRulePopulation(): readonly RulePopulationTransaction[] {
-    const transactions = useInternalVaultSelector((state) => state.transactions);
-    const aliases = useInternalVaultSelector((state) => state.descriptionAliases);
-    return useMemo(() => readRulePopulation(transactions, aliases), [aliases, transactions]);
+    return useInternalVaultSelector(selectRulePopulation);
 }
 
 /** Field-rule mutation callbacks, each one grouped undo step. */

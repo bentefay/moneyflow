@@ -193,6 +193,12 @@ describe("transaction cursor traversal cost", () => {
         // affordable.
         expect(positionVisits).toBeLessThanOrEqual(100);
         expect(positionVisits).toBeGreaterThan(0);
+
+        // Focus resolution, pinning and row lookup share a calendar day during navigation.
+        counter.reset();
+        expect(cursor.slice(position, 1)[0]?.id).toBe("tx-09000");
+        expect(cursor.indexOf("tx-09000")).toBe(position);
+        expect(counter.read()).toBe(0);
     });
 
     it("places a retired row without ordering its calendar date", () => {

@@ -33,7 +33,15 @@ import { useTable } from "@tanstack/react-table";
 import { defaultRangeExtractor, type Range } from "@tanstack/react-virtual";
 import type { OnChangeFn } from "@tanstack/table-core";
 import { ReceiptText } from "lucide-react";
-import { useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
+import {
+    memo,
+    type ReactElement,
+    useCallback,
+    useLayoutEffect,
+    useMemo,
+    useRef,
+    useState
+} from "react";
 
 import type { MemberDisplayName } from "@/lib/crdt/person";
 import { cn } from "@/lib/utils";
@@ -45,6 +53,7 @@ import { TRANSACTION_GRID_HEADER_CELL_CHROME } from "./cells/cell-chrome";
 import { CheckboxCell } from "./cells/CheckboxCell";
 import type { TransactionGridEditorCommitResult } from "./cells/editor-lifecycle";
 import type { DescriptionAliasEditOrigin } from "./cells/InlineEditableDescriptionAlias";
+import { GridSelectionVisibility } from "./cells/TransactionGridCell";
 import type { ResolveCopies } from "./DuplicateBadge";
 import {
     useTransactionGridControllerSnapshot,
@@ -195,6 +204,26 @@ export interface TransactionTableProps {
     /** Additional CSS classes */
     className?: string;
 }
+
+interface RowProjection extends TransactionGridRowSurface {
+    readonly transaction: TransactionRowData;
+    readonly ariaRowIndex: number;
+    readonly isSelected: boolean;
+    readonly suppressDescriptionFocusPresence: boolean;
+    readonly selectionRowKey: string;
+    readonly presence: TransactionRowPresence | undefined;
+    // TanStack cells are stable objects with mutable focus state. Include the tab stop
+    // independently of the selection anchor so memoization cannot strand focus.
+    readonly focusedColumn: string | undefined;
+}
+
+// Bind the row callbacks and build cell JSX only after comparing the row's own state.
+const ProjectedTransactionRow = memo(function ProjectedTransactionRow({
+    render,
+    ...projection
+}: RowProjection & { readonly render: (projection: RowProjection) => ReactElement }) {
+    return render(projection);
+});
 
 /** No allocation columns, as one module-level constant so the columns memo has a stable default. */
 const NO_ALLOCATION_COLUMNS: readonly AllocationColumn[] = [];
@@ -487,7 +516,8 @@ export function TransactionTable({
             ),
         [rowWindow]
     );
-    const visibleColumnCount = table.getVisibleLeafColumns().length;
+    const visibleColumns = table.getVisibleLeafColumns();
+    const visibleColumnCount = visibleColumns.length;
     const ariaRowCount = matchingRowCount + 1;
 
     /**
@@ -499,12 +529,11 @@ export function TransactionTable({
     const rangeableColumnIds = useMemo(
         () =>
             new Set(
-                table
-                    .getVisibleLeafColumns()
+                visibleColumns
                     .filter((column) => column.columnDef.enableCellSelection !== false)
                     .map((column) => column.id)
             ),
-        [table]
+        [visibleColumns]
     );
 
     /**
@@ -667,21 +696,24 @@ export function TransactionTable({
         [onTransactionClick]
     );
 
+    // The subscription returns a new table wrapper on every selection change.
+    // These feature methods close over the underlying table and read the current state.
+    const { toggleRowSelected, extendRowSelectionTo } = table;
     // Handle checkbox click (toggles selection, and anchors a later shift-click here)
     const handleCheckboxChange = useCallback(
         (id: string) => {
-            table.toggleRowSelected(asTransactionId(id));
+            toggleRowSelected(asTransactionId(id));
         },
-        [table]
+        [toggleRowSelected]
     );
 
     // Handle shift-click on checkbox for range selection. The order is the cursor's, so the range
     // covers rows that are neither rendered nor paged in.
     const handleCheckboxShiftClick = useCallback(
         (id: string) => {
-            table.extendRowSelectionTo(asTransactionId(id), rowOrder);
+            extendRowSelectionTo(asTransactionId(id), rowOrder);
         },
-        [rowOrder, table]
+        [extendRowSelectionTo, rowOrder]
     );
 
     const handleSelectAll = useCallback(() => {
@@ -735,53 +767,33 @@ export function TransactionTable({
         [controller]
     );
 
-    /**
-     * Renders one transaction row for the virtualizer, addressed by absolute matching-order index.
-     *
-     * A callback rather than inline JSX because the virtualizer now lives in its own component:
-     * `TransactionVirtualRows` is skipped by the React Compiler, so anything computed in there
-     * would lose its memoization. Building the row up here keeps it in the compiled tree.
-     */
-    const renderRow = useCallback(
-        (index: number, isIdleEntryRow: boolean, viewportRowDistance: number) => {
-            const displayIndex = displayIndexByRowIndex.get(index);
-            const row = displayIndex == null ? undefined : rows[displayIndex];
-            if (row == null || displayIndex == null) return null;
-            const transaction = row.original;
+    const renderProjectedRow = useCallback(
+        ({
+            transaction,
+            ariaRowIndex,
+            isSelected,
+            selectionRowKey,
+            suppressDescriptionFocusPresence,
+            presence,
+            ...gridCellSurface
+        }: RowProjection) => {
             const transactionId = asTransactionId(transaction.id);
-            const ariaRowIndex = index + 2;
-            const parkedActiveAddress = controllerSnapshot.parkedActiveAddress;
-            const gridCellSurface = {
-                cells: row.getAllCells(),
-                controller,
-                editor: controllerSnapshot.editor,
-                initialTabStopColumnId: isIdleEntryRow ? "checkbox" : null,
-                interactionKind: controllerSnapshot.interactionKind,
-                selectionVisibility: controllerSnapshot.selectionVisibility,
-                parkedTabStopColumnId:
-                    parkedActiveAddress?.transactionId === transaction.id
-                        ? parkedActiveAddress.columnId
-                        : null,
-                viewportRowDistance
-            } satisfies TransactionGridRowSurface;
-            const rowElement = (
-                selectedCellMarkers: ReadonlySet<string>,
-                activeCellColumnId: string | null
-            ) => (
+            const selectedCellMarkers = transactionSelectedCellMarkersFromRowKey(
+                selectionRowKey,
+                gridCellSurface.cells.map((cell) => cell.column.id)
+            );
+            const activeCellColumnId = transactionActiveCellFromRowKey(selectionRowKey);
+            return (
                 <TransactionRow
                     selectedCellMarkers={selectedCellMarkers}
                     activeCellColumnId={activeCellColumnId}
                     gridCellSurface={gridCellSurface}
                     transaction={transaction}
                     ariaRowIndex={ariaRowIndex}
-                    presence={presenceByTransactionId[transaction.id]}
+                    presence={presence}
                     resolveMemberName={resolveMemberName}
-                    isSelected={row.getIsSelected()}
-                    suppressDescriptionFocusPresence={
-                        controllerSnapshot.pending?.kind === "edit" &&
-                        controllerSnapshot.pending.state.target.transactionId === transaction.id &&
-                        controllerSnapshot.pending.state.target.columnId === "description"
-                    }
+                    isSelected={isSelected}
+                    suppressDescriptionFocusPresence={suppressDescriptionFocusPresence}
                     onDescriptionInputElementChange={handleDescriptionInputElementChange}
                     onRowElementChange={handleRowElementChange}
                     availableAccounts={availableAccounts}
@@ -841,28 +853,8 @@ export function TransactionTable({
                     onCheckboxShiftClick={() => handleCheckboxShiftClick(transaction.id)}
                 />
             );
-
-            // Subscribed per row, and projected through a value that changes only when *this* row's
-            // selection painting should change. `cellSelection` is an ordered log of rectangle
-            // operations that a Shift+arrow appends to on every step, so a table-level subscription
-            // would reconcile every mounted row for each one.
-            return (
-                <table.Subscribe
-                    source={table.atoms.cellSelection}
-                    selector={() => transactionCellSelectionRowKey(table, displayIndex)}
-                >
-                    {(selectionRowKey) =>
-                        rowElement(
-                            transactionSelectedCellMarkersFromRowKey(
-                                selectionRowKey,
-                                gridCellSurface.cells.map((cell) => cell.column.id)
-                            ),
-                            transactionActiveCellFromRowKey(selectionRowKey)
-                        )
-                    }
-                </table.Subscribe>
-            );
         },
+
         [
             allocationColumns,
             applyFocusedCell,
@@ -871,12 +863,6 @@ export function TransactionTable({
             availableStatuses,
             availableTags,
             controller,
-            controllerSnapshot.editor,
-            controllerSnapshot.interactionKind,
-            controllerSnapshot.parkedActiveAddress,
-            controllerSnapshot.pending,
-            controllerSnapshot.selectionVisibility,
-            displayIndexByRowIndex,
             gridTemplateColumns,
             handleCheckboxChange,
             handleCheckboxShiftClick,
@@ -893,8 +879,90 @@ export function TransactionTable({
             onTransactionFocus,
             onTransactionTagsCommit,
             onTransactionUpdate,
+            resolveMemberName
+        ]
+    );
+
+    /**
+     * Renders one transaction row for the virtualizer, addressed by absolute matching-order index.
+     *
+     * A callback rather than inline JSX because the virtualizer now lives in its own component:
+     * `TransactionVirtualRows` is skipped by the React Compiler, so anything computed in there
+     * would lose its memoization. Building the row up here keeps it in the compiled tree.
+     */
+    const renderRow = useCallback(
+        (index: number, isIdleEntryRow: boolean, viewportRowDistance: number) => {
+            const displayIndex = displayIndexByRowIndex.get(index);
+            const row = displayIndex == null ? undefined : rows[displayIndex];
+            if (row == null || displayIndex == null) return null;
+            const transaction = row.original;
+
+            const ariaRowIndex = index + 2;
+            const parkedActiveAddress = controllerSnapshot.parkedActiveAddress;
+            // Keep the editor owner live. Its portal capture listeners must be refreshed
+            // with the table even when its projected address has not changed.
+            const editor =
+                controllerSnapshot.editor?.address.transactionId === transaction.id
+                    ? { ...controllerSnapshot.editor }
+                    : null;
+            const kind = controllerSnapshot.interactionKind;
+            const cells = row.getAllCells();
+            const focusedColumn = cells.find((cell) => cell.getIsFocused())?.column.id;
+            const gridCellSurface = {
+                cells,
+                controller,
+                editor,
+                initialTabStopColumnId: isIdleEntryRow ? "checkbox" : null,
+                interactionKind:
+                    editor == null &&
+                    (kind === "editing" ||
+                        kind === "interacting" ||
+                        (kind === "pending-activation" && focusedColumn == null))
+                        ? "navigating"
+                        : kind,
+
+                parkedTabStopColumnId:
+                    parkedActiveAddress?.transactionId === transaction.id
+                        ? parkedActiveAddress.columnId
+                        : null,
+                viewportRowDistance
+            } satisfies TransactionGridRowSurface;
+            // Subscribed per row, and projected through a value that changes only when *this* row's
+            // selection painting should change. `cellSelection` is an ordered log of rectangle
+            // operations that a Shift+arrow appends to on every step, so a table-level subscription
+            // would reconcile every mounted row for each one.
+            return (
+                <table.Subscribe
+                    source={table.atoms.cellSelection}
+                    selector={() => transactionCellSelectionRowKey(table, displayIndex)}
+                >
+                    {(selectionRowKey) => (
+                        <ProjectedTransactionRow
+                            {...gridCellSurface}
+                            presence={presenceByTransactionId[transaction.id]}
+                            render={renderProjectedRow}
+                            transaction={transaction}
+                            ariaRowIndex={ariaRowIndex}
+                            isSelected={row.getIsSelected()}
+                            selectionRowKey={selectionRowKey}
+                            focusedColumn={focusedColumn}
+                            suppressDescriptionFocusPresence={
+                                controllerSnapshot.pending?.kind === "edit" &&
+                                controllerSnapshot.pending.state.target.transactionId ===
+                                    transaction.id &&
+                                controllerSnapshot.pending.state.target.columnId === "description"
+                            }
+                        />
+                    )}
+                </table.Subscribe>
+            );
+        },
+        [
+            controller,
+            controllerSnapshot,
+            displayIndexByRowIndex,
             presenceByTransactionId,
-            resolveMemberName,
+            renderProjectedRow,
             rows,
             table
         ]
@@ -933,27 +1001,29 @@ export function TransactionTable({
                             onSelectAll={handleSelectAll}
                         />
 
-                        <TransactionVirtualRows
-                            count={matchingRowCount}
-                            scrollElement={scrollElement}
-                            estimatedRowHeight={TRANSACTION_MAIN_ROW_HEIGHT_PX}
-                            overscan={OVERSCAN}
-                            rangeExtractor={extractVirtualRange}
-                            getRowKey={getRowKey}
-                            onVisibleRangeChange={handleVisibleRangeChange}
-                            scrollToRowIndex={scrollToRowIndex}
-                            onScrollToRowIndexApplied={handleScrollToRowIndexApplied}
-                            renderRow={renderRow}
-                            overlay={
-                                <TransactionSelectionOverlay
-                                    table={table}
-                                    rowIndexes={rowWindow.indexes}
-                                    rowHeight={TRANSACTION_MAIN_ROW_HEIGHT_PX}
-                                    selectionVisibility={controllerSnapshot.selectionVisibility}
-                                    gridTemplateColumns={gridTemplateColumns}
-                                />
-                            }
-                        />
+                        <GridSelectionVisibility value={controllerSnapshot.selectionVisibility}>
+                            <TransactionVirtualRows
+                                count={matchingRowCount}
+                                scrollElement={scrollElement}
+                                estimatedRowHeight={TRANSACTION_MAIN_ROW_HEIGHT_PX}
+                                overscan={OVERSCAN}
+                                rangeExtractor={extractVirtualRange}
+                                getRowKey={getRowKey}
+                                onVisibleRangeChange={handleVisibleRangeChange}
+                                scrollToRowIndex={scrollToRowIndex}
+                                onScrollToRowIndexApplied={handleScrollToRowIndexApplied}
+                                renderRow={renderRow}
+                                overlay={
+                                    <TransactionSelectionOverlay
+                                        table={table}
+                                        rowIndexes={rowWindow.indexes}
+                                        rowHeight={TRANSACTION_MAIN_ROW_HEIGHT_PX}
+                                        selectionVisibility={controllerSnapshot.selectionVisibility}
+                                        gridTemplateColumns={gridTemplateColumns}
+                                    />
+                                }
+                            />
+                        </GridSelectionVisibility>
                     </div>
                 </div>
             )}

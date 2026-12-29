@@ -144,7 +144,7 @@ export interface TransactionGridRowSurface {
     readonly controller: TransactionGridWorkspaceController;
     readonly editor: TransactionGridEditorProjection | null;
     readonly interactionKind: TransactionGridControllerSnapshot["interactionKind"];
-    readonly selectionVisibility: TransactionGridControllerSnapshot["selectionVisibility"];
+    readonly selectionVisibility?: TransactionGridControllerSnapshot["selectionVisibility"];
     readonly initialTabStopColumnId: TransactionColumnId | null;
     readonly parkedTabStopColumnId: TransactionColumnId | null;
     readonly viewportRowDistance: number;

@@ -619,18 +619,24 @@ function TransactionsPageContent() {
 
     // The rows the grid holds: a bounded block of the matching order plus at most the active-origin
     // and pending-target rows. Distinct from `cursor.count`, which drives virtualization and selection.
-    const windowTransactions = useMemo((): TransactionRowWindow<Transaction> => {
+    const transactionBlock = useMemo((): TransactionRowWindow<Transaction> => {
         const blockRows = cursor.slice(rowWindowStart, TRANSACTION_ROW_WINDOW_ROWS);
-        const block = {
+        return {
             indexes: blockRows.map((unused, offset) => rowWindowStart + offset),
             rows: blockRows
         };
-        return withPinnedTransactionRows(
-            block,
-            pinnedRowIndexes,
-            (rowIndex) => cursor.slice(rowIndex, 1)[0]
-        );
-    }, [cursor, pinnedRowIndexes, rowWindowStart]);
+    }, [cursor, rowWindowStart]);
+
+    // Moving focus inside the block must preserve the projected rows and TanStack model.
+    const windowTransactions = useMemo(
+        () =>
+            withPinnedTransactionRows(
+                transactionBlock,
+                pinnedRowIndexes,
+                (rowIndex) => cursor.slice(rowIndex, 1)[0]
+            ),
+        [cursor, pinnedRowIndexes, transactionBlock]
+    );
 
     // Constant time, whatever the size of the result set: the count is a subtraction against the
     // baseline, never a scan of the matching rows.
