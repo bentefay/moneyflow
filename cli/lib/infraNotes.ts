@@ -290,7 +290,7 @@ export const supabaseCreationInstructions = `How to create or rotate:
 4. For normal repository inspection, also set Database: Read only and Migrations: Read only.
 5. Only when using reset-migrations, also set Connection pooling: Read only; otherwise leave No access.
 6. Leave every other permission at No access, including Auth config, network settings and account-wide access. API key secrets requires API keys; Data API JWT secret requires Data API config, both included above.
-7. Generate the token, then save it in this item's existing credential field and update its expiry field. This command updates these instructions only; it does not create or rotate a token.
+7. Generate the token, then save it in this item's existing credential field and update its expiry field.
 
 `;
 
