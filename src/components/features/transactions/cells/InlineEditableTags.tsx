@@ -44,7 +44,7 @@ export interface TagOption {
     color?: string;
 }
 
-function normalizeTagName(name: string): string {
+export function normalizeTagName(name: string): string {
     return name.trim().toLowerCase();
 }
 

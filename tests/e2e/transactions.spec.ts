@@ -2983,39 +2983,37 @@ test.describe("Transactions", () => {
                 toggleCheckbox(rows.nth(index).getByTestId("row-checkbox").getByRole("checkbox"));
             const trigger = page.getByTestId("bulk-edit-tags-button");
             const panel = page.getByRole("group", { name: "Edit tags" });
-            const apply = async (
-                mode: "add" | "remove" | "replace" | "clear",
-                ...names: string[]
-            ) => {
-                await trigger.click();
-                await expect(panel.getByRole("button", { name: /^add$/i })).toHaveAttribute(
-                    "aria-pressed",
-                    "true"
-                );
-                if (mode !== "add")
-                    await panel.getByRole("button", { name: new RegExp(`^${mode}$`, "i") }).click();
-                for (const name of names) await panel.getByRole("checkbox", { name }).check();
-                await panel
-                    .getByRole("button", { name: mode === "clear" ? "Clear all tags" : "Apply" })
-                    .click();
+            const search = panel.getByRole("textbox", { name: "Search tags" });
+            const button = (name: string) => panel.getByRole("button", { name, exact: true });
+            const stage = async (name: string) => {
+                await search.fill(name);
+                await search.press("Enter");
             };
 
-            await test.step("the picker explains how to create the first tag", async () => {
+            await test.step("create tags inline without leaving the selection", async () => {
                 await select(0);
                 await trigger.click();
-                await expect(panel).toContainText("Create a tag");
-                await trigger.click();
-                await goToTags(page);
-                for (const name of ["Personal", "Travel", "Meals"]) await createTag(page, { name });
-                await goToTransactions(page);
+                await stage("Personal");
+                await stage("Travel");
+                await search.fill(" personal ");
+                await expect(panel.getByTestId("create-tag-button")).toHaveCount(0);
+                await search.clear();
+                await button("Apply").click();
+                await expect(tags(0)).toContainText("Personal");
+                await expect(tags(0)).toContainText("Travel");
             });
 
-            await test.step("adding multiple tags keeps existing tags on each selected row", async () => {
-                await select(0);
-                await apply("add", "Personal");
+            await test.step("show partial counts, cancel creation and preserve mixed tags", async () => {
                 await select(1);
-                await expect(page.getByText(/2 selected/i).first()).toBeVisible();
-                await apply("add", "Travel", "Meals");
+                await trigger.click();
+                await expect(panel.getByText("1 of 2")).toHaveCount(2);
+                await stage("Cancelled");
+                await button("Cancel").click();
+                await trigger.click();
+                await expect(panel.getByText("Cancelled")).toHaveCount(0);
+                await button("Add Travel to all").click();
+                await stage("Meals");
+                await button("Apply").click();
                 await expect(tags(0)).toContainText("Personal");
                 for (const name of ["Travel", "Meals"]) {
                     await expect(tags(0)).toContainText(name);
@@ -3025,23 +3023,39 @@ test.describe("Transactions", () => {
                 await expect(tags(2)).toContainText("Add tags");
             });
 
-            await test.step("undo and redo restore the whole batch together", async () => {
+            await test.step("undo and redo include the new tag and all assignments", async () => {
                 await page.getByRole("button", { name: "Undo", exact: true }).click();
-                await expect(tags(0)).toHaveText("Personal");
+                await expect(tags(0)).not.toContainText("Meals");
                 await expect(tags(1)).toContainText("Add tags");
+                await trigger.click();
+                await expect(panel.getByText("Meals")).toHaveCount(0);
+                await button("Cancel").click();
                 await page.getByRole("button", { name: "Redo", exact: true }).click();
-                await expect(tags(0)).toContainText("Travel");
-                await expect(tags(1)).toContainText("Travel");
+                await expect(tags(1)).toContainText("Meals");
             });
 
-            await test.step("remove only chosen tags, replace and clear", async () => {
-                await apply("remove", "Travel");
+            await test.step("remove shared and partial tags, reset, replace and clear", async () => {
+                await trigger.click();
+                await button("Remove Personal from all").click();
+                await button("Reset Personal").click();
+                await button("Remove Travel from all").click();
+                await button("Apply").click();
                 await expect(tags(0)).toContainText("Personal");
                 await expect(tags(0)).not.toContainText("Travel");
                 await expect(tags(1)).toHaveText("Meals");
-                await apply("replace", "Travel");
+                await trigger.click();
+                await button("Remove Personal from all").click();
+                await button("Add Travel to all").click();
+                await button("Apply").click();
+                await expect(tags(0)).not.toContainText("Personal");
+                await trigger.click();
+                await button("Clear all tags").click();
+                await stage("Travel");
+                await button("Apply").click();
                 for (const index of [0, 1]) await expect(tags(index)).toHaveText("Travel");
-                await apply("clear");
+                await trigger.click();
+                await button("Clear all tags").click();
+                await button("Apply").click();
                 for (const index of [0, 1, 2]) await expect(tags(index)).toContainText("Add tags");
             });
         });

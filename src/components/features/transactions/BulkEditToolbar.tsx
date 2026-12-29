@@ -16,7 +16,7 @@ import { Input } from "@/components/ui/input";
 import { TRANSACTION_COMMANDS } from "@/lib/commands";
 import { cn } from "@/lib/utils";
 
-import type { BulkTagEdit } from "./bulk-tag-edit";
+import { BulkTagPanel, type BulkTagActions } from "./BulkTagPanel";
 import type { FilterOption } from "./filters/MultiSelectFilter";
 
 export interface BulkEditProgress {
@@ -33,7 +33,7 @@ export interface BulkEditToolbarProps {
     /** Callback to delete selected transactions */
     onDelete?: () => void;
     /** Callback to set tags on selected transactions */
-    onSetTags?: (edit: BulkTagEdit) => void;
+    tagActions?: BulkTagActions;
     /** Duplicate review controls for the current row selection. */
     duplicateActions?: ReactNode;
     /** Callback to set status on selected transactions */
@@ -44,8 +44,6 @@ export interface BulkEditToolbarProps {
     onSetNotes?: (notes: string) => void;
     /** Callback to set amount on selected transactions */
     onSetAmount?: (amount: number) => void;
-    /** Available tags for bulk edit */
-    availableTags?: FilterOption[];
     /** Available statuses for bulk edit */
     availableStatuses?: FilterOption[];
     /** Available accounts for bulk edit */
@@ -79,107 +77,6 @@ function ProgressBar({ progress }: { progress: BulkEditProgress }) {
     );
 }
 
-const tagEditHints = {
-    add: "Keep existing tags and add the checked tags.",
-    remove: "Remove only the checked tags.",
-    replace: "Replace all existing tags with the checked tags.",
-    clear: "Remove all tags from every selected transaction."
-} satisfies Record<BulkTagEdit["kind"], string>;
-
-function BulkTagPanel({
-    id,
-    tags,
-    apply,
-    close
-}: {
-    id: string;
-    tags: readonly FilterOption[];
-    apply: (edit: BulkTagEdit) => void;
-    close: () => void;
-}) {
-    const [mode, setMode] = useState<BulkTagEdit["kind"]>("add");
-    const [checked, setChecked] = useState<readonly string[]>([]);
-    // Tags can disappear through sync while this menu is open.
-    const tagIds = tags.filter((tag) => checked.includes(tag.id)).map((tag) => tag.id);
-    return (
-        <div
-            role="group"
-            aria-label="Edit tags"
-            className="bg-popover absolute bottom-full left-0 mb-2 w-80 max-w-full space-y-3 rounded-lg border p-3 text-sm shadow-lg"
-            id={id}
-        >
-            {tags.length === 0 ? (
-                <p>Create a tag on the Tags page or in a transaction’s Tags cell first.</p>
-            ) : (
-                <>
-                    <div
-                        role="group"
-                        aria-label="Tag action"
-                        className="bg-muted flex rounded-md p-1"
-                    >
-                        {(["add", "remove", "replace", "clear"] as const).map((kind) => (
-                            <button
-                                key={kind}
-                                type="button"
-                                aria-pressed={mode === kind}
-                                className="hover:bg-background/60 aria-pressed:bg-background flex-1 rounded px-1 py-1 capitalize aria-pressed:shadow-sm"
-                                onClick={() => setMode(kind)}
-                            >
-                                {kind}
-                            </button>
-                        ))}
-                    </div>
-                    <p className="text-muted-foreground text-xs">{tagEditHints[mode]}</p>
-                    {mode !== "clear" && (
-                        <div className="max-h-[min(35dvh,16rem)] overflow-y-auto">
-                            {tags.map((tag) => (
-                                <label
-                                    key={tag.id}
-                                    className="hover:bg-accent flex cursor-pointer items-center gap-2 rounded px-2 py-1.5 select-none"
-                                >
-                                    <input
-                                        type="checkbox"
-                                        className="accent-primary size-4 shrink-0"
-                                        checked={checked.includes(tag.id)}
-                                        onChange={(event) => {
-                                            const selected = event.currentTarget.checked;
-                                            setChecked((current) =>
-                                                selected
-                                                    ? [...current, tag.id]
-                                                    : current.filter((id) => id !== tag.id)
-                                            );
-                                        }}
-                                    />
-                                    <span className="truncate">{tag.label}</span>
-                                </label>
-                            ))}
-                        </div>
-                    )}
-                    <div className="flex justify-end gap-2">
-                        <Button type="button" size="sm" variant="ghost" onClick={close}>
-                            Cancel
-                        </Button>
-                        <Button
-                            type="button"
-                            size="sm"
-                            variant={mode === "clear" ? "destructive" : "default"}
-                            disabled={mode !== "clear" && tagIds.length === 0}
-                            onClick={() => {
-                                apply(
-                                    mode === "clear" ? { kind: "clear" } : { kind: mode, tagIds }
-                                );
-                                close();
-                            }}
-                        >
-                            {mode === "clear" ? "Clear all tags" : "Apply"}
-                        </Button>
-                    </div>
-                </>
-            )}
-        </div>
-    );
-}
-
 /**
  * Bulk edit toolbar component.
  */
@@ -187,13 +84,12 @@ export function BulkEditToolbar({
     selectedCount,
     onClearSelection,
     onDelete,
-    onSetTags,
+    tagActions,
     duplicateActions,
     onSetStatus,
     onSetAccount,
     onSetNotes,
     onSetAmount,
-    availableTags = [],
     availableStatuses = [],
     availableAccounts = [],
     progress,
@@ -308,7 +204,7 @@ export function BulkEditToolbar({
                 <div className="bg-border mx-2 h-6 w-px" />
 
                 {/* Tags button */}
-                {onSetTags && (
+                {tagActions && (
                     <>
                         <button
                             type="button"
@@ -347,8 +243,7 @@ export function BulkEditToolbar({
                         {activeDropdown === "tags" && (
                             <BulkTagPanel
                                 id={`${panelIdPrefix}-tags`}
-                                tags={availableTags}
-                                apply={onSetTags}
+                                actions={tagActions}
                                 close={closeDropdowns}
                             />
                         )}
