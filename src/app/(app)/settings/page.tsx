@@ -5,6 +5,8 @@
  * This page is the default landing page for newly created vaults.
  */
 
+import { KeyRound, SlidersHorizontal } from "lucide-react";
+
 import { PasskeyManager } from "@/components/features/identity";
 import { AccessMembersSection } from "@/components/features/vault/AccessMembersSection";
 import { VaultSettingsForm } from "@/components/features/vault/VaultSettingsForm";
@@ -15,20 +17,57 @@ export default function SettingsPage() {
             {/* Page header */}
             <div className="border-b px-[12px] py-4 md:px-6">
                 <h1 className="text-2xl font-semibold">Vault Settings</h1>
-                <p className="text-muted-foreground mt-1 text-sm">
-                    Configure preferences for this vault. Changes are saved automatically.
-                </p>
+                <nav
+                    aria-label="Vault settings sections"
+                    className="bg-muted mt-2 flex justify-between rounded-lg px-1 text-sm font-medium md:hidden"
+                >
+                    <a
+                        className="hover:bg-accent flex min-h-[44px] items-center rounded-md px-2"
+                        href="#preferences"
+                    >
+                        Preferences
+                    </a>
+                    <a
+                        className="hover:bg-accent flex min-h-[44px] items-center rounded-md px-2"
+                        href="#access"
+                    >
+                        Access
+                    </a>
+                    <a
+                        className="hover:bg-accent flex min-h-[44px] items-center rounded-md px-2"
+                        href="#recovery"
+                    >
+                        Recovery
+                    </a>
+                </nav>
             </div>
-
-            {/* Settings form */}
-            <div className="flex-1 space-y-8 overflow-auto px-[12px] py-6 md:px-6">
-                <VaultSettingsForm />
-                {/* Members and invites are authoritative here (D-013); the People page holds
-                    only encrypted financial state. */}
-                <AccessMembersSection />
-                {/* Passkeys belong to the identity rather than the vault, but this is the only
-                    authenticated settings surface a returning user can reach today. */}
-                <PasskeyManager />
+            <div className="flex-1 overflow-auto px-[12px] md:px-6">
+                <div className="max-w-xl divide-y">
+                    <section id="preferences" className="py-6">
+                        <h2 className="flex items-center gap-2 text-lg font-semibold">
+                            <SlidersHorizontal aria-hidden="true" className="size-5" />
+                            Preferences
+                        </h2>
+                        <p className="text-muted-foreground mt-1 mb-5 text-sm">
+                            Changes are saved automatically.
+                        </p>
+                        <VaultSettingsForm />
+                    </section>
+                    <div id="access" className="py-6">
+                        <AccessMembersSection />
+                    </div>
+                    <section id="recovery" className="space-y-4 py-6">
+                        <h2 className="flex items-center gap-2 text-lg font-semibold">
+                            <KeyRound aria-hidden="true" className="size-5" />
+                            Recovery and passkeys
+                        </h2>
+                        <p className="text-muted-foreground text-sm">
+                            Keep your 12 recovery words somewhere safe. You’ll need them if you lose
+                            access to your passkeys.
+                        </p>
+                        <PasskeyManager />
+                    </section>
+                </div>
             </div>
         </div>
     );

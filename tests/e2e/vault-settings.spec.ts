@@ -98,6 +98,26 @@ test.describe("Vault Settings", () => {
                 await expect(currencySelector).toBeVisible();
                 expect(await getSelectedCurrency(page)).toBe("USD");
             });
+
+            await test.step("reach invitations from People and jump between settings on a phone", async () => {
+                await page.setViewportSize({ width: 320, height: 720 });
+                await goToPeople(page);
+                await expect(page.getByRole("button", { name: "Add Person" })).toBeInViewport({
+                    ratio: 1
+                });
+                await page.getByRole("link", { name: "Invite to vault" }).click();
+                await expect(
+                    page.getByRole("button", { name: "Generate Invite Link" })
+                ).toBeInViewport({ ratio: 1 });
+                await page.getByRole("link", { name: "Recovery", exact: true }).click();
+                await expect(
+                    page.getByRole("heading", { name: "Recovery and passkeys" })
+                ).toBeInViewport({ ratio: 1 });
+                await page.getByRole("link", { name: "Preferences", exact: true }).click();
+                await expect(page.getByRole("textbox", { name: "Vault Name" })).toBeInViewport({
+                    ratio: 1
+                });
+            });
         });
     });
 

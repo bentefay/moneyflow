@@ -100,7 +100,7 @@ export function PersonRow({
     return (
         <div
             className={cn(
-                "group bg-card flex items-center gap-3 rounded-lg border p-4 transition-colors",
+                "bg-card flex items-center gap-2 rounded-lg border p-2 transition-colors sm:gap-3 sm:p-4",
                 "hover:bg-accent/50",
                 className
             )}
@@ -118,15 +118,16 @@ export function PersonRow({
                             value={editedName}
                             onChange={(e) => setEditedName(e.target.value)}
                             onKeyDown={handleKeyDown}
+                            aria-label="Person name"
                             placeholder="Person name"
-                            className="h-8 max-w-xs"
+                            className="min-h-[44px] max-w-xs"
                             autoFocus
                         />
                         <Button
                             variant="ghost"
                             size="sm"
                             onClick={handleSave}
-                            className="h-8 w-8 p-0"
+                            className="size-[44px] p-0"
                         >
                             <Check className="h-4 w-4 text-green-600" />
                             <span className="sr-only">Save</span>
@@ -135,7 +136,7 @@ export function PersonRow({
                             variant="ghost"
                             size="sm"
                             onClick={handleCancel}
-                            className="h-8 w-8 p-0"
+                            className="size-[44px] p-0"
                         >
                             <X className="text-destructive h-4 w-4" />
                             <span className="sr-only">Cancel</span>
@@ -143,7 +144,7 @@ export function PersonRow({
                     </div>
                 ) : (
                     <div className="flex items-center gap-2">
-                        <span className="truncate font-medium">
+                        <span className="font-medium wrap-anywhere">
                             {resolvePersonDisplayName(person)}
                         </span>
                         {isCurrentUser && (
@@ -162,23 +163,21 @@ export function PersonRow({
 
                 {/* Linked identity info */}
                 {isLinked && (
-                    <span className="text-muted-foreground truncate text-xs">
-                        {isCurrentUser
-                            ? "This is your identity in the vault"
-                            : `Linked to identity: ${person.linkedUserId?.slice(0, 8)}...`}
+                    <span className="text-muted-foreground text-xs">
+                        {isCurrentUser ? "Your identity" : "Linked identity"}
                     </span>
                 )}
             </div>
 
             {/* Actions */}
-            <div className="flex items-center gap-1 opacity-0 transition-opacity group-hover:opacity-100 focus-within:opacity-100">
+            <div className="flex items-center gap-1 empty:hidden">
                 {!isEditing && (
                     <>
                         <Button
                             variant="ghost"
                             size="sm"
                             onClick={() => setIsEditing(true)}
-                            className="h-8 w-8 p-0"
+                            className="size-[44px] p-0"
                         >
                             <Pencil className="h-4 w-4" />
                             <span className="sr-only">Edit</span>
@@ -191,7 +190,7 @@ export function PersonRow({
                                 onClick={handleDeleteClick}
                                 onBlur={handleDeleteCancel}
                                 className={cn(
-                                    "h-8 w-8 p-0",
+                                    "size-[44px] p-0",
                                     showDeleteConfirm &&
                                         "bg-destructive text-destructive-foreground"
                                 )}
