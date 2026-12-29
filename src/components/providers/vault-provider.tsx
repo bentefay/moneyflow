@@ -15,10 +15,13 @@
  */
 
 import { LoroDoc } from "loro-crdt";
+import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 
 import { VaultLoading } from "@/components/features/vault/VaultLoading";
+import { useUnlockTransition } from "@/components/providers/unlock-transition";
 import { useActiveVault } from "@/hooks/use-active-vault";
+import { useIdentity } from "@/hooks/use-identity";
 import { useSyncStatusManager } from "@/hooks/use-sync-status";
 import { useAuthGuard } from "@/lib/auth";
 import { VaultProvider as BaseVaultProvider } from "@/lib/crdt/context";
@@ -325,6 +328,7 @@ export function VaultProvider({ children, registerDisconnect }: VaultProviderPro
         return (
             <div className="flex h-screen flex-col items-center justify-center gap-4">
                 <p className="text-destructive">Failed to load vaults</p>
+                <UnlockResult failed />
                 <p className="text-muted-foreground text-sm">{vaultListQuery.error.message}</p>
             </div>
         );
@@ -344,6 +348,7 @@ export function VaultProvider({ children, registerDisconnect }: VaultProviderPro
         return (
             <div className="flex h-screen items-center justify-center">
                 <p className="text-muted-foreground">No vault available</p>
+                <UnlockResult failed />
             </div>
         );
     }
@@ -355,6 +360,7 @@ export function VaultProvider({ children, registerDisconnect }: VaultProviderPro
         return (
             <div className="flex h-screen flex-col items-center justify-center gap-4">
                 <p className="text-destructive">Failed to load vault</p>
+                <UnlockResult failed />
                 <p className="text-muted-foreground text-sm">{initError}</p>
             </div>
         );
@@ -374,8 +380,30 @@ export function VaultProvider({ children, registerDisconnect }: VaultProviderPro
             debug={process.env.NODE_ENV === "development"}
         >
             <VaultUndoProvider coordinator={activeInitializedVault.undoCoordinator}>
+                <UnlockResult />
                 {children}
             </VaultUndoProvider>
         </BaseVaultProvider>
     );
+}
+
+// Only an explicit unlock owns a transition. Other vault loads keep their normal error UI.
+function UnlockResult({ failed = false }: { failed?: boolean }) {
+    const { phase, setPhase } = useUnlockTransition();
+    useEffect(() => {
+        if (!failed && phase === "pending") setPhase("ready");
+    }, [failed, phase, setPhase]);
+    return failed && phase === "pending" ? <ReturnToUnlock /> : null;
+}
+
+function ReturnToUnlock() {
+    const { lock } = useIdentity();
+    const { setPhase } = useUnlockTransition();
+    const router = useRouter();
+    useEffect(() => {
+        lock();
+        setPhase("relocking");
+        router.replace("/unlock");
+    }, [lock, setPhase, router]);
+    return null;
 }

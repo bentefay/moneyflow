@@ -18,7 +18,8 @@ import {
     createNewIdentity,
     enterSeedPhrase,
     extractSeedPhrase,
-    fillRecoveryPhraseCredential
+    fillRecoveryPhraseCredential,
+    readActiveVaultId
 } from "./helpers";
 import {
     addSecondAuthenticator,
@@ -171,6 +172,75 @@ test.describe("Passkey", () => {
         await test.step("the unlocked identity is byte-identical to the created one", async () => {
             expect(await readSessionPubkeyHash(page)).toBe(createdHash);
         });
+    });
+
+    test("switching from another vault by passkey waits for its own data without reloading", async ({
+        page
+    }) => {
+        test.setTimeout(60000);
+        await createAccountWithPasskey(page);
+        await awaitVaultPersistence(page);
+        const original = await readActiveVaultId(page);
+        const lock = async () => {
+            await page.getByRole("button", { name: "Lock", exact: true }).click();
+            await page.waitForURL("**/unlock");
+            await expect(page.getByTestId("passkey-unlock-button")).toBeEnabled();
+        };
+        await lock();
+        await createNewIdentity(page);
+        await awaitVaultPersistence(page);
+        expect(await readActiveVaultId(page)).not.toBe(original);
+        await lock();
+        const documentStart = await page.evaluate(() => performance.timeOrigin);
+        const gate = Promise.withResolvers<void>();
+        await page.route(/vault\.list/, async (route) => {
+            await gate.promise;
+            await route.continue();
+        });
+        const transition = page.getByTestId("unlock-transition");
+        try {
+            await page.getByTestId("passkey-unlock-button").click();
+            await page.waitForURL("**/transactions");
+            await expect(transition).toHaveAttribute("data-stage", "pending");
+            await expect(page.getByTestId("add-transaction-button")).toHaveCount(0);
+        } finally {
+            gate.resolve();
+        }
+        await expect(transition).toHaveCount(0);
+        await expect(page.getByTestId("add-transaction-button")).toBeVisible();
+        expect(await page.evaluate(() => performance.timeOrigin)).toBe(documentStart);
+        expect(await readActiveVaultId(page)).toBe(original);
+    });
+
+    test("a vault key that cannot be opened closes the iris and permits a reduced-motion retry", async ({
+        page
+    }) => {
+        test.setTimeout(60000);
+        await createAccountWithPasskey(page);
+        await awaitVaultPersistence(page);
+        await page.getByRole("button", { name: "Lock", exact: true }).click();
+        await page.waitForURL("**/unlock");
+        await page.route(/vault\.list/, async (route) => {
+            const response = await route.fetch();
+            const body = (await response.text()).replace(
+                /"encryptedVaultKey":"[^"]+"/g,
+                '"encryptedVaultKey":"invalid"'
+            );
+            await route.fulfill({ response, body });
+        });
+        await page.getByTestId("passkey-unlock-button").click();
+        await expect(page.getByText("Couldn’t load your vault. Please try again.")).toBeVisible({
+            timeout: 30000
+        });
+        await expect(page).toHaveURL(/\/unlock$/);
+        expect(await page.evaluate(() => sessionStorage.getItem("moneyflow_session") == null)).toBe(
+            true
+        );
+        await page.unroute(/vault\.list/);
+        await page.emulateMedia({ reducedMotion: "reduce" });
+        await page.getByTestId("passkey-unlock-button").click();
+        await expect(page.getByTestId("add-transaction-button")).toBeVisible();
+        await expect(page.getByTestId("unlock-transition")).toHaveCount(0);
     });
 
     test("a passkey added to a recovery identity unlocks the SAME identity", async ({ page }) => {

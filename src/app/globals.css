@@ -392,3 +392,9 @@
         animation: none;
     }
 }
+
+@keyframes unlock-wait {
+    to {
+        opacity: 1;
+    }
+}

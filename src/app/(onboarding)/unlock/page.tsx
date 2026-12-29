@@ -1,14 +1,3 @@
-/**
- * Unlock Page
- *
- * Unlock flow for returning users:
- * 1. Show aurora background with unlock circle
- * 2. User enters seed phrase
- * 3. Validate and derive keys
- * 4. Play unlock animation
- * 5. Redirect to dashboard
- */
-
 "use client";
 
 import { Loader2 } from "lucide-react";
@@ -18,9 +7,9 @@ import { useCallback, useEffect, useState } from "react";
 import {
     AuroraBackground,
     PasskeyUnlockButton,
-    UnlockAnimation,
     UnlockCircle
 } from "@/components/features/identity";
+import { useUnlockTransition } from "@/components/providers/unlock-transition";
 import { useIdentity } from "@/hooks";
 import { usePasskey } from "@/hooks/use-passkey";
 
@@ -30,11 +19,11 @@ import { usePasskey } from "@/hooks/use-passkey";
 
 export default function UnlockPage() {
     const router = useRouter();
-    const { status, unlock, error, clearError } = useIdentity();
+    const { status, unlock, lock, error, clearError } = useIdentity();
     const { capability, error: passkeyError, unlockWithPasskey } = usePasskey();
 
     const [unlocking, setUnlocking] = useState<"phrase" | "passkey" | null>(null);
-    const [showAnimation, setShowAnimation] = useState(false);
+    const { phase, setPhase } = useUnlockTransition();
 
     // -------------------------------------------------------------------------
     // Redirect if already unlocked
@@ -42,92 +31,61 @@ export default function UnlockPage() {
 
     const restoringSession = status === "unlocked" && unlocking == null;
     useEffect(() => {
-        // An in-flight unlock owns its navigation, including the full reload for passkeys.
+        // An in-flight unlock owns its navigation.
         if (restoringSession) {
             router.replace("/transactions");
         }
     }, [restoringSession, router]);
 
-    // -------------------------------------------------------------------------
-    // Handle unlock
-    // -------------------------------------------------------------------------
-
     const handleUnlock = useCallback(
         async (phrase: string) => {
             setUnlocking("phrase");
+            setPhase("pending");
             clearError();
-
             try {
                 await unlock(phrase);
-                // Start unlock animation
-                setShowAnimation(true);
+                router.replace("/transactions");
             } catch {
-                // Error is handled by useIdentity hook
+                setPhase("closing");
                 setUnlocking(null);
             }
         },
-        [unlock, clearError]
+        [clearError, router, setPhase, unlock]
     );
-
-    // -------------------------------------------------------------------------
-    // Handle passkey unlock
-    // -------------------------------------------------------------------------
 
     const handlePasskeyUnlock = useCallback(async () => {
         setUnlocking("passkey");
+        setPhase("pending");
         try {
+            // Discard the previous session, active vault and React Query cache before
+            // the passkey installs a different identity. Keep WebAuthn in the click task.
+            lock();
             await unlockWithPasskey();
-            // A passkey unlock installs the same identity a recovery phrase would, so the
-            // destination is identical. A full navigation keeps React Query from serving another
-            // identity's cached vault list.
-            // eslint-disable-next-line @next/next/no-location-assign-relative-destination -- a full document navigation is the point: client-side routing would keep the previous identity's in-memory state and React Query cache alive across an identity change.
-            window.location.assign("/transactions");
+            router.replace("/transactions");
         } catch {
-            // Surfaced through the passkey hook's error state.
+            setPhase("closing");
             setUnlocking(null);
         }
-    }, [unlockWithPasskey]);
-
-    // -------------------------------------------------------------------------
-    // Handle animation complete
-    // -------------------------------------------------------------------------
-
-    const handleAnimationComplete = useCallback(() => {
-        router.push("/transactions");
-    }, [router]);
-
-    // -------------------------------------------------------------------------
-    // Render
-    // -------------------------------------------------------------------------
+    }, [lock, router, setPhase, unlockWithPasskey]);
 
     return (
-        <AuroraBackground
-            intensity={showAnimation ? 1 : 0.6}
-            variant={showAnimation ? "success" : "default"}
-        >
+        <AuroraBackground stars intensity={0.6}>
             <div className="flex min-h-screen items-center justify-center px-4 py-16">
                 {status === "loading" || restoringSession ? (
                     <div role="status" className="flex items-center gap-3 text-white">
                         <Loader2 aria-hidden="true" className="size-5 motion-safe:animate-spin" />
                         {restoringSession ? "Opening your vault…" : "Checking your session…"}
                     </div>
-                ) : showAnimation ? (
-                    <UnlockAnimation
-                        isUnlocking={showAnimation}
-                        onComplete={handleAnimationComplete}
-                        stageDurations={{
-                            fading: 400,
-                            expanding: 800,
-                            revealing: 500
-                        }}
-                    >
-                        <UnlockCircle onUnlock={handleUnlock} isUnlocking error={error} />
-                    </UnlockAnimation>
                 ) : (
                     <UnlockCircle
                         onUnlock={handleUnlock}
                         isUnlocking={unlocking != null}
-                        error={error}
+                        error={
+                            error ??
+                            (phase === "vault-error"
+                                ? { message: "Couldn’t load your vault. Please try again." }
+                                : null)
+                        }
                         passkeyOption={
                             <PasskeyUnlockButton
                                 capability={capability}

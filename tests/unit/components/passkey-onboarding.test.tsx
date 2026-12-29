@@ -9,6 +9,7 @@ const hooks = vi.hoisted(() => ({
     generateNew: vi.fn(),
     registerIdentity: vi.fn(),
     registerPasskey: vi.fn(),
+    lock: vi.fn(),
     unlockWithPasskey: vi.fn(),
     replace: vi.fn(),
     status: "locked"
@@ -132,7 +133,7 @@ it("shows the form when the tab has no active session", () => {
     expect(hooks.replace).not.toHaveBeenCalled();
 });
 
-it("keeps passkey unlock busy until document navigation and suppresses client redirects", async () => {
+it("clears the previous identity before passkey unlock and navigates once without a reload", async () => {
     const unlock = Promise.withResolvers<void>();
     hooks.unlockWithPasskey.mockReturnValue(unlock.promise);
     const assign = trackNavigation();
@@ -142,7 +143,9 @@ it("keeps passkey unlock busy until document navigation and suppresses client re
     view.rerender(<UnlockPage />);
     expect(hooks.replace).not.toHaveBeenCalled();
     await act(async () => unlock.resolve());
-    expect(assign).toHaveBeenCalledWith("/transactions");
+    expect(hooks.lock).toHaveBeenCalledBefore(hooks.unlockWithPasskey);
+    expect(hooks.replace).toHaveBeenCalledExactlyOnceWith("/transactions");
+    expect(assign).not.toHaveBeenCalled();
     expect(screen.getByTestId("passkey-unlock-button")).toBeDisabled();
     expect(screen.getByTestId("passkey-unlock-button")).toHaveAttribute("aria-busy", "true");
 });
