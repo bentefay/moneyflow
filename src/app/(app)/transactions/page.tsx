@@ -165,7 +165,14 @@ import { asMinorUnits } from "@/lib/domain/currency";
  */
 export const SOURCE_TRANSACTION_PARAM = "transaction";
 
-/** Generate unique ID */
+function transactionLocation(transaction: Transaction) {
+    return {
+        accountId: transaction.accountId,
+        date: transaction.date,
+        transactionId: transaction.id
+    };
+}
+
 function generateId(): string {
     return crypto.randomUUID();
 }
@@ -325,6 +332,9 @@ function TransactionsPageContent() {
     const {
         insertTransaction,
         updateTransaction,
+        updateTransactions,
+        moveTransactionsToAccount,
+        deleteTransactions,
         setTransactionAllocation,
         moveTransaction,
         deleteTransaction,
@@ -1095,114 +1105,15 @@ function TransactionsPageContent() {
         insertTransaction({ transaction });
     }, [accountOptions, defaultStatusId, gridController, insertTransaction]);
 
-    // Handle bulk delete - uses deleteTransaction mutation
+    const selectedLocations = useCallback(
+        () => collectSelectedTransactions().map(transactionLocation),
+        [collectSelectedTransactions]
+    );
+
     const handleBulkDelete = useCallback(() => {
-        for (const tx of collectSelectedTransactions()) {
-            deleteTransaction({
-                location: {
-                    accountId: tx.accountId,
-                    date: tx.date,
-                    transactionId: tx.id
-                }
-            });
-        }
+        deleteTransactions(selectedLocations());
         clearSelection();
-    }, [collectSelectedTransactions, deleteTransaction, clearSelection]);
-
-    // Apply the selection in one vault action so Undo restores each row's own tags.
-    const handleBulkSetTags = useVaultAction(
-        (state, edit: BulkTagEdit) => {
-            const selected = collectSelectedTransactions();
-            if (!selected.length) return;
-            const tagsDraft: Record<string, TagInput> = state.tags;
-            for (const tag of edit.createdTags) tagsDraft[tag.id] = materializeCreatedTag(tag);
-            for (const tx of selected) {
-                const tagIds = editedTagIds(tx.tagIds, edit);
-                if (!tagSetChanged(tagIds, tx.tagIds)) continue;
-                updateTransactionInStore(state.transactions, {
-                    location: {
-                        accountId: tx.accountId,
-                        date: tx.date,
-                        transactionId: tx.id
-                    },
-                    updates: { tagIds }
-                });
-            }
-        },
-        [collectSelectedTransactions],
-        "edit"
-    );
-
-    // Handle bulk set status
-    const handleBulkSetStatus = useCallback(
-        (statusId: string) => {
-            for (const tx of collectSelectedTransactions()) {
-                updateTransaction({
-                    location: {
-                        accountId: tx.accountId,
-                        date: tx.date,
-                        transactionId: tx.id
-                    },
-                    updates: { statusId }
-                });
-            }
-        },
-        [collectSelectedTransactions, updateTransaction]
-    );
-
-    // Handle bulk set account - uses moveTransaction for account changes
-    const handleBulkSetAccount = useCallback(
-        (accountId: string) => {
-            for (const tx of collectSelectedTransactions()) {
-                if (tx.accountId === accountId) continue;
-                // Account change requires move since it's a different tree
-                moveTransaction({
-                    location: {
-                        accountId: tx.accountId,
-                        date: tx.date,
-                        transactionId: tx.id
-                    },
-                    newDate: tx.date,
-                    newAccountId: accountId
-                });
-            }
-        },
-        [collectSelectedTransactions, moveTransaction]
-    );
-
-    // Handle bulk set notes
-    const handleBulkSetNotes = useCallback(
-        (notes: string) => {
-            for (const tx of collectSelectedTransactions()) {
-                updateTransaction({
-                    location: {
-                        accountId: tx.accountId,
-                        date: tx.date,
-                        transactionId: tx.id
-                    },
-                    updates: { notes }
-                });
-            }
-        },
-        [collectSelectedTransactions, updateTransaction]
-    );
-
-    // Handle bulk set amount
-    const handleBulkSetAmount = useCallback(
-        (amount: number) => {
-            for (const tx of collectSelectedTransactions()) {
-                updateTransaction({
-                    location: {
-                        accountId: tx.accountId,
-                        date: tx.date,
-                        transactionId: tx.id
-                    },
-                    updates: { amount: asMinorUnits(amount) }
-                });
-            }
-        },
-        [collectSelectedTransactions, updateTransaction]
-    );
+    }, [selectedLocations, deleteTransactions, clearSelection]);
 
     // Handle creating a new tag
     const draftTag = useCallback(
@@ -1781,15 +1692,10 @@ function TransactionsPageContent() {
     }, [collectSelectedTransactions, findTransaction, gridController, selectedCount]);
     const confirmDeleteSelected = useCallback(() => {
         if (pendingDeletion == null) return;
-        // One synchronous user action, so Undo restores every row at once.
-        for (const tx of pendingDeletion.transactions) {
-            deleteTransaction({
-                location: { accountId: tx.accountId, date: tx.date, transactionId: tx.id }
-            });
-        }
+        deleteTransactions(pendingDeletion.transactions.map(transactionLocation));
         if (pendingDeletion.fromRowSelection) clearSelection();
         setPendingDeletion(null);
-    }, [clearSelection, deleteTransaction, pendingDeletion]);
+    }, [clearSelection, deleteTransactions, pendingDeletion]);
 
     // The row the keyboard is on, when it holds suspected duplicates to keep.
     const duplicateOwnerId = useCallback((): string | null => {
@@ -2055,16 +1961,18 @@ function TransactionsPageContent() {
                         />
                     }
                     onDelete={handleBulkDelete}
-                    tagActions={{
-                        tags: tagOptionsForInlineEdit,
-                        collect: collectSelectedTransactions,
-                        create: draftTag,
-                        apply: handleBulkSetTags
-                    }}
-                    onSetStatus={handleBulkSetStatus}
-                    onSetAccount={handleBulkSetAccount}
-                    onSetNotes={handleBulkSetNotes}
-                    onSetAmount={handleBulkSetAmount}
+                    onSetTags={(tagIds) => updateTransactions(selectedLocations(), { tagIds })}
+                    onSetStatus={(statusId) =>
+                        updateTransactions(selectedLocations(), { statusId })
+                    }
+                    onSetAccount={(accountId) =>
+                        moveTransactionsToAccount(selectedLocations(), accountId)
+                    }
+                    onSetNotes={(notes) => updateTransactions(selectedLocations(), { notes })}
+                    onSetAmount={(amount) =>
+                        updateTransactions(selectedLocations(), { amount: asMinorUnits(amount) })
+                    }
+                    availableTags={tagOptions}
                     availableStatuses={statusOptions}
                     availableAccounts={accountOptionsForFilter}
                 />

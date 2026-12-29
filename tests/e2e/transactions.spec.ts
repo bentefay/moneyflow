@@ -3208,6 +3208,15 @@ test.describe("Transactions", () => {
                 await button("Apply").click();
                 for (const index of [0, 1, 2]) await expect(tags(index)).toHaveText("");
             });
+
+            await test.step("one undo removes the tag from the entire selection", async () => {
+                await page.keyboard.press("Escape");
+                await page.getByTestId("add-transaction-button").focus();
+                await page.keyboard.press("ControlOrMeta+z");
+                const rows = page.getByTestId("transaction-row");
+                await expect(rows).toHaveCount(3);
+                await expect(rows.getByText("BulkTestTag")).toHaveCount(0);
+            });
         });
 
         test("T027: bulk edit notes applies to all selected transactions", async ({ page }) => {

@@ -6,6 +6,12 @@ description:
 
 # CRDT Guidelines
 
+## Bulk transaction changes
+
+Use the plural actions from `useTransactionActions` for selected rows. Keep the loop inside a single
+mirror mutation so one toolbar action emits one local update and one undo entry. Preserve
+description alias handling on edits and deletion, and use the move mutation for account changes.
+
 ## Critical: Draft-Style Mutations Only
 
 ```typescript
