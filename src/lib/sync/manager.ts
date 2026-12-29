@@ -1281,6 +1281,14 @@ export class SyncManager {
         await this.applyRemoteUpdates(response.ops, "pull");
     }
 
+    private async finishUpload(): Promise<void> {
+        // IndexedDB is shared. Another tab can queue an edit during this upload
+        // and finish it later without triggering a local change in this tab.
+        if (this.durableUnpushedOps && (await this.refreshDurableUnpushedFlag()))
+            this.throttledServerSync?.();
+        this.setSyncState(this.hasPendingWorkSync() ? "saving" : "idle");
+    }
+
     /**
      * Push unpushed ops to server.
      */
@@ -1328,7 +1336,7 @@ export class SyncManager {
             );
 
             if (unpushedOps.length === 0) {
-                this.setSyncState("idle");
+                await this.finishUpload();
                 return true;
             }
 
@@ -1354,9 +1362,7 @@ export class SyncManager {
             // Check if we should create a snapshot
             if (this.localPersistenceAvailable) await this.maybeCreateSnapshot();
 
-            // Typing can continue during the request. The ACK covers only the frozen batch.
-            await this.refreshDurableUnpushedFlag();
-            this.setSyncState(this.hasPendingWorkSync() ? "saving" : "idle");
+            await this.finishUpload();
             this.completePendingRemoteUpdates(pushedIds);
             return true;
         } catch (error) {

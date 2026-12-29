@@ -18,7 +18,8 @@ import {
     closeDB,
     getAllOps,
     getUnpushedOps,
-    hasUnpushedOps
+    hasUnpushedOps,
+    markOpsPushed
 } from "@/lib/sync/persistence";
 import { prepareTypingUploads } from "@/lib/sync/typing";
 
@@ -1076,6 +1077,35 @@ describe("typing uploads", () => {
             await manager.retryDurableEdits();
             expect(push.mock.calls[1][0]).toEqual(push.mock.calls[0][0]);
             await manager.awaitDurableEdits();
+        } finally {
+            await manager.disconnect();
+        }
+    });
+
+    it("clears saving when another tab finishes its own queued edit after our upload", async () => {
+        const { manager, type, push, vaultId } = await setup();
+        const otherId = vaultId + "-other";
+        push.mockImplementationOnce(async () => {
+            await appendOp({
+                id: otherId,
+                vault_id: vaultId,
+                encrypted_data: "encrypted",
+                ranges: [{ peerId: "123", start: 0, end: 1 }],
+                pushed: false
+            });
+            return { insertedIds: [] };
+        });
+        try {
+            type("a");
+            await manager.awaitLocalPersistence();
+            manager.flushPendingUpdates();
+            await vi.waitFor(async () =>
+                expect((await getUnpushedOps(vaultId)).map((op) => op.id)).toEqual([otherId])
+            );
+            await markOpsPushed([otherId]);
+            await vi.waitFor(() => expect(manager.state).toBe("idle"), { timeout: 3500 });
+            expect(manager.pendingWork).toBe(false);
+            expect(push).toHaveBeenCalledOnce();
         } finally {
             await manager.disconnect();
         }
