@@ -4,7 +4,7 @@ import { isDeepStrictEqual } from "node:util";
 
 import type { Item } from "@1password/sdk";
 
-import { administrationItem } from "../../infra/secrets";
+import { administrationItem, pulumiSupabaseItem } from "../../infra/secrets";
 import type { ExitCode } from "./exec";
 import type { InfrastructureRequest } from "./infraRequest";
 import { obtainInfrastructureToken } from "./infraRequest";
@@ -59,7 +59,7 @@ export const infrastructureNotes = legacyInfrastructureNotes.map((note) => {
         throw new Error("Invalid infrastructure note template");
     return {
         oldTitle: note.title,
-        title: `MoneyTag ${note.title}`,
+        title: note.title === "Supabase" ? pulumiSupabaseItem : `MoneyTag ${note.title}`,
         legacyDescription: note.description,
         template,
         description
@@ -328,7 +328,7 @@ export const updateSupabaseInstructions = async (
     vaultId: string
 ): Promise<ExitCode> => {
     const matches = (await items.list(vaultId)).filter(
-        (item) => item.state === "active" && item.title === "MoneyTag Supabase"
+        (item) => item.state === "active" && item.title === pulumiSupabaseItem
     );
     const target = matches[0];
     if (matches.length !== 1 || target == null) return 1;

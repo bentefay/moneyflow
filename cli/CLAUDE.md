@@ -136,16 +136,17 @@ request still requires coordinator announcement and acknowledgement.
 or credentials. Exact legacy notes are corrected; unrelated notes and credential fields are
 retained.
 
-`run infra annotate-secrets supabase` updates only the existing MoneyTag Supabase creation/rotation
-instructions. It reads no other full items, does not generate a provider token, and preserves all
-credential and expiry fields. The instructions describe manual token generation and storage.
+`run infra annotate-secrets supabase` updates only the existing MoneyTag Supabase for Pulumi
+creation/rotation instructions. It reads no other full items, does not generate a provider token,
+and preserves all credential and expiry fields. The instructions describe manual token generation
+and storage.
 
 ## MoneyTag 1Password notes
 
-Keep the seven non-secret note templates in `infra/1password-notes/`. Each text file corresponds to
-the MoneyTag item named by its filename. The CLI uses the text after the access and usage heading
-for the managed descriptions. The targeted Supabase command takes only the creation section from
-`supabase.txt`. Other sections remain reference copies for comparison.
+Keep the seven non-secret note templates in `infra/1password-notes/`. The file `supabase.txt`
+corresponds to MoneyTag Supabase for Pulumi. The CLI uses the text after the access and usage
+heading for the managed descriptions. The targeted Supabase command takes only the creation section
+from `supabase.txt`. Other sections remain reference copies for comparison.
 
 Before editing an item, read its current notes using filtered fields and save a private backup
 outside Git. Compare the live version and notes again immediately before writing. Preserve unrelated
@@ -154,8 +155,8 @@ must stay unread, use filtered `op item get` and a `notesPlain` assignment. The 
 commands load whole items in memory. Never put field values, private additions, vault exports or
 credential material in these templates.
 
-Pulumi keeps using MoneyTag Supabase. The migration, production and release inspections and the
-reset command use MoneyTag Supabase Database Administration. The new item's credential starts as a
-placeholder. Replace it with a scoped token before inspection. The migration inspection reads just
-that token. The reset also needs MoneyTag Supabase DB password. The legacy six-item annotation
-command leaves the administration item untouched.
+Pulumi keeps using MoneyTag Supabase for Pulumi. The migration, production and release inspections
+and the reset command use MoneyTag Supabase Database Administration. The new item's credential
+starts as a placeholder. Replace it with a scoped token before inspection. The migration inspection
+reads just that token. The reset also needs MoneyTag Supabase DB password. The legacy six-item
+annotation command leaves the administration item untouched.

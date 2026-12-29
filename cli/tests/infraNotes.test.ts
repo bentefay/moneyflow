@@ -237,7 +237,7 @@ describe("infrastructure notes", () => {
         if (target == null) throw new Error("missing fixture");
         const notes =
             "User introduction.\nHow to create or rotate:\nOld steps.\n\nMoneyTag infrastructure — access and usage\nUsed for production.";
-        access.values.set("4", { ...target, title: "MoneyTag Supabase", notes });
+        access.values.set("4", { ...target, title: "MoneyTag Supabase for Pulumi", notes });
         expect(await updateSupabaseInstructions(access, "vault")).toBe(0);
         expect(access.put).toHaveBeenCalledTimes(1);
         expect(access.get.mock.calls.every((args) => args[1] === "4")).toBe(true);

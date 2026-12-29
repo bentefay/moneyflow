@@ -35,7 +35,9 @@ describe("database administration credential isolation", () => {
     it("keeps the administration credential out of Pulumi", async () => {
         const result = await resolveInfraSecrets(request("preview"));
         expect(result.kind).toBe("resolved");
-        expect(resolve).toHaveBeenCalledWith(programSecretReferences.supabaseAccessToken);
+        expect(resolve).toHaveBeenCalledWith(
+            "op://MoneyTag/MoneyTag Supabase for Pulumi/credential"
+        );
         expect(resolve).not.toHaveBeenCalledWith(administrationTokenReference);
     });
     it("does not need the database password for migration inspection", async () => {

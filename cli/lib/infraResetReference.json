@@ -227,7 +227,7 @@
     {
         "category": "column",
         "identity": "vault_invites.id",
-        "fingerprint": "be3a28c63d1f8924cda29425779be27d"
+        "fingerprint": "226042a92fe4b276047b3a143a4ea373"
     },
     {
         "category": "column",
@@ -267,7 +267,7 @@
     {
         "category": "column",
         "identity": "vault_memberships.id",
-        "fingerprint": "be3a28c63d1f8924cda29425779be27d"
+        "fingerprint": "226042a92fe4b276047b3a143a4ea373"
     },
     {
         "category": "column",
@@ -332,7 +332,7 @@
     {
         "category": "column",
         "identity": "vault_snapshots.id",
-        "fingerprint": "be3a28c63d1f8924cda29425779be27d"
+        "fingerprint": "226042a92fe4b276047b3a143a4ea373"
     },
     {
         "category": "column",
@@ -402,7 +402,7 @@
     {
         "category": "column",
         "identity": "vault_updates.id",
-        "fingerprint": "be3a28c63d1f8924cda29425779be27d"
+        "fingerprint": "226042a92fe4b276047b3a143a4ea373"
     },
     {
         "category": "column",
@@ -452,7 +452,7 @@
     {
         "category": "column",
         "identity": "vault_updates_legacy.id",
-        "fingerprint": "be3a28c63d1f8924cda29425779be27d"
+        "fingerprint": "226042a92fe4b276047b3a143a4ea373"
     },
     {
         "category": "column",
@@ -477,7 +477,7 @@
     {
         "category": "column",
         "identity": "vaults.id",
-        "fingerprint": "be3a28c63d1f8924cda29425779be27d"
+        "fingerprint": "226042a92fe4b276047b3a143a4ea373"
     },
     {
         "category": "column",

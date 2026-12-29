@@ -16,7 +16,13 @@ SELECT category, identity, md5(definition) AS fingerprint FROM (
  WHERE n.nspname='public' AND c.relkind IN ('r','p','v','m','S')
  UNION ALL
  SELECT 'column', table_name||'.'||column_name,
-   jsonb_build_array(data_type,udt_schema,udt_name,is_nullable,column_default,
+   jsonb_build_array(data_type,udt_schema,udt_name,is_nullable,
+     -- PostgreSQL omits the schema for visible functions. Only qualify the exact
+     -- extension function when the bare name resolves to that same function.
+     CASE WHEN column_default = 'uuid_generate_v4()'
+            AND pg_catalog.to_regprocedure('uuid_generate_v4()') =
+                pg_catalog.to_regprocedure('extensions.uuid_generate_v4()')
+          THEN 'extensions.uuid_generate_v4()' ELSE column_default END,
      ordinal_position,character_maximum_length)::text
  FROM information_schema.columns WHERE table_schema='public'
  UNION ALL
