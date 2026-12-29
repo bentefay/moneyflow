@@ -62,13 +62,22 @@ export function ImportRow({ import_, onDelete }: ImportRowProps) {
 
     return (
         <TableRow data-testid={`import-row-${import_.id}`}>
-            <TableCell className="font-medium">{import_.filename}</TableCell>
-            <TableCell className="text-right tabular-nums">{import_.transactionCount}</TableCell>
-            <TableCell className="text-muted-foreground">{formattedDate}</TableCell>
-            <TableCell className="text-right">
+            <TableCell className="font-medium wrap-anywhere whitespace-normal">
+                {import_.filename}
+                <span className="text-muted-foreground mt-1 block text-xs font-normal sm:hidden">
+                    {formattedDate} · {import_.transactionCount}{" "}
+                    {import_.transactionCount === 1 ? "transaction" : "transactions"}
+                </span>
+            </TableCell>
+            <TableCell className="text-right tabular-nums max-sm:hidden">
+                {import_.transactionCount}
+            </TableCell>
+            <TableCell className="text-muted-foreground max-sm:hidden">{formattedDate}</TableCell>
+            <TableCell className="w-[60px] text-right">
                 <Button
                     variant="ghost"
                     size="icon"
+                    className="size-[44px]"
                     onClick={() => onDelete(import_.id)}
                     aria-label={`Delete import ${import_.filename}`}
                     data-testid={`delete-import-${import_.id}`}

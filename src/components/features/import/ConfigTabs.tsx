@@ -135,7 +135,11 @@ export function ConfigTabs({
             <Tabs value={activeTab} onValueChange={handleTabChange}>
                 <TabsList className="h-auto w-full flex-wrap justify-start">
                     {visibleTabs.map((tab) => (
-                        <TabsTrigger key={tab.id} value={tab.id} className="gap-1.5">
+                        <TabsTrigger
+                            key={tab.id}
+                            value={tab.id}
+                            className="gap-1.5 max-sm:min-h-[44px]"
+                        >
                             <tab.icon className="h-4 w-4" />
                             <span className="sr-only sm:not-sr-only">{tab.label}</span>
                         </TabsTrigger>

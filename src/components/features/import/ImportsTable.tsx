@@ -45,21 +45,10 @@ export function ImportsTable({ imports, onDeleteImport }: ImportsTableProps) {
         }
     };
 
-    if (imports.length === 0) {
-        return (
-            <div className="text-muted-foreground py-12 text-center">
-                <p>No imports yet.</p>
-                <p className="mt-1 text-sm">
-                    Import transactions from a CSV or OFX file to get started.
-                </p>
-            </div>
-        );
-    }
-
     return (
         <>
             <Table>
-                <TableHeader>
+                <TableHeader className="max-sm:hidden">
                     <TableRow>
                         <TableHead>Filename</TableHead>
                         <TableHead className="text-right">Transactions</TableHead>

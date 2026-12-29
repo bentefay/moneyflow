@@ -563,6 +563,38 @@ test.describe("Import Panel", () => {
         );
     });
 
+    test("phone imports keep the picker, preview and history actions in view", async ({ page }) => {
+        await createNewIdentity(page);
+        await page.setViewportSize({ width: 320, height: 760 });
+        await goToImports(page);
+        const picker = page.getByRole("button", { name: "Import new file" });
+        await expect(picker).toBeInViewport({ ratio: 1 });
+        const chooser = page.waitForEvent("filechooser");
+        await picker.click();
+        const name = "householdcheckingstatement012345678901234567890123456789.csv";
+        await (
+            await chooser
+        ).setFiles({
+            name,
+            mimeType: "text/csv",
+            buffer: Buffer.from(
+                "Date,Description,Amount\n2026-07-25,Market,1.00\n2026-07-26,Power,-5.00"
+            )
+        });
+        await expect(page.getByText(name, { exact: true })).toBeInViewport({ ratio: 1 });
+        const submit = page.getByRole("button", { name: "Import 2 Transactions" });
+        await expect(submit).toBeInViewport({ ratio: 1 });
+        await submit.click();
+        await expect(page).toHaveURL(/\/transactions/);
+        await goToImports(page);
+        await expect(picker).toBeInViewport({ ratio: 1 });
+        const remove = page.getByRole("button", { name: "Delete import " + name });
+        await expect(remove).toBeInViewport({ ratio: 1 });
+        await remove.click();
+        await expect(page.getByRole("alertdialog")).toContainText(name);
+        await expect(page.getByTestId("confirm-delete-import")).toBeInViewport({ ratio: 1 });
+    });
+
     test("imports surface overlay is stable for nested and outside drag transitions", async ({
         page
     }) => {

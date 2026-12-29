@@ -191,14 +191,14 @@ export function TemplateTab({
             {selectedTemplate && (
                 <div className="bg-muted/30 space-y-2 rounded-lg border p-3">
                     <div className="flex items-center justify-between">
-                        <div className="font-medium">{selectedTemplate.name}</div>
+                        <div className="font-medium wrap-anywhere">{selectedTemplate.name}</div>
                         <div className="flex items-center gap-1">
                             {onDuplicate && (
                                 <Button
                                     type="button"
                                     variant="ghost"
                                     size="sm"
-                                    className="text-muted-foreground hover:text-foreground h-7"
+                                    className="text-muted-foreground hover:text-foreground h-7 max-sm:size-[44px]"
                                     onClick={handleStartDuplicate}
                                     title="Duplicate template"
                                 >
@@ -210,7 +210,7 @@ export function TemplateTab({
                                     type="button"
                                     variant="ghost"
                                     size="sm"
-                                    className="text-muted-foreground hover:text-destructive h-7"
+                                    className="text-muted-foreground hover:text-destructive h-7 max-sm:size-[44px]"
                                     onClick={() => onDelete(selectedTemplate.id)}
                                     title="Delete template"
                                 >
