@@ -177,7 +177,11 @@ test.describe("Passkey", () => {
         await test.step("a refresh locks the vault until the passkey is verified again", async () => {
             await expect(page.getByTestId("passkey-credential-row")).toHaveCount(1);
             expect(
-                await page.evaluate(() => sessionStorage.getItem("moneyflow_session") === null)
+                await page.evaluate(
+                    () =>
+                        sessionStorage.getItem("moneyflow_session") === null &&
+                        localStorage.getItem("moneyflow_session") === null
+                )
             ).toBe(true);
             await awaitVaultPersistence(page);
             await page.reload();
@@ -444,8 +448,13 @@ test.describe("Passkey", () => {
         });
 
         await test.step("the session installed for the ceremony was torn down again", async () => {
-            const session = await page.evaluate(() => sessionStorage.getItem("moneyflow_session"));
-            expect(session).toBeNull();
+            expect(
+                await page.evaluate(
+                    () =>
+                        sessionStorage.getItem("moneyflow_session") === null &&
+                        localStorage.getItem("moneyflow_session") === null
+                )
+            ).toBe(true);
         });
 
         await test.step("the attempted identity owns no server row of any kind", async () => {
@@ -482,7 +491,13 @@ test.describe("Passkey", () => {
         // Longer than the client-side deadline, which is deliberately generous.
         await expect(page.getByTestId("passkey-error")).toBeVisible({ timeout: 120000 });
         await expect(page.getByTestId("passkey-create-button")).toBeEnabled();
-        expect(await page.evaluate(() => sessionStorage.getItem("moneyflow_session"))).toBeNull();
+        expect(
+            await page.evaluate(
+                () =>
+                    sessionStorage.getItem("moneyflow_session") === null &&
+                    localStorage.getItem("moneyflow_session") === null
+            )
+        ).toBe(true);
 
         await removeVirtualAuthenticator(authenticator);
         authenticator = await addVirtualAuthenticator(page);

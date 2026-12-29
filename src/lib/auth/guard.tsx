@@ -14,9 +14,9 @@
 "use client";
 
 import { usePathname, useRouter } from "next/navigation";
-import { type ReactNode, useEffect, useState, useSyncExternalStore } from "react";
+import { type ReactNode, useEffect, useState } from "react";
 
-import { getSession, hasSession } from "@/lib/crypto/session";
+import { getSession, hasSession, restoreSession } from "@/lib/crypto/session";
 
 // ============================================================================
 // Constants
@@ -66,8 +66,6 @@ export function getCurrentPubkeyHash(): string | null {
 // useAuthGuard Hook
 // ============================================================================
 
-const subscribeToHydration = () => () => {};
-
 export interface UseAuthGuardOptions {
     /** Whether to redirect if not authenticated */
     redirect?: boolean;
@@ -94,13 +92,18 @@ export function useAuthGuard(options: UseAuthGuardOptions = {}): UseAuthGuardRet
 
     // Hold the mounted identity through lock retries. SessionBoundary hides the app
     // and reloads after durability succeeds. Each request independently checks authority.
-    const [identityHash] = useState(getCurrentPubkeyHash);
-    const hydrated = useSyncExternalStore(
-        subscribeToHydration,
-        () => true,
-        () => false
-    );
-    const pubkeyHash = hydrated ? identityHash : null;
+    const [identityHash, setIdentityHash] = useState<string | null>();
+    useEffect(() => {
+        let cancelled = false;
+        void restoreSession().then((session) => {
+            if (!cancelled) setIdentityHash(session?.pubkeyHash ?? null);
+        });
+        return () => {
+            cancelled = true;
+        };
+    }, []);
+    const hydrated = identityHash !== undefined;
+    const pubkeyHash = identityHash ?? null;
     const authenticated = pubkeyHash !== null;
 
     // Handle redirect

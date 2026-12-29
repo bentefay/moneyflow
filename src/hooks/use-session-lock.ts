@@ -7,12 +7,14 @@ import {
     beginLock,
     missedLock,
     getSession,
-    idleMinutes,
+    idleExpired,
+    isUnexpired,
+    savedSessionMatches,
     LOCK_KEY,
-    preferenceKey,
+    SESSION_KEY,
     recordActivity,
     remembers,
-    removeSavedSession
+    forgetDelegation
 } from "@/lib/crypto/session";
 
 export const LOCK_EVENT = "moneyflow:lock";
@@ -67,11 +69,14 @@ export function useSessionLock(disconnect: () => Promise<void>) {
         let lastActivity = Date.now();
         let lastSaved = 0;
         const check = () => {
-            const idle = idleMinutes(hash);
+            if (!missedLock() && idleExpired(hash, lastActivity)) {
+                void lock(true);
+                return false;
+            }
             if (
                 missedLock() ||
-                (idle && Date.now() - lastActivity >= idle * 60000) ||
-                (session.delegationId && Date.now() >= Date.parse(session.expiresAt))
+                (session.delegationId &&
+                    (!isUnexpired(session.expiresAt) || !savedSessionMatches(session.delegationId)))
             ) {
                 void lock(false);
                 return false;
@@ -89,7 +94,10 @@ export function useSessionLock(disconnect: () => Promise<void>) {
         };
         const storage = (event: StorageEvent) => {
             if (event.key === LOCK_KEY) void lock(false);
-            if (event.key === preferenceKey(hash) && !event.newValue) removeSavedSession();
+            if (event.key === SESSION_KEY || event.key === null) {
+                if (session.delegationId) check();
+                else if (!remembers(hash)) forgetDelegation();
+            }
         };
         const localLock = () => void lock(false);
         const timer = window.setInterval(() => {

@@ -1,6 +1,6 @@
 BEGIN;
 CREATE EXTENSION IF NOT EXISTS pgtap WITH SCHEMA extensions;
-SELECT plan(33);
+SELECT plan(42);
 
 CREATE FUNCTION public.future_rpc_fixture() RETURNS boolean LANGUAGE sql AS 'SELECT true';
 SELECT ok(NOT has_function_privilege('anon','public.future_rpc_fixture()', 'EXECUTE')
@@ -87,5 +87,39 @@ SELECT ok(public.save_vault_snapshot((SELECT id FROM fixture),repeat('1',64),'d3
     'new snapshot permitted');
 SELECT ok(public.save_vault_snapshot((SELECT id FROM fixture),repeat('2',64),'d3JhcHBlZA==','e30=',1,'clock',NULL,2) IS NULL,
     'removed member blocked');
+
+SELECT ok(to_regprocedure('public.create_session_delegation(text,uuid,text,text,integer)') IS NULL,
+    'default arguments replace the old signature without an ambiguous overload');
+GRANT SELECT ON fixture TO service_role;
+SET LOCAL ROLE service_role;
+CREATE TEMP TABLE durations AS
+    SELECT hours, d.* FROM (VALUES (12),(24),(168),(720),(0)) AS choices(hours)
+    CROSS JOIN LATERAL public.create_session_delegation(
+        repeat('1',64),(SELECT id FROM fixture),repeat('9',64),'d3JhcHBlZA==',2,hours) d;
+RESET ROLE;
+SELECT ok((SELECT count(*)=4 AND bool_and(expires_at BETWEEN
+    statement_timestamp() + make_interval(hours => hours) - interval '1 minute'
+    AND clock_timestamp() + make_interval(hours => hours)) FROM durations WHERE hours>0),
+    'all finite choices are issued for the requested number of hours');
+SELECT is((SELECT expires_at FROM durations WHERE hours=0),'infinity'::timestamptz,
+    'until lock has no time-based expiry');
+SELECT ok((SELECT isfinite(expires_at) FROM public.rotate_delegated_realtime_grant(
+    (SELECT delegation_id FROM durations WHERE hours=0), repeat('1',64), (SELECT id FROM fixture),
+    'sync','00000000-0000-0000-0000-000000000000',60)),
+    'until lock still creates short-lived realtime grants');
+SELECT ok(public.revoke_session_delegation((SELECT delegation_id FROM durations WHERE hours=0),repeat('1',64)),
+    'until lock can be revoked');
+SELECT is_empty($$SELECT FROM public.resolve_session_delegation(
+    (SELECT delegation_id FROM durations WHERE hours=0),repeat('9',64))$$,
+    'revoked until-lock delegation no longer resolves');
+SELECT throws_ok($$SELECT public.create_session_delegation(
+    repeat('1',64),(SELECT id FROM fixture),repeat('9',64),'d3JhcHBlZA==',2,NULL)$$,
+    '22023','invalid session duration','explicit null rejected');
+SELECT throws_ok($$SELECT public.create_session_delegation(
+    repeat('1',64),(SELECT id FROM fixture),repeat('9',64),'d3JhcHBlZA==',2,13)$$,
+    '22023','invalid session duration','unlisted duration rejected');
+SELECT throws_ok($$SELECT public.create_session_delegation(
+    repeat('1',64),(SELECT id FROM fixture),repeat('9',64),'d3JhcHBlZA==',2,-1)$$,
+    '22023','invalid session duration','negative duration rejected');
 SELECT * FROM finish();
 ROLLBACK;

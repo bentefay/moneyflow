@@ -18,13 +18,18 @@ export const sessionRouter = router({
             p_pubkey_hash: ctx.pubkeyHash,
             p_vault_id: input.vaultId,
             p_key_version: input.keyVersion,
+            p_duration_hours: input.durationHours,
             p_session_pubkey_hash: input.sessionPubkeyHash,
             p_encrypted_vault_key: input.encryptedVaultKey
         });
         if (error?.code === "PT409")
             throw new TRPCError({ code: "CONFLICT", message: "Vault key changed" });
         const result = issuedDelegation.safeParse(data?.[0]);
-        if (error || !result.success) {
+        if (
+            error ||
+            !result.success ||
+            (result.data.expires_at === "infinity") !== (input.durationHours === 0)
+        ) {
             throw new TRPCError({ code: "FORBIDDEN", message: "Unable to authorize this session" });
         }
         return { delegationId: result.data.delegation_id, expiresAt: result.data.expires_at };

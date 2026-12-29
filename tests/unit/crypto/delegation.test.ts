@@ -1,3 +1,5 @@
+import "fake-indexeddb/auto";
+import { deleteDB } from "idb";
 import sodium from "libsodium-wrappers";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -10,6 +12,8 @@ import {
     currentDelegation,
     getSession,
     idleKey,
+    preferenceKey,
+    restoreSession,
     installDelegation,
     LOCK_KEY,
     setRemember
@@ -28,7 +32,9 @@ beforeEach(async () => {
     vi.clearAllMocks();
     clearSession();
     localStorage.clear();
-    storeIdentitySession(await createIdentity());
+    const owner = await createIdentity();
+    storeIdentitySession(owner);
+    localStorage.setItem(preferenceKey(owner.pubkeyHash), "12");
     api.delegate.mockResolvedValue({
         delegationId,
         expiresAt: new Date(Date.now() + 60000).toISOString()
@@ -45,24 +51,29 @@ async function issue() {
     return { owner, vaultKey, grant };
 }
 
-function simulateReload() {
-    const copy = Object.entries(sessionStorage);
+async function simulateReload() {
+    const copy = Object.entries(localStorage);
     clearSession();
-    for (const [key, value] of copy) sessionStorage.setItem(key, value);
+    for (const [key, value] of copy) localStorage.setItem(key, value);
+    await restoreSession();
 }
 
 describe("Remembered delegation", () => {
     it("keeps permanent keys in memory and restores only the vault session", async () => {
         const { owner, vaultKey, grant } = await issue();
         expect(sessionStorage.length).toBe(0);
-        setRemember(true);
-        const stored = JSON.stringify(sessionStorage);
+
+        const stored = JSON.stringify(localStorage);
         expect(
-            [owner.secretKey, owner.encSecretKey, sodium.to_base64(vaultKey)].some((value) =>
-                stored.includes(value)
-            )
+            [
+                owner.secretKey,
+                owner.encSecretKey,
+                grant.encSecretKey,
+                grant.secretKey,
+                sodium.to_base64(vaultKey)
+            ].some((value) => stored.includes(value))
         ).toBe(false);
-        simulateReload();
+        await simulateReload();
         expect(getSession()?.delegationId).toBe(delegationId);
         const unwrapped = await unwrapKeyFromBase64(
             api.delegate.mock.calls[0][0].encryptedVaultKey,
@@ -70,15 +81,15 @@ describe("Remembered delegation", () => {
             base64ToPrivateKey(grant.encSecretKey)
         );
         expect(sodium.memcmp(unwrapped, vaultKey)).toBe(true);
-        setRemember(false);
-        expect(sessionStorage.length).toBe(0);
+        await setRemember("off");
+        expect(localStorage.getItem("moneyflow_session")).toBeNull();
         expect(getSession()?.delegationId).toBe(delegationId);
-        simulateReload();
+        await simulateReload();
         expect(getSession()).toBeNull();
     });
     it("rejects an identity envelope even when marked as delegated", async () => {
         const { owner, grant } = await issue();
-        expect(installDelegation(owner, { ...grant, encPublicKey: owner.encPublicKey })).toBe(
+        expect(await installDelegation(owner, { ...grant, encPublicKey: owner.encPublicKey })).toBe(
             false
         );
     });
@@ -86,34 +97,47 @@ describe("Remembered delegation", () => {
         "discards %s sessions",
         async (reason) => {
             const { grant } = await issue();
-            setRemember(true);
-            if (reason === "expired")
-                sessionStorage.setItem(
-                    "moneyflow_session",
-                    JSON.stringify({ ...grant, expiresAt: new Date(0).toISOString() })
-                );
+
+            if (reason === "expired") vi.spyOn(Date, "now").mockReturnValue(Date.now() + 61000);
             if (reason === "lock") localStorage.setItem(LOCK_KEY, "other-tab");
             if (reason === "idle") {
                 localStorage.setItem(idleKey(grant.pubkeyHash), "5");
-                sessionStorage.setItem("moneyflow_last_activity", String(Date.now() - 301000));
+                localStorage.setItem("moneyflow_last_activity", String(Date.now() - 301000));
             }
             if (reason === "foreign shape")
-                sessionStorage.setItem(
+                localStorage.setItem(
                     "moneyflow_session",
                     JSON.stringify({ ...grant, unexpected: true })
                 );
-            simulateReload();
+            await simulateReload();
+            vi.restoreAllMocks();
             expect(getSession() === null).toBe(true);
-            expect(sessionStorage.length).toBe(0);
+            expect(localStorage.getItem("moneyflow_session")).toBeNull();
         }
     );
+    it("cannot restore localStorage without the original browser key", async () => {
+        await issue();
+        await deleteDB("moneyflow-device-keys");
+        await simulateReload();
+        expect(getSession()).toBeNull();
+        expect(localStorage.getItem("moneyflow_session")).toBeNull();
+    });
+    it("does not undo an opt-out during encryption", async () => {
+        const { grant } = await issue();
+        const saving = setRemember(12);
+        localStorage.removeItem(preferenceKey(grant.pubkeyHash));
+        localStorage.removeItem("moneyflow_session");
+        await expect(saving).rejects.toThrow();
+        expect(localStorage.getItem("moneyflow_session")).toBeNull();
+        expect(localStorage.getItem(preferenceKey(grant.pubkeyHash))).toBeNull();
+    });
     it("cannot save a late grant after another tab locks", async () => {
         const { owner, grant } = await issue();
-        setRemember(true);
+
         localStorage.setItem(LOCK_KEY, "new-generation");
-        expect(installDelegation(owner, grant)).toBe(false);
-        expect(() => setRemember(true)).toThrow();
-        simulateReload();
+        expect(await installDelegation(owner, grant)).toBe(false);
+        await expect(setRemember(12)).rejects.toThrow();
+        await simulateReload();
         expect(getSession()).toBeNull();
     });
     it("does not restore a grant issued while locking", async () => {

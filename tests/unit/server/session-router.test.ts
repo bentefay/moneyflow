@@ -5,6 +5,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { computePubkeyHash } from "@/lib/crypto/identity";
 import { signRequest } from "@/lib/crypto/signing";
 import { appRouter } from "@/server/routers/_app";
+import { delegateSessionInput } from "@/server/schemas/session";
 import { createContext } from "@/server/trpc";
 
 const { rpc, from } = vi.hoisted(() => ({ rpc: vi.fn(), from: vi.fn() }));
@@ -71,10 +72,48 @@ describe("signed vault delegations", () => {
             p_pubkey_hash: signerHash,
             p_vault_id: vaultId,
             p_key_version: 3,
+            p_duration_hours: 12,
             p_session_pubkey_hash: input.sessionPubkeyHash,
             p_encrypted_vault_key: wrapper
         });
     });
+    it.each([0, 12, 24, 168, 720] as const)(
+        "requests only the selected %i hour lifetime",
+        async (durationHours) => {
+            const input = {
+                vaultId,
+                sessionPubkeyHash: "b".repeat(64),
+                encryptedVaultKey: wrapper,
+                durationHours
+            };
+            const expiresAt = durationHours === 0 ? "infinity" : "2030-01-01T00:00:00Z";
+            rpc.mockResolvedValueOnce({ data: true, error: null }).mockResolvedValueOnce({
+                data: [{ delegation_id: delegationId, expires_at: expiresAt }],
+                error: null
+            });
+            const { caller } = await signedContext("session.delegate", input, false);
+            await expect(caller.session.delegate(input)).resolves.toEqual({
+                delegationId,
+                expiresAt
+            });
+            expect(rpc).toHaveBeenCalledWith(
+                "create_session_delegation",
+                expect.objectContaining({ p_duration_hours: durationHours })
+            );
+        }
+    );
+    it.each([-1, 1, 12.5, 721])(
+        "rejects unsupported duration %i before issuance",
+        (durationHours) => {
+            const input = {
+                vaultId,
+                sessionPubkeyHash: "b".repeat(64),
+                encryptedVaultKey: wrapper,
+                durationHours
+            };
+            expect(delegateSessionInput.safeParse(input).success).toBe(false);
+        }
+    );
     it("binds signed requests to the exact delegation header", async () => {
         const { context } = await signedContext("vault.get", { vaultId });
         for (const id of [undefined, otherVault]) {

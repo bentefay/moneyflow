@@ -149,9 +149,9 @@ test("accepting an invite opens the shared vault and links both members", async 
         // A restored session cannot redeem or wrap the new vault key. Verify that the
         // fragment survives a fresh identity unlock even when the old vault was remembered.
         await goToSettings(member);
-        const remember = member.getByRole("checkbox", { name: "Keep me unlocked when I refresh" });
-        await remember.check();
-        await expect(remember).toBeChecked();
+        const remember = member.getByLabel("Keep this vault unlocked on this device");
+        await remember.selectOption("12");
+        await expect(remember).toHaveValue("12");
         await awaitVaultPersistence(member);
         await member.goto(inviteUrl);
         await unlockFixture(member);

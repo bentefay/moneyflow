@@ -24,7 +24,13 @@ import {
     type UnlockedIdentity,
     unlockWithSeed
 } from "@/lib/crypto/identity";
-import { clearSession, getSession, hasSession, type SessionData } from "@/lib/crypto/session";
+import {
+    clearSession,
+    getSession,
+    hasSession,
+    restoreSession,
+    type SessionData
+} from "@/lib/crypto/session";
 import { trpc } from "@/lib/trpc";
 import { ensureDefaultVault, setActiveVaultStorage } from "@/lib/vault";
 
@@ -202,10 +208,8 @@ export function useIdentity(): UseIdentityReturn {
 
     useEffect(() => {
         let cancelled = false;
-        queueMicrotask(() => {
+        void restoreSession().then((existingSession) => {
             if (cancelled) return;
-
-            const existingSession = getSession();
             if (existingSession) {
                 setSession(existingSession);
                 setStatus("unlocked");

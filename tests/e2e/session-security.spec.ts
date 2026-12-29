@@ -1,48 +1,187 @@
-import { test, expect } from "@playwright/test";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+import { chromium, test, expect, type Page } from "@playwright/test";
 
 import { createNewIdentity, unlockFixture } from "./helpers/auth";
+import { E2E_BASE_URL } from "./helpers/base-url";
 import { goToTransactions } from "./helpers/nav";
+import { awaitVaultPersistence } from "./helpers/persistence";
 
-test("refresh requires an unlock unless the current vault was remembered", async ({ page }) => {
+function durationSelector(page: Page) {
+    return page.getByLabel("Keep this vault unlocked on this device");
+}
+
+// Never return a stored credential to the runner, including in a failing assertion.
+async function storedSession(page: Page) {
+    return page.evaluate(() => ({
+        remembered: localStorage.getItem("moneyflow_session") !== null,
+        legacy: sessionStorage.getItem("moneyflow_session") !== null,
+        plaintextKeys: [...Object.values(localStorage), ...Object.values(sessionStorage)].some(
+            (value) => /"(?:secretKey|encSecretKey|privateKey|mnemonic)"\s*:/.test(value)
+        )
+    }));
+}
+
+async function chooseDuration(page: Page, value: string) {
+    const remember = durationSelector(page);
+    await remember.selectOption(value);
+    await expect(remember).toBeEnabled();
+    await expect(remember).toHaveValue(value);
+    await expect
+        .poll(() => storedSession(page))
+        .toEqual({
+            remembered: value !== "off",
+            legacy: false,
+            plaintextKeys: false
+        });
+}
+
+test("refresh requires a fresh unlock unless the current vault is remembered", async ({ page }) => {
     test.setTimeout(120000);
     await createNewIdentity(page);
-    const remember = page.getByRole("checkbox", { name: "Keep me unlocked when I refresh" });
-    await expect(remember).not.toBeChecked();
+    const remember = durationSelector(page);
+    await expect(remember).toHaveValue("off");
+    await expect(remember.locator("option")).toHaveText([
+        "Off",
+        "12 hours",
+        "24 hours",
+        "7 days",
+        "30 days",
+        "Until I lock it"
+    ]);
+    expect(await storedSession(page)).toEqual({
+        remembered: false,
+        legacy: false,
+        plaintextKeys: false
+    });
     const idle = page.getByLabel("Lock after inactivity");
     await expect(idle).toHaveValue("0");
     await idle.selectOption("15");
+    await awaitVaultPersistence(page);
     await page.reload();
     await page.waitForURL((url) => url.pathname === "/unlock");
     await unlockFixture(page);
     await expect(idle).toHaveValue("15");
-    await remember.check();
-    await expect(remember).toBeChecked();
+    await chooseDuration(page, "24");
+    await chooseDuration(page, "off");
+    await expect(idle).toBeEnabled();
+    await chooseDuration(page, "12");
     await page.reload();
     await expect(page.getByRole("button", { name: "Unlock again" })).toBeVisible();
-    await expect(remember).toBeChecked();
+    await expect(remember).toHaveValue("12");
+    await expect(remember.locator('option[value="720"]')).toBeDisabled();
     await expect(idle).toBeDisabled();
-    await remember.uncheck();
-    expect(await page.evaluate(() => sessionStorage.getItem("moneyflow_session") === null)).toBe(
-        true
-    );
-    await page.reload();
+    await remember.selectOption("off");
     await page.waitForURL((url) => url.pathname === "/unlock");
+    expect(await storedSession(page)).toEqual({
+        remembered: false,
+        legacy: false,
+        plaintextKeys: false
+    });
+});
+
+test("a trusted browser can reopen the same vault after restart", async () => {
+    test.setTimeout(120000);
+    // The device's non-exportable key lives in IndexedDB. Reopen the actual profile rather
+    // than serialising credentials or copying raw browser storage into a test artifact.
+    const profile = await mkdtemp(join(tmpdir(), "moneytag-remember-"));
+    const launch = () =>
+        chromium.launchPersistentContext(profile, { headless: true, baseURL: E2E_BASE_URL });
+    try {
+        const initial = await launch();
+        try {
+            const page = await initial.newPage();
+            await createNewIdentity(page);
+            await page.getByLabel("Lock after inactivity").selectOption("15");
+            await chooseDuration(page, "168");
+            await awaitVaultPersistence(page);
+        } finally {
+            await initial.close();
+        }
+        const reopened = await launch();
+        try {
+            const page = await reopened.newPage();
+            await page.goto("/settings");
+            await expect(page.getByRole("button", { name: "Unlock again" })).toBeVisible();
+            await expect(durationSelector(page)).toHaveValue("168");
+            expect(await storedSession(page)).toEqual({
+                remembered: true,
+                legacy: false,
+                plaintextKeys: false
+            });
+        } finally {
+            await reopened.close();
+        }
+        const idle = await launch();
+        try {
+            // Simulate elapsed time while all MoneyTag windows were closed.
+            const page = await idle.newPage();
+            await page.goto("/");
+            await page.evaluate(() =>
+                localStorage.setItem("moneyflow_last_activity", String(Date.now() - 16 * 60000))
+            );
+            await page.goto("/settings");
+            await page.waitForURL((url) => url.pathname === "/unlock");
+            expect((await storedSession(page)).remembered).toBe(false);
+        } finally {
+            await idle.close();
+        }
+    } finally {
+        await rm(profile, { recursive: true, force: true, maxRetries: 3 });
+    }
 });
 
 test("explicit lock clears active tabs and remembered sessions", async ({ page, context }) => {
     test.setTimeout(90000);
     await createNewIdentity(page);
+    await chooseDuration(page, "0");
     const other = await context.newPage();
     await other.goto("/transactions");
-    await unlockFixture(other, page);
     await expect(other.getByTestId("transaction-table-toolbar")).toBeVisible();
-    await page.getByRole("checkbox", { name: "Keep me unlocked when I refresh" }).check();
     await page.getByRole("button", { name: "Lock", exact: true }).click();
     for (const tab of [page, other]) {
         await tab.waitForURL((url) => url.pathname === "/unlock");
-        expect(await tab.evaluate(() => sessionStorage.getItem("moneyflow_session") === null)).toBe(
-            true
-        );
+        expect(await storedSession(tab)).toEqual({
+            remembered: false,
+            legacy: false,
+            plaintextKeys: false
+        });
+    }
+});
+
+test("activity is shared between tabs and inactivity locks both", async ({ page, context }) => {
+    test.setTimeout(90000);
+    await createNewIdentity(page);
+    await page.getByLabel("Lock after inactivity").selectOption("5");
+    await chooseDuration(page, "720");
+    await awaitVaultPersistence(page);
+    const activity = () =>
+        page.evaluate(() => Number(localStorage.getItem("moneyflow_last_activity")));
+    const initial = await activity();
+    expect(initial).toBeGreaterThan(0);
+    const other = await context.newPage();
+    await other.goto("/settings");
+    await expect(other.getByRole("button", { name: "Unlock again" })).toBeVisible();
+    expect(await activity()).toBe(initial);
+
+    // Advance both tabs' clocks past the original deadline, keeping the second tab active.
+    // The request signatures stay within their normal window during the first advance.
+    await page.clock.setFixedTime(new Date(initial + 240000));
+    await other.keyboard.press("Tab");
+    await expect.poll(activity).toBeGreaterThan(initial);
+    await page.clock.setFixedTime(new Date(initial + 301000));
+    await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+    await expect(durationSelector(page)).toHaveValue("720");
+    await page.clock.setFixedTime(new Date(initial + 541000));
+    for (const tab of [page, other]) {
+        await tab.waitForURL((url) => url.pathname === "/unlock");
+        expect(await storedSession(tab)).toEqual({
+            remembered: false,
+            legacy: false,
+            plaintextKeys: false
+        });
     }
 });
 

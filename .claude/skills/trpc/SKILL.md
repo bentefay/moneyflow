@@ -29,12 +29,13 @@ the allowlist in `src/server/trpc.ts` explicit. A new protected procedure requir
 default. Filter list queries to the delegated vault and return the delegated session's wrapper.
 Never return the permanent identity wrapper to a delegated signer.
 
-Delegations last at most 12 hours. Realtime grants minted through them have a capped expiry and a
-cascading foreign key. Member removal and wrapper changes invalidate outstanding grants. For writes,
-lock the vault and verify active membership, key version and any delegation inside the database
-transaction. Preserve the `CONFLICT` result for stale versions so offline edits can be recovered.
-Removal replaces the full remaining roster's wrappers, stores the encrypted previous key, and
-invalidates pending invitations atomically.
+Remembering defaults to Off. Delegations last 12, 24, 168 or 720 hours. Zero explicitly selects
+until lock, with no absolute server expiry. Offline revocation is best effort. Realtime grants
+minted through them have a capped expiry and a cascading foreign key. Member removal and wrapper
+changes invalidate outstanding grants. For writes, lock the vault and verify active membership, key
+version and any delegation inside the database transaction. Preserve the `CONFLICT` result for stale
+versions so offline edits can be recovered. Removal replaces the full remaining roster's wrappers,
+stores the encrypted previous key, and invalidates pending invitations atomically.
 
 Run `tests/unit/server/session-router.test.ts` for signed routing checks and
 `python3 tests/database/check-baseline.py` for isolated database assertions.
