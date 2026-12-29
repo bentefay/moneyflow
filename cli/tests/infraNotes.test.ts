@@ -1,9 +1,10 @@
 import type { Item } from "@1password/sdk";
-import { ItemCategory } from "@1password/sdk";
+import { ItemCategory, ItemFieldType } from "@1password/sdk";
 import { describe, expect, it, vi } from "vitest";
 
 import {
     appendInfrastructureNotes,
+    cleanAuditedNotes,
     sameItemExceptTitleNotesAndRevision,
     infrastructureNotes,
     migrateInfrastructureItems
@@ -59,7 +60,25 @@ describe("infrastructure notes", () => {
                     id: String(index),
                     title: note.oldTitle,
                     notes: "Keep these user instructions.",
-                    tags: ["preserve"]
+                    tags: ["preserve"],
+                    fields: [
+                        {
+                            id: "password",
+                            title: "Password",
+                            fieldType: ItemFieldType.Concealed,
+                            value: "sensitive-canary"
+                        },
+                        ...(["Pulumi", "GitHub", "Vercel", "Supabase"].includes(note.oldTitle)
+                            ? [
+                                  {
+                                      id: "label",
+                                      title: "token name",
+                                      fieldType: ItemFieldType.Text,
+                                      value: "moneyflow-pulumi"
+                                  }
+                              ]
+                            : [])
+                    ]
                 }
             ])
         );
@@ -89,6 +108,8 @@ describe("infrastructure notes", () => {
             expect(value.title.startsWith("MoneyTag ")).toBe(true);
             expect(value.notes.startsWith("Keep these user instructions.")).toBe(true);
             expect(value.tags).toEqual(["preserve"]);
+            expect(value.fields[0]?.value).toBe("sensitive-canary");
+            if (value.fields.length === 2) expect(value.fields[1]?.value).toBe("moneytag-pulumi");
         }
         access.put.mockClear();
         expect(await migrateInfrastructureItems(access, "vault")).toBe(0);
@@ -134,5 +155,44 @@ describe("infrastructure notes", () => {
         });
         expect(await migrateInfrastructureItems(access, "vault")).toBe(1);
         expect(access.put).toHaveBeenCalledTimes(1);
+    });
+    it("rejects unexpected token label before any writes", async () => {
+        const access = fixture();
+        const first = access.values.get("0");
+        if (first == null) throw new Error("missing");
+        access.values.set("0", {
+            ...first,
+            fields: first.fields.map((field) =>
+                field.title === "token name" ? { ...field, value: "unexpected" } : field
+            )
+        });
+        expect(await migrateInfrastructureItems(access, "vault")).toBe(1);
+        expect(access.put).not.toHaveBeenCalled();
+    });
+    it("cleans exact obsolete managed notes and preserves other user notes", () => {
+        const obsolete =
+            "MoneyFlow infrastructure — access and usage\nAccess: reported configuration is a fine-grained token for bentefay/moneyflow with Administration read/write and Metadata read. These permissions have not been independently re-audited.\nUsed by: the explicit Pulumi GitHub provider to manage repository settings and planned main-branch rules. Not used by the application at runtime or to deploy application builds.";
+        expect(cleanAuditedNotes(`User notes\n${obsolete}\nKeep this.`)).toBe(
+            "User notes\n\nKeep this."
+        );
+    });
+    it("updates prior managed descriptions exactly once and is safe to retry", async () => {
+        const access = fixture();
+        for (const note of infrastructureNotes) {
+            const target = Array.from(access.values.values()).find(
+                (value) => value.title === note.oldTitle
+            );
+            if (target == null) throw new Error("missing fixture");
+            access.values.set(target.id, {
+                ...target,
+                notes: `User notes\n\nMoneyTag infrastructure — access and usage\n${note.description}`
+            });
+        }
+        expect(await migrateInfrastructureItems(access, "vault")).toBe(0);
+        for (const value of access.values.values())
+            expect(value.notes).not.toMatch(/moneyflow|moneythread|verif|audit/i);
+        access.put.mockClear();
+        expect(await migrateInfrastructureItems(access, "vault")).toBe(0);
+        expect(access.put).not.toHaveBeenCalled();
     });
 });

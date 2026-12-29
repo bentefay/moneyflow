@@ -106,7 +106,7 @@ const commandEffect = (args: readonly string[]): string => {
         case "reset-migrations":
             return "Discard production application database contents and apply baseline001 without seed data; retain the Supabase project.";
         case "annotate-secrets":
-            return "Prefix six 1Password item titles with MoneyTag and update access/usage notes; preserve secret values.";
+            return "Update six item titles and audited notes plus four nonsecret token-name labels; preserve credentials.";
         case "preview":
             return "Preview infrastructure changes; no production changes are applied.";
         case "import":
@@ -158,7 +158,7 @@ export const infrastructureRequestPrompt = (request: InfrastructureRequest): Sec
         `Why: ${request.metadata.reason}`,
         `Command: ${request.command}`,
         `Effect: ${request.effect}`,
-        `1Password: ${request.command === "run infra inspect-vault-metadata" ? "Read sanitized item metadata only; no credential output or writes." : request.vaultAccess === "read" ? "Read six credentials from the MoneyTag vault." : "Update titles and notes on six MoneyTag items; preserve secret values."}`,
+        `1Password: ${request.command === "run infra inspect-vault-metadata" ? "Read sanitized item metadata only; no credential output or writes." : request.vaultAccess === "read" ? "Read six credentials from the MoneyTag vault." : "Update six item titles/notes and four nonsecret token-name labels; preserve credentials."}`,
         `Checkout: ${repoRoot}`,
         `Process: ${process.pid}`,
         "",

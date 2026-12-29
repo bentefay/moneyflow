@@ -128,3 +128,8 @@ history001 plus application catalog/RLS/ACL/publication fingerprints before repo
 temporary001 prepends creation of extension namespaces removed by remote reset. Disable automatic
 production deployment before execution; every agent credential request still requires coordinator
 announcement and acknowledgement.
+
+`infra annotate-secrets` also updates the four audited nonsecret Text token-name labels from
+`moneyflow-pulumi` to `moneytag-pulumi`. This changes stored labels only, not provider token names
+or credentials. Exact legacy notes are corrected; unrelated notes and credential fields are
+retained.

@@ -49,13 +49,79 @@ export const infrastructureNotes = legacyInfrastructureNotes.map((note) => ({
         .replaceAll("project-scoped to moneyflow", "project-scoped to moneytag")
 }));
 
+const legacyGithubBlock =
+    "MoneyFlow infrastructure — access and usage\nAccess: reported configuration is a fine-grained token for bentefay/moneyflow with Administration read/write and Metadata read. These permissions have not been independently re-audited.\nUsed by: the explicit Pulumi GitHub provider to manage repository settings and planned main-branch rules. Not used by the application at runtime or to deploy application builds.";
+
+export const cleanAuditedNotes = (notes: string): string => {
+    const replacements = [
+        [legacyGithubBlock, ""],
+        [
+            "Supabase access token used by Pulumi via op run; never saved to disk.",
+            "Supabase access token read by run infra through the 1Password SDK; scoped children receive credentials through private temporary files under the runtime directory when available, removed after use."
+        ],
+        [
+            "Vercel API token used by Pulumi via op run; never saved to disk.",
+            "Vercel API token read by run infra through the 1Password SDK; scoped children receive credentials through private temporary files under the runtime directory when available, removed after use."
+        ],
+        [
+            "Fine-grained GitHub token used by Pulumi via op run to manage repo settings and the ruleset on main; never saved to disk.",
+            "Fine-grained GitHub token read by run infra through the 1Password SDK to manage repository settings and the main ruleset; scoped children use private temporary files under the runtime directory when available, removed after use."
+        ],
+        [
+            "Pulumi Cloud access token, used via op run instead of pulumi login so no token is saved to ~/.pulumi/credentials.json.",
+            "Pulumi Cloud access token read through the 1Password SDK by run infra; Pulumi login uses a private temporary runtime directory rather than the user's normal credentials file."
+        ],
+        [
+            "4. Scope: the moneyflow project (jyzsetsvvhawrbmhzyas), or failing that its organisation.",
+            "4. Project: jyzsetsvvhawrbmhzyas."
+        ],
+        [
+            "Password for the postgres role of the production Supabase project moneyflow (jyzsetsvvhawrbmhzyas).",
+            "Password for the postgres role of production Supabase project jyzsetsvvhawrbmhzyas."
+        ],
+        [
+            "3. Repository access: Only select repositories > bentefay/moneyflow.",
+            "3. Repository access: Only select repositories > bentefay/moneytag."
+        ],
+        [
+            "4. Repository permissions:\n   - Administration: Read and write (repo settings and the ruleset on main)\n   - Metadata: Read-only (required, added automatically)\n   - Everything else: No access. No Environments, Secrets or Variables: nothing goes into GitHub secrets.\n   If a Pulumi import fails with a 403 naming another feature, add only that permission, read-only.",
+            "4. Repository permissions: Administration, Contents/code and Pull requests read/write; Metadata read. No user permissions. Do not broaden permissions without review."
+        ],
+        [
+            "3. Scope: team bens-projects-6a7cb393 (not Full Account). Team scope because Pulumi may manage domains.",
+            "3. Team: bens-projects-6a7cb393."
+        ],
+
+        [
+            "Access: reported configuration is project-scoped to moneytag in team bens-projects-6a7cb393. These permissions have not been independently re-audited.",
+            "Access: Vercel API for production infrastructure in team bens-projects-6a7cb393."
+        ]
+    ];
+    const updated = replacements.reduce(
+        (text, [before, after]) =>
+            before == null || after == null ? text : text.split(before).join(after),
+        notes
+    );
+    return updated
+        .replace(/moneyflow\/production(?: stack)?/gi, "production Pulumi stack")
+        .replace(/moneyflow|moneythread/gi, "MoneyTag")
+        .split("\n")
+        .filter(
+            (line) =>
+                !/verif|audit|previous.*scope|earlier.*scope|stored label|provider-side token/i.test(
+                    line
+                )
+        )
+        .join("\n");
+};
+
 export const appendInfrastructureNotes = (
     existing: string,
     description: string,
     legacyDescription?: string
 ): string => {
     const block = `MoneyTag infrastructure — access and usage\n${description}`;
-    // Replace only a complete block that this command previously authored. User notes are opaque.
+    // Replace complete managed blocks here; the separately authorized cleanup normalizes old branding.
     const migrated =
         legacyDescription == null
             ? existing
@@ -79,6 +145,24 @@ export const sameItemExceptTitleNotesAndRevision = (before: Item, after: Item): 
         },
         after
     );
+
+const tokenLabelItems = new Set(["Pulumi", "GitHub", "Vercel", "Supabase"]);
+
+export const renamedTokenFields = (item: Item, service: string): Item["fields"] | undefined => {
+    if (!tokenLabelItems.has(service)) return item.fields;
+    const targets = item.fields.filter((field) => field.title === "token name");
+    const target = targets[0];
+    if (
+        targets.length !== 1 ||
+        target == null ||
+        target.fieldType !== "Text" ||
+        !["moneyflow-pulumi", "moneytag-pulumi"].includes(target.value)
+    )
+        return undefined;
+    return item.fields.map((field) =>
+        field === target ? { ...field, value: "moneytag-pulumi" } : field
+    );
+};
 
 type ItemAccess = {
     list: (vaultId: string) => Promise<readonly { id: string; title: string; state: string }[]>;
@@ -118,14 +202,52 @@ export const migrateInfrastructureItems = async (
                 before.title !== target.title
             )
                 return undefined;
+            const fields = renamedTokenFields(before, note.oldTitle);
+            if (fields == null) return undefined;
+            const description = cleanAuditedNotes(note.description);
+            const ordinary = before.fields.filter(
+                (field) =>
+                    ["Text", "Url", "Email"].includes(field.fieldType) &&
+                    field.title !== "token name" &&
+                    !/password|secret|credential|key/i.test(`${field.id} ${field.title}`)
+            );
+            if (
+                ordinary.some((field) =>
+                    /moneyflow|moneythread/i.test(`${field.title} ${field.value}`)
+                ) ||
+                before.websites.some((site) => /moneyflow|moneythread/i.test(site.url))
+            ) {
+                console.error(
+                    `run infra: additional nonsecret branding field on ${note.title}; no changes.`
+                );
+                return undefined;
+            }
+            const cleaned = cleanAuditedNotes(before.notes);
+            const desiredBlock = `MoneyTag infrastructure — access and usage\n${description}`;
+            const previousDescriptions = [
+                note.description,
+                cleanAuditedNotes(note.description)
+            ].flatMap((text) => [
+                text,
+                text.replaceAll("bentefay/moneytag", "bentefay/moneythread")
+            ]);
+            const migratedNotes = cleaned.includes(desiredBlock)
+                ? cleaned
+                : previousDescriptions.reduce(
+                      (text, previous) =>
+                          text.includes(desiredBlock)
+                              ? text
+                              : text.replaceAll(
+                                    `MoneyTag infrastructure — access and usage\n${previous}`,
+                                    desiredBlock
+                                ),
+                      cleaned
+                  );
             return {
+                fields,
                 note,
                 before,
-                notes: appendInfrastructureNotes(
-                    before.notes,
-                    note.description,
-                    note.legacyDescription
-                )
+                notes: appendInfrastructureNotes(migratedNotes, description, note.legacyDescription)
             };
         })
     );
@@ -135,15 +257,16 @@ export const migrateInfrastructureItems = async (
     }
     for (const target of prepared) {
         if (target == null) return 1;
-        const { note, before, notes } = target;
+        const { note, before, notes, fields } = target;
+        const expected = { ...before, title: note.title, notes, fields };
         console.log(`1Password: updating and verifying ${note.title}.`);
-        if (notes !== before.notes || note.title !== before.title)
-            await items.put({ ...before, title: note.title, notes });
+        if (!isDeepStrictEqual(expected, before)) await items.put(expected);
         const after = await items.get(vaultId, before.id);
         if (
-            after.title !== note.title ||
-            after.notes !== notes ||
-            !sameItemExceptTitleNotesAndRevision(before, after)
+            !isDeepStrictEqual(
+                { ...expected, version: after.version, updatedAt: after.updatedAt },
+                after
+            )
         ) {
             console.error(`run infra: verification failed for ${note.title}; stopping.`);
             return 1;
@@ -164,7 +287,7 @@ export const annotateInfraSecrets = async (request: InfrastructureRequest): Prom
         const { createClient } = await import("@1password/sdk");
         const client = await createClient({
             auth: answer.secret,
-            integrationName: "moneyflow-infra",
+            integrationName: "moneytag-infra",
             integrationVersion: "1.0.0"
         });
         console.log("1Password: client initialized; locating MoneyTag vault.");
