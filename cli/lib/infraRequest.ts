@@ -156,7 +156,7 @@ export const infrastructureRequestPrompt = (request: InfrastructureRequest): Sec
         request.effect,
         `${request.metadata.requester} · Request ID: ${request.metadata.requestId}`,
         `1Password: MoneyTag service-account token with ${request.vaultAccess === "read" ? "read" : "write"} access.`
-    ].join("\n")
+    ].join("\n\n")
 });
 
 export const obtainInfrastructureToken = async (

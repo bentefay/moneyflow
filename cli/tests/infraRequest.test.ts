@@ -53,7 +53,7 @@ describe("infrastructure credential requests", () => {
         const prompt = infrastructureRequestPrompt(result.request);
         expect(prompt.title).toBe("MoneyTag infrastructure");
         expect(prompt.text.split("\n")[0]).toBe(metadata.reason);
-        expect(prompt.text.split("\n")).toHaveLength(4);
+        expect(prompt.text.split("\n\n")).toHaveLength(4);
         expect(prompt.text).toContain(`Request ID: ${metadata.requestId}`);
         expect(prompt.text).toContain(metadata.requester);
         expect(prompt.text).toContain("no production changes are applied");
