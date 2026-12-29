@@ -134,6 +134,8 @@ describe("BalanceSummary canonical settlement result", () => {
         renderSummary();
 
         expect(screen.getByText("Settlement incomplete")).toBeInTheDocument();
+        expect(screen.getByText("Account ownership is invalid")).toBeInTheDocument();
+        expect(screen.queryByTestId("settlement-settled")).not.toBeInTheDocument();
         expect(screen.queryByTestId("settlement-currency-section-USD")).not.toBeInTheDocument();
     });
 

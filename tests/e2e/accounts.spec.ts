@@ -65,20 +65,29 @@ test.describe("Accounts Page - Currency Display", () => {
         });
 
         await test.step("account details and ownership values fit the available width", async () => {
-            await page.getByRole("button", { name: "Expand ownership for Default" }).click();
+            const trigger = page.getByRole("button", { name: /Edit ownership for Default/ });
             const table = page.getByRole("table", { name: "Accounts" });
-            const percentage = table.getByRole("spinbutton", { name: /Ownership percentage/ });
-            await expect(percentage).toHaveValue("100.00");
+            const panel = page.getByRole("dialog", { name: "Ownership for Default" });
+            const percentage = panel.getByRole("spinbutton", { name: /Ownership percentage/ });
+
             for (const width of [2506, 768, 387, 320]) {
                 await page.setViewportSize({ width, height: 800 });
                 const name = table.getByText("Default", { exact: true });
                 await expect(name).toBeInViewport();
                 await expect(table.getByText("Checking", { exact: true })).toBeInViewport();
-                for (const element of [table, name, percentage]) {
+                const row = table.getByRole("row").filter({ has: trigger });
+                const height = await row.evaluate((node) => node.clientHeight);
+                await trigger.press("Enter");
+                await expect(panel).toBeInViewport({ ratio: 1 });
+                await expect(percentage).toHaveValue("100.00");
+                expect(await row.evaluate((node) => node.clientHeight)).toBe(height);
+                for (const element of [table, name, panel, percentage]) {
                     expect(
                         await element.evaluate((node) => node.scrollWidth <= node.clientWidth)
                     ).toBe(true);
                 }
+                await page.keyboard.press("Escape");
+                await expect(trigger).toBeFocused();
             }
         });
     });

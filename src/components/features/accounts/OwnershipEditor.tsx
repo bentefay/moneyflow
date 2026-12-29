@@ -1,13 +1,7 @@
 "use client";
 
-/**
- * OwnershipEditor Component
- *
- * Editor for account ownership percentages. Allows adding/removing owners
- * and adjusting percentages. Validates that percentages sum to 100%.
- */
-
-import { useCallback, useMemo, useState } from "react";
+import { Plus, X } from "lucide-react";
+import { useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -16,6 +10,7 @@ import { resolvePersonDisplayName } from "@/lib/crdt/person";
 import type { Person } from "@/lib/crdt/schema";
 import {
     addOwner,
+    createEqualOwnerships,
     normalizeOwnerships,
     removeOwner,
     sumOwnerships,
@@ -24,24 +19,29 @@ import {
 import { cn } from "@/lib/utils";
 
 export interface OwnershipEditorProps {
-    /** Current ownerships map (personId -> percentage) */
+    /** Current percentages keyed by person ID. */
     ownerships: Record<string, number>;
-    /** Callback when ownerships change */
+    /** Persists the complete allocation. */
     onChange: (ownerships: Record<string, number>) => void;
-    /** Whether the editor is disabled */
+    /** Disable all editing controls. */
     disabled?: boolean;
-    /** Additional CSS classes */
+    /** Additional CSS classes. */
     className?: string;
 }
 
-/**
- * Editor for account ownership percentages.
- *
- * Displays each owner with their percentage and allows:
- * - Editing percentages (auto-adjusts others proportionally)
- * - Removing owners (redistributes to remaining)
- * - Adding new owners from available people
- */
+const ownerColors = ["bg-violet-500", "bg-teal-500", "bg-amber-500", "bg-sky-500", "bg-rose-500"];
+
+export function ownerColor(index: number) {
+    return ownerColors[index % ownerColors.length];
+}
+
+/** Keep owner order stable while redistributing the remainder, including all-zero shares. */
+function changeShare(shares: Record<string, number>, personId: string, percentage: number) {
+    const { [personId]: current, ...others } = shares;
+    if (current === percentage) return shares;
+    return { ...shares, ...addOwner(others, personId, percentage) };
+}
+
 export function OwnershipEditor({
     ownerships,
     onChange,
@@ -50,234 +50,209 @@ export function OwnershipEditor({
 }: OwnershipEditorProps) {
     const allPeople = useActivePeople();
     const [isAddingOwner, setIsAddingOwner] = useState(false);
+    const [draft, setDraft] = useState<{
+        personId: string;
+        value: string;
+        invalid: boolean;
+    } | null>(null);
+    const entries = Object.entries(ownerships).filter(([id]) => id !== "$cid");
+    const shares = Object.fromEntries(entries);
+    const validation = validateOwnerships(shares);
+    const single = entries.length === 1;
+    const availablePeople = Object.values(allPeople).filter(
+        (person): person is Person => typeof person === "object" && !(person.id in shares)
+    );
 
-    // Validation result
-    const validation = useMemo(() => validateOwnerships(ownerships), [ownerships]);
-
-    // People who are not yet owners
-    const availablePeople = useMemo(() => {
-        return Object.values(allPeople).filter(
-            (p): p is Person => typeof p === "object" && !(p.id in ownerships)
+    function remove(personId: string) {
+        const remaining = removeOwner(shares, personId);
+        onChange(
+            sumOwnerships(remaining) === 0
+                ? createEqualOwnerships(Object.keys(remaining))
+                : remaining
         );
-    }, [allPeople, ownerships]);
-
-    // Get person name by ID
-    const getPersonName = useCallback(
-        (personId: string): string => {
-            const person = allPeople[personId];
-            if (typeof person === "object") {
-                return resolvePersonDisplayName(person);
-            }
-            return personId.slice(0, 8);
-        },
-        [allPeople]
-    );
-
-    // Handle percentage change for an owner
-    const handlePercentageChange = useCallback(
-        (personId: string, value: string) => {
-            const numValue = parseFloat(value) || 0;
-            const entries = Object.entries(ownerships);
-
-            if (entries.length <= 1) {
-                // Single owner always gets 100%
-                onChange({ [personId]: 100 });
-                return;
-            }
-
-            // Clamp to valid range
-            const clampedPct = Math.max(0, Math.min(100, numValue));
-
-            // Get sum of other owners
-            const othersSum = entries
-                .filter(([pid]) => pid !== personId)
-                .reduce((sum, [, pct]) => sum + pct, 0);
-
-            const result: Record<string, number> = {};
-
-            // Scale other owners to fill the remainder
-            const remainder = 100 - clampedPct;
-            const scaleFactor = othersSum > 0 ? remainder / othersSum : 0;
-
-            for (const [pid, pct] of entries) {
-                if (pid === personId) {
-                    result[pid] = clampedPct;
-                } else {
-                    result[pid] = pct * scaleFactor;
-                }
-            }
-
-            onChange(result);
-        },
-        [ownerships, onChange]
-    );
-
-    // Handle removing an owner
-    const handleRemoveOwner = useCallback(
-        (personId: string) => {
-            const newOwnerships = removeOwner(ownerships, personId);
-            onChange(newOwnerships);
-        },
-        [ownerships, onChange]
-    );
-
-    // Handle adding a new owner
-    const handleAddOwner = useCallback(
-        (personId: string) => {
-            const ownerCount = Object.keys(ownerships).length + 1;
-            const equalShare = 100 / ownerCount;
-            const newOwnerships = addOwner(ownerships, personId, equalShare);
-            onChange(newOwnerships);
-            setIsAddingOwner(false);
-        },
-        [ownerships, onChange]
-    );
-
-    // Handle normalizing to 100%
-    const handleNormalize = useCallback(() => {
-        onChange(normalizeOwnerships(ownerships));
-    }, [ownerships, onChange]);
-
-    const ownerEntries = Object.entries(ownerships);
-    const sum = sumOwnerships(ownerships);
+    }
 
     return (
-        <div className={cn("space-y-3", className)}>
-            {/* Owner rows */}
-            {ownerEntries.map(([personId, percentage]) => (
-                <div key={personId} className="flex items-center gap-2">
-                    <div className="min-w-0 flex-1 truncate text-sm">{getPersonName(personId)}</div>
-
-                    <div className="flex items-center gap-1">
-                        <Input
-                            type="number"
-                            min="0"
-                            max="100"
-                            step="0.01"
-                            value={percentage.toFixed(2)}
-                            onChange={(e) => handlePercentageChange(personId, e.target.value)}
-                            disabled={disabled}
-                            className="w-28 text-right tabular-nums"
-                            aria-label={`Ownership percentage for ${getPersonName(personId)}`}
+        <div className={cn("flex flex-col gap-3", className)}>
+            {entries.length > 0 && (
+                <div aria-hidden="true" className="bg-muted flex h-2 overflow-hidden rounded-full">
+                    {entries.map(([personId, percentage], index) => (
+                        <span
+                            key={personId}
+                            className={ownerColor(index)}
+                            style={{ width: percentage + "%" }}
                         />
-                        <span className="text-muted-foreground text-sm">%</span>
-                    </div>
-
-                    {ownerEntries.length > 1 && !disabled && (
-                        <Button
-                            type="button"
-                            variant="ghost"
-                            size="sm"
-                            onClick={() => handleRemoveOwner(personId)}
-                            className="text-muted-foreground hover:text-destructive h-8 w-8 p-0"
-                            aria-label={`Remove ${getPersonName(personId)} as owner`}
-                        >
-                            <svg
-                                className="h-4 w-4"
-                                fill="none"
-                                viewBox="0 0 24 24"
-                                stroke="currentColor"
-                            >
-                                <path
-                                    strokeLinecap="round"
-                                    strokeLinejoin="round"
-                                    strokeWidth={2}
-                                    d="M6 18L18 6M6 6l12 12"
-                                />
-                            </svg>
-                        </Button>
-                    )}
+                    ))}
                 </div>
-            ))}
-
-            {/* Add owner section */}
-            {!disabled && availablePeople.length > 0 && (
-                <div className="pt-2">
-                    {isAddingOwner ? (
-                        <div className="space-y-2">
-                            <div className="text-muted-foreground text-sm">
-                                Select a person to add:
+            )}
+            <div className="space-y-1">
+                {entries.map(([personId, percentage], index) => {
+                    const person = allPeople[personId];
+                    const name =
+                        typeof person === "object"
+                            ? resolvePersonDisplayName(person)
+                            : "Deleted person";
+                    return (
+                        <div key={personId} className="flex items-center gap-1">
+                            <span
+                                aria-hidden="true"
+                                className={cn(
+                                    "mr-1 size-2.5 shrink-0 rounded-full",
+                                    ownerColor(index)
+                                )}
+                            />
+                            <span className="min-w-0 flex-1 text-sm font-medium wrap-anywhere">
+                                {name}
+                            </span>
+                            <div className="relative w-24 shrink-0">
+                                <Input
+                                    type="number"
+                                    inputMode="decimal"
+                                    min="0"
+                                    max="100"
+                                    step="0.01"
+                                    value={
+                                        draft?.personId === personId
+                                            ? draft.value
+                                            : percentage.toFixed(2)
+                                    }
+                                    onChange={(event) => {
+                                        const { value, valueAsNumber, validity } =
+                                            event.currentTarget;
+                                        setDraft({ personId, value, invalid: !validity.valid });
+                                        if (validity.valid && Number.isFinite(valueAsNumber)) {
+                                            onChange(changeShare(shares, personId, valueAsNumber));
+                                        }
+                                    }}
+                                    onBlur={() => setDraft(null)}
+                                    onFocus={(event) => event.currentTarget.select()}
+                                    onKeyDown={(event) => {
+                                        if (event.key === "Enter") event.currentTarget.blur();
+                                    }}
+                                    disabled={disabled}
+                                    aria-invalid={draft?.personId === personId && draft.invalid}
+                                    readOnly={single}
+                                    className="h-[44px] [appearance:textfield] px-2 pr-7 text-right tabular-nums read-only:border-transparent read-only:shadow-none dark:read-only:bg-transparent [&::-webkit-inner-spin-button]:appearance-none"
+                                    aria-label={`Ownership percentage for ${name}`}
+                                />
+                                <span
+                                    aria-hidden="true"
+                                    className="text-muted-foreground pointer-events-none absolute inset-y-0 right-2 flex items-center text-sm"
+                                >
+                                    %
+                                </span>
                             </div>
-                            <div className="flex flex-wrap gap-2">
-                                {availablePeople.map((person) => (
-                                    <Button
-                                        key={person.id}
-                                        type="button"
-                                        variant="outline"
-                                        size="sm"
-                                        onClick={() => handleAddOwner(person.id)}
-                                        className="h-7"
-                                    >
-                                        {resolvePersonDisplayName(person)}
-                                    </Button>
-                                ))}
+                            {!single && !disabled && (
                                 <Button
                                     type="button"
                                     variant="ghost"
-                                    size="sm"
-                                    onClick={() => setIsAddingOwner(false)}
-                                    className="h-7"
+                                    size="icon"
+                                    onClick={() => remove(personId)}
+                                    className="text-muted-foreground hover:text-destructive size-[44px]"
+                                    aria-label={`Remove ${name} as owner`}
                                 >
-                                    Cancel
+                                    <X aria-hidden="true" />
                                 </Button>
-                            </div>
+                            )}
                         </div>
-                    ) : (
+                    );
+                })}
+            </div>
+            {draft?.invalid && (
+                <p role="alert" className="text-destructive text-sm">
+                    Enter 0 to 100 with up to two decimal places.
+                </p>
+            )}
+            {!disabled && entries.length <= 1 && availablePeople.length === 0 && (
+                <p className="text-muted-foreground text-sm">
+                    Add someone in People to share ownership.
+                </p>
+            )}
+            {!disabled && (availablePeople.length > 0 || entries.length > 1) && (
+                <div className="flex flex-wrap items-center justify-between gap-x-1">
+                    {availablePeople.length > 0 && (
+                        <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            className="min-h-[44px]"
+                            aria-expanded={isAddingOwner}
+                            onClick={() => setIsAddingOwner(!isAddingOwner)}
+                        >
+                            {isAddingOwner ? (
+                                "Cancel"
+                            ) : (
+                                <>
+                                    <Plus aria-hidden="true" />
+                                    Add owner
+                                </>
+                            )}
+                        </Button>
+                    )}
+                    {entries.length > 1 && (
                         <Button
                             type="button"
                             variant="ghost"
                             size="sm"
-                            onClick={() => setIsAddingOwner(true)}
-                            className="text-muted-foreground"
+                            className="min-h-[44px] px-2 text-violet-700 dark:text-violet-300"
+                            onClick={() => {
+                                setDraft(null);
+                                onChange(createEqualOwnerships(Object.keys(shares)));
+                            }}
                         >
-                            <svg
-                                className="mr-1 h-4 w-4"
-                                fill="none"
-                                viewBox="0 0 24 24"
-                                stroke="currentColor"
-                            >
-                                <path
-                                    strokeLinecap="round"
-                                    strokeLinejoin="round"
-                                    strokeWidth={2}
-                                    d="M12 4v16m8-8H4"
-                                />
-                            </svg>
-                            Add owner
+                            Split equally
                         </Button>
                     )}
                 </div>
             )}
-
-            {/* Validation status */}
-            <div className="flex flex-wrap items-center justify-between gap-2 pt-2 text-sm">
-                <div
-                    className={cn(
-                        "font-medium",
-                        validation.valid
-                            ? "text-green-600 dark:text-green-400"
-                            : "text-amber-600 dark:text-amber-400"
-                    )}
-                >
-                    Total: {sum.toFixed(2)}%
+            {isAddingOwner && !disabled && availablePeople.length > 0 && (
+                <div className="flex flex-wrap gap-2">
+                    {availablePeople.map((person) => (
+                        <Button
+                            key={person.id}
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            className="min-h-[44px] max-w-full wrap-anywhere whitespace-normal"
+                            onClick={() => {
+                                onChange(addOwner(shares, person.id, 100 / (entries.length + 1)));
+                                setIsAddingOwner(false);
+                            }}
+                        >
+                            {resolvePersonDisplayName(person)}
+                        </Button>
+                    ))}
                 </div>
-
-                {!validation.valid && sum !== 100 && !disabled && (
+            )}
+            <div
+                className={
+                    single && validation.valid
+                        ? "sr-only"
+                        : "text-muted-foreground flex flex-wrap items-center justify-between gap-2 border-t pt-3 text-sm tabular-nums"
+                }
+            >
+                <span>Total: {validation.sum.toFixed(2)}%</span>
+                {!validation.valid && !disabled && entries.length > 0 && (
                     <Button
                         type="button"
-                        variant="ghost"
                         size="sm"
-                        onClick={handleNormalize}
-                        className="h-7 text-xs"
+                        variant="outline"
+                        onClick={() =>
+                            onChange(
+                                validation.sum > 0
+                                    ? normalizeOwnerships(shares)
+                                    : createEqualOwnerships(Object.keys(shares))
+                            )
+                        }
                     >
                         Normalize to 100%
                     </Button>
                 )}
             </div>
-
-            {/* Error message */}
             {!validation.valid && (
-                <div className="text-destructive text-sm">{validation.error}</div>
+                <p role="alert" className="text-destructive text-sm">
+                    {validation.error}
+                </p>
             )}
         </div>
     );

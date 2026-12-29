@@ -212,7 +212,6 @@ export async function createAccounts(page: Page, baseUrl: string): Promise<reado
         const baseline = await opBaseline(page);
         const row = page.getByRole("row").filter({ hasText: account.name }).first();
         await row.locator('[title="Click to change currency"]').click({ timeout: 30_000 });
-        await row.getByRole("combobox").click({ timeout: 15_000 });
         const search = page.getByPlaceholder("Search currencies...");
         await search.waitFor({ state: "visible", timeout: 15_000 });
         await search.fill(account.currency);

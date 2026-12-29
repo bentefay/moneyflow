@@ -10,6 +10,8 @@ export interface VaultPageHeaderProps {
     readonly action?: ReactNode;
     /** Secondary navigation below the title. */
     readonly children?: ReactNode;
+    /** Allow extra width for pages with a multi-column table. */
+    readonly wide?: boolean;
     readonly className?: string;
 }
 
@@ -18,6 +20,7 @@ export function VaultPageHeader({
     description,
     action,
     children,
+    wide = false,
     className
 }: VaultPageHeaderProps) {
     return (
@@ -27,7 +30,7 @@ export function VaultPageHeader({
                 className
             )}
         >
-            <div className="max-w-3xl">
+            <div className={wide ? "max-w-5xl" : "max-w-3xl"}>
                 <div className="flex flex-wrap items-center gap-3">
                     <div className="min-w-0 flex-[1_1_9rem]">
                         <h1 className="text-2xl font-semibold">{title}</h1>

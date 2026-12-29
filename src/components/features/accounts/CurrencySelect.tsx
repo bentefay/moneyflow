@@ -79,6 +79,7 @@ export function CurrencySelect({
                 <Button
                     variant="outline"
                     role="combobox"
+                    title="Click to change currency"
                     aria-expanded={open}
                     disabled={disabled}
                     className={cn(

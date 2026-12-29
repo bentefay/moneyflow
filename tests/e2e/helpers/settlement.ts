@@ -78,24 +78,18 @@ export async function setAccountCurrency(
     await goToAccounts(page);
     const row = accountRow(page, accountName);
     await row.getByTitle("Click to change currency").click();
-    await row.getByRole("combobox").click();
     await page.getByPlaceholder("Search currencies...").fill(currencyCode);
     await page.getByRole("button", { name: `${currencyCode} ${currencyName}` }).click();
     await expect(row).toContainText(currencyCode);
 }
 
-/**
- * Expands an account row and returns the ownership panel.
- *
- * The row's balance cell is the only always-present region that bubbles to the expand handler; the
- * name, type and currency cells all stop propagation to enter their own inline editors.
- */
+/** Open the account's ownership control without leaving the table. */
 export async function openOwnershipEditor(page: Page, accountName: string): Promise<Locator> {
     await goToAccounts(page);
     const row = accountRow(page, accountName);
-    await row.locator("div.w-28.text-right").click();
-    const panel = row.locator("..");
-    await expect(panel.getByRole("heading", { name: "Ownership" })).toBeVisible();
+    await row.getByRole("button", { name: /Edit ownership/ }).click();
+    const panel = page.getByRole("dialog", { name: `Ownership for ${accountName}` });
+    await expect(panel).toBeVisible();
     return panel;
 }
 
@@ -146,12 +140,14 @@ export async function setAccountOwnership(
     // Typing the last owner's value would rescale the others back, so it is left to settle.
     for (const owner of owners.slice(0, -1)) {
         await ownershipInput(panel, owner).fill(String(ownership[owner]));
+        await ownershipInput(panel, owner).blur();
     }
 
     for (const [owner, percentage] of Object.entries(ownership)) {
         await expect(ownershipInput(panel, owner)).toHaveValue(percentage.toFixed(2));
     }
     await expect(panel).toContainText("Total: 100.00%");
+    await panel.getByRole("button", { name: "Close ownership editor" }).click();
 }
 
 /**
