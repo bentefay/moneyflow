@@ -1985,7 +1985,18 @@ function TransactionsPageContent() {
 
                 <TransactionInspector
                     dock={
-                        phone ? { collapsed, onToggle: () => setCollapsed(!collapsed) } : undefined
+                        phone
+                            ? {
+                                  collapsed,
+                                  automationPending: Array.from(
+                                      gridSnapshot.automation.pending.values()
+                                  ).some(
+                                      (entry) =>
+                                          entry.owner.transactionId === inspectorTransaction?.id
+                                  ),
+                                  onToggle: () => setCollapsed(!collapsed)
+                              }
+                            : undefined
                     }
                     controller={gridController}
                     open={gridSnapshot.inspectorPanelOpen}

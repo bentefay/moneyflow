@@ -28,6 +28,7 @@ import {
     TextCursorInput,
     Users
 } from "lucide-react";
+import Image from "next/image";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useCallback, useMemo, useRef, useState } from "react";
@@ -219,7 +220,7 @@ function AppLayoutContent({
                     variant="ghost"
                     onClick={handleLogout}
                     className={cn(
-                        "text-muted-foreground hover:text-accent-foreground w-full min-w-0 justify-start overflow-hidden font-medium",
+                        "text-muted-foreground hover:text-accent-foreground w-full min-w-0 justify-start overflow-hidden font-medium max-md:min-h-[44px]",
                         !isMobile && isCollapsed && "justify-center"
                     )}
                 >
@@ -237,21 +238,27 @@ function AppLayoutContent({
             <UndoCommands />
             <GlobalCommands />
             {/* Mobile Top Bar */}
-            <header className="bg-card flex h-14 items-center justify-between border-b px-3 md:hidden">
+            <header className="bg-card flex h-14 shrink-0 items-center justify-between border-b px-3 md:hidden">
                 {/* Logo */}
-                <Link href="/transactions" className="text-lg font-semibold">
-                    MoneyTag
+                <Link
+                    href="/transactions"
+                    aria-label="MoneyTag"
+                    className="inline-flex min-h-[44px] min-w-[44px] items-center gap-2 text-lg font-semibold"
+                >
+                    <Image src="/icon.svg" alt="" width={22} height={22} />
+                    <span className="max-[375px]:sr-only">MoneyTag</span>
                 </Link>
 
                 {/* Right side: Presence + Menu */}
                 <div className="flex items-center gap-2">
-                    <UndoControls />
+                    <UndoControls className="gap-0 [&_button]:size-[44px]" />
                     {isConnected && presentUsers.length > 0 && (
-                        <PresenceAvatarGroup users={presentUsers} size="sm" />
+                        <PresenceAvatarGroup users={presentUsers} size="sm" max={2} />
                     )}
                     <Button
                         variant="ghost"
                         size="icon"
+                        className="size-[44px]"
                         onClick={() => setIsMobileMenuOpen(true)}
                         aria-label="Open menu"
                     >
@@ -262,9 +269,15 @@ function AppLayoutContent({
 
             {/* Mobile Drawer */}
             <Sheet open={isMobileMenuOpen} onOpenChange={setIsMobileMenuOpen}>
-                <SheetContent side="left" className="flex w-80 flex-col p-0">
+                <SheetContent
+                    side="left"
+                    className="flex w-80 flex-col overflow-y-auto p-0 [&>nav]:shrink-0"
+                >
                     <SheetHeader className="border-b p-4">
-                        <SheetTitle className="text-left">MoneyTag</SheetTitle>
+                        <SheetTitle className="flex items-center gap-2">
+                            <Image src="/icon.svg" alt="" width={22} height={22} />
+                            MoneyTag
+                        </SheetTitle>
                     </SheetHeader>
 
                     {/* Vault Selector & Status */}
@@ -288,17 +301,18 @@ function AppLayoutContent({
             {/* Desktop Sidebar */}
             <aside
                 className={cn(
-                    "bg-card hidden flex-col border-r transition-all duration-300 md:flex",
+                    "bg-card hidden flex-col overflow-y-auto border-r transition-all duration-300 md:flex",
                     isCollapsed ? "w-16" : "w-64"
                 )}
             >
                 {/* Logo & Collapse Toggle */}
-                <div className="flex h-12 items-center justify-between border-b px-4">
+                <div className="flex h-12 shrink-0 items-center justify-between border-b px-3">
                     {!isCollapsed && (
                         <Link
                             href="/transactions"
-                            className="min-w-0 overflow-hidden text-lg font-semibold whitespace-nowrap"
+                            className="inline-flex items-center gap-1.5 text-lg font-semibold whitespace-nowrap"
                         >
+                            <Image src="/icon.svg" alt="" width={22} height={22} />
                             MoneyTag
                         </Link>
                     )}
@@ -411,7 +425,7 @@ function CommandPaletteButton({
             aria-keyshortcuts={platform === "mac" ? "Meta+K" : "Control+K"}
             data-testid="command-palette-button"
             className={cn(
-                "text-muted-foreground hover:text-accent-foreground w-full min-w-0 justify-start overflow-hidden font-medium",
+                "text-muted-foreground hover:text-accent-foreground w-full min-w-0 justify-start overflow-hidden font-medium max-md:min-h-[44px]",
                 isCollapsed && "justify-center"
             )}
         >
@@ -452,12 +466,14 @@ function NavLink({
     const link = (
         <Link
             href={item.href}
+            aria-current={isActive ? "page" : undefined}
+            aria-label={item.label}
             onClick={onClick}
             className={cn(
-                "hover:bg-accent hover:text-accent-foreground flex min-w-0 items-center gap-3 overflow-hidden rounded-md px-3 py-2 text-sm whitespace-nowrap",
+                "hover:bg-accent hover:text-accent-foreground flex min-w-0 items-center gap-3 overflow-hidden rounded-md px-3 py-2 text-sm whitespace-nowrap max-md:min-h-[44px]",
                 isCollapsed && "justify-center",
                 isActive
-                    ? "bg-accent text-accent-foreground font-semibold"
+                    ? "bg-violet-500/10 font-semibold text-violet-800 shadow-[inset_3px_0_0_var(--color-violet-500)] dark:text-violet-300"
                     : "text-muted-foreground font-medium"
             )}
         >

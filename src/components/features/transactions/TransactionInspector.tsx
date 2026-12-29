@@ -91,7 +91,7 @@ export interface TransactionInspectorProps {
     readonly onRequestClose: () => void;
     /** Optional classes applied to the stable complementary landmark. */
     readonly className?: string;
-    readonly dock?: { collapsed: boolean; onToggle: () => void };
+    readonly dock?: { collapsed: boolean; automationPending?: boolean; onToggle: () => void };
 }
 
 /** Persistent, nonmodal details surface for the canonical active transaction. */
@@ -405,6 +405,16 @@ export function TransactionInspector({
                                         }}
                                     >
                                         {name}
+                                        {name === "Automation" && dock.automationPending && (
+                                            <>
+                                                {" "}
+                                                <span
+                                                    role="img"
+                                                    aria-label="Suggestion waiting"
+                                                    className="ml-1 inline-block size-2 rounded-full bg-violet-600 align-middle dark:bg-violet-400"
+                                                />
+                                            </>
+                                        )}
                                     </Tabs.Trigger>
                                 ))}
                             </Tabs.List>
@@ -449,7 +459,10 @@ export function TransactionInspector({
                 ) : (
                     <div className="space-y-2 px-3 py-2 md:space-y-6 md:p-4">
                         {dock && (
-                            <p className="text-muted-foreground truncate text-sm">
+                            <p
+                                className="text-foreground truncate text-sm font-medium"
+                                title={transaction.description}
+                            >
                                 {transaction.description || "No description"}
                             </p>
                         )}

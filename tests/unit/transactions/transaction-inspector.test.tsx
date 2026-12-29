@@ -500,6 +500,26 @@ describe("TransactionInspector", () => {
         }
     );
 
+    it("signals a pending suggestion on the mobile Automation tab until resolved", () => {
+        const controller = createController(["tx-1"]);
+        controller.setFocusedCell("tx-1", "description");
+        controller.setInspectorPanelOpen(true);
+        const inspector = (automationPending: boolean) => (
+            <TransactionInspector
+                controller={controller}
+                dock={{ collapsed: false, automationPending, onToggle: vi.fn() }}
+                open
+                transaction={transaction("tx-1")}
+                onNotesChange={vi.fn()}
+                onRequestClose={vi.fn()}
+            />
+        );
+        const view = render(inspector(true));
+        expect(screen.getByRole("tab", { name: /Automation Suggestion waiting/ })).toBeVisible();
+        view.rerender(inspector(false));
+        expect(screen.getByRole("tab", { name: "Automation" })).toBeVisible();
+    });
+
     it("labels the Automation section by a heading that is a registered focus anchor", () => {
         const controller = createController(["tx-1"]);
         controller.setFocusedCell("tx-1", "description");
