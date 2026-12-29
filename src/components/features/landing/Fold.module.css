@@ -1,25 +1,17 @@
 .hero {
-    position: relative;
     background-image:
+        linear-gradient(
+            120deg,
+            transparent,
+            #875bfa20 min(10%, 6rem),
+            transparent min(10%, 6rem) 61%,
+            #875bfa30 61%,
+            #875bfa08 79%,
+            #00bac534 79%,
+            transparent 98%
+        ),
         radial-gradient(ellipse at top left, #9566ff1f, transparent 56%),
         radial-gradient(ellipse at bottom right, #13bfc51c, transparent 54%);
-}
-
-.hero::before {
-    content: "";
-    position: absolute;
-    inset: 0;
-    z-index: -1;
-    background: linear-gradient(
-        120deg,
-        transparent 50%,
-        #875bfa1f 60%,
-        #875bfa04 62%,
-        #875bfa1c 78%,
-        #00bac526 80%,
-        transparent 94%
-    );
-    mask-image: radial-gradient(ellipse 53% 68% at 82% 49%, black 30%, transparent);
 }
 
 .tag {
