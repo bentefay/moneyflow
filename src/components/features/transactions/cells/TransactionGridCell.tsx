@@ -1,6 +1,14 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+    createContext,
+    useContext,
+    useCallback,
+    useEffect,
+    useMemo,
+    useRef,
+    useState
+} from "react";
 import { flushSync } from "react-dom";
 
 import { cn } from "@/lib/utils";
@@ -39,6 +47,10 @@ import {
 } from "./editor-lifecycle";
 import { startGridDragSelection } from "./grid-drag-selection";
 
+// A picker temporarily suppresses selection during pointer activation. Only the
+// cell chrome needs this update, not every row's display and editor elements.
+export const GridSelectionVisibility = createContext<TransactionSelectionVisibility>("suppressed");
+
 const INTERACTIVE_DESCENDANT =
     "a[href], button, input, select, textarea, [contenteditable='true'], [role='button'], " +
     "[role='checkbox'], [role='combobox'], [role='listbox'], [role='menuitem'], " +
@@ -60,7 +72,7 @@ export interface TransactionGridCellProps {
     /** Whether this cell anchors the latest range: the active cell. */
     readonly active?: boolean;
     /** Typed controller policy for visible, inspector-muted, or parked selection treatment. */
-    readonly selectionVisibility: TransactionSelectionVisibility;
+    readonly selectionVisibility?: TransactionSelectionVisibility;
     /** Current runtime owner, used only to project the idle entry and retained tab stops. */
     readonly interactionKind:
         | "idle"
@@ -364,7 +376,7 @@ export function TransactionGridCell({
     onEditRequest,
     presenceColor,
     selected,
-    selectionVisibility,
+    selectionVisibility: explicitVisibility,
     showEditor = false,
     viewportRowDistance
 }: TransactionGridCellProps) {
@@ -1459,6 +1471,8 @@ export function TransactionGridCell({
         [address, controller, interaction, legacyInteractive, requestEffect, viewportRowDistance]
     );
 
+    const inheritedVisibility = useContext(GridSelectionVisibility);
+    const selectionVisibility = explicitVisibility ?? inheritedVisibility;
     const selectionExposed = selectionVisibility !== "suppressed";
     const tabIndex =
         (!legacyDescendantFocused || interactionKind === "parked") &&

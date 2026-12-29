@@ -57,6 +57,7 @@ const TOTAL_TRANSACTIONS = 10_000;
 const ROWS_PER_DAY = 100;
 
 /** The size of every `rowWindow` the page has handed the grid, in order. */
+const observedWindows = vi.hoisted(() => new Set<TransactionTableProps["rowWindow"]>());
 const observedWindowSizes = vi.hoisted(() => [] as number[]);
 
 vi.mock("next/navigation", () => routerMock);
@@ -78,6 +79,7 @@ vi.mock("@/components/features/transactions", async (importOriginal) => {
     return {
         ...actual,
         TransactionTable: (props: TransactionTableProps) => {
+            observedWindows.add(props.rowWindow);
             observedWindowSizes.push(props.rowWindow.rows.length);
             return createElement(actual.TransactionTable, props);
         }
@@ -136,6 +138,7 @@ describe("the grid presents every matching row and holds a bounded window", () =
         seedVaultWith(
             Array.from({ length: TOTAL_TRANSACTIONS }, (unused, index) => createTransaction(index))
         );
+        observedWindows.clear();
         observedWindowSizes.length = 0;
     });
 
@@ -195,7 +198,14 @@ describe("the grid presents every matching row and holds a bounded window", () =
             throw new Error("Expected the first row to hold a Description gridcell");
         // A real focus. `fireEvent.focus` does not move `document.activeElement` in jsdom, so the
         // pin would have nothing to pin and the test would pass without testing anything.
+        observedWindows.clear();
         act(() => descriptionCell.focus());
+        const nextCell = renderedRow(1)?.querySelector<HTMLElement>('[data-cell="description"]');
+        if (!nextCell) throw new Error("Missing adjacent cell");
+        act(() => nextCell.focus());
+        expect(document.activeElement).toBe(nextCell);
+        act(() => descriptionCell.focus());
+        expect(observedWindows.size).toBe(1);
         expect(document.activeElement).toBe(descriptionCell);
 
         scrollGridTo(5_000 * HARNESS_ROW_HEIGHT);

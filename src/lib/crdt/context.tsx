@@ -15,6 +15,7 @@ import {
     useEffect,
     useLayoutEffect,
     useMemo,
+    useState,
     useRef
 } from "react";
 import { useSyncExternalStore } from "react";
@@ -235,6 +236,7 @@ function VaultMaintenanceOwner({ doc }: { readonly doc: DescriptionAliasDocument
 
 /** Provide Mirror plus provider/document-lifetime alias and maintenance observers. */
 export function VaultProvider(props: ComponentProps<typeof loroContext.LoroProvider>) {
+    const [selectRulePopulation] = useState(createRulePopulationSelector);
     const aliasRevisionStore = useMemo(
         () => createDescriptionAliasRevisionStore(props.doc),
         [props.doc]
@@ -244,7 +246,9 @@ export function VaultProvider(props: ComponentProps<typeof loroContext.LoroProvi
         <DescriptionAliasRevisionContext.Provider value={aliasRevisionStore}>
             <loroContext.LoroProvider {...props}>
                 <VaultMaintenanceOwner doc={props.doc} />
-                {props.children}
+                <RulePopulationContext value={selectRulePopulation}>
+                    {props.children}
+                </RulePopulationContext>
             </loroContext.LoroProvider>
         </DescriptionAliasRevisionContext.Provider>
     );
@@ -1276,14 +1280,33 @@ export function useActiveFieldRuleIndex(retained?: ReadonlySet<string>): RuleInd
     return useMemo(() => buildRuleIndex(rules), [rules]);
 }
 
-/**
- * Every active transaction projected for `countRulePopulation`. Memoised on the transaction and
- * alias stores, so a draft edit recounts without re-walking the vault.
- */
+// Inspector cards remount on navigation. Keep only the current projection in
+// this provider and reuse it across unrelated changes such as preferences.
+function createRulePopulationSelector() {
+    let cached:
+        | {
+              readonly transactions: VaultState["transactions"];
+              readonly aliases: VaultState["descriptionAliases"];
+              readonly rows: readonly RulePopulationTransaction[];
+          }
+        | undefined;
+    return ({ transactions, descriptionAliases: aliases }: VaultState) => {
+        if (cached?.transactions === transactions && cached.aliases === aliases) return cached.rows;
+        const rows = readRulePopulation(transactions, aliases);
+        cached = { transactions, aliases, rows };
+        return rows;
+    };
+}
+
+const RulePopulationContext = createContext<ReturnType<typeof createRulePopulationSelector> | null>(
+    null
+);
+
 export function useRulePopulation(): readonly RulePopulationTransaction[] {
-    const transactions = useInternalVaultSelector((state) => state.transactions);
-    const aliases = useInternalVaultSelector((state) => state.descriptionAliases);
-    return useMemo(() => readRulePopulation(transactions, aliases), [aliases, transactions]);
+    const selectRulePopulation = useContext(RulePopulationContext);
+    if (!selectRulePopulation)
+        throw new Error("useRulePopulation must be used within a VaultProvider");
+    return useInternalVaultSelector(selectRulePopulation);
 }
 
 /** Field-rule mutation callbacks, each one grouped undo step. */

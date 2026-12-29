@@ -31,7 +31,11 @@ export function bytesToBase64(bytes: Uint8Array): string {
 
 /** Inverse of {@link bytesToBase64}. */
 export function base64ToBytes(base64: string): Uint8Array {
-    return Uint8Array.from(atob(base64), (character) => character.charCodeAt(0));
+    if (typeof Uint8Array.fromBase64 === "function") return Uint8Array.fromBase64(base64);
+    const binary = atob(base64);
+    const bytes = new Uint8Array(binary.length);
+    for (let index = 0; index < binary.length; index++) bytes[index] = binary.charCodeAt(index);
+    return bytes;
 }
 
 /**

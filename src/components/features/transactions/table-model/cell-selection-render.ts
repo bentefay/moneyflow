@@ -9,8 +9,8 @@
  *
  * The fix is to subscribe per row and project through a value that changes only when *that row's*
  * appearance changes. That is what {@link transactionCellSelectionRowKey} is: a small string
- * derived from the memoized positive bounds, covering the row itself plus the rows immediately
- * above and below — because those two decide whether the row draws a top or bottom edge.
+ * derived from the memoized positive bounds. TransactionSelectionOverlay draws the outline
+ * independently, so a neighbouring row changing never invalidates this row’s fill.
  *
  * Intended use, from the row component:
  *
@@ -38,7 +38,7 @@ import type { TransactionTable } from "./features";
 /**
  * A value that changes precisely when this row's selection painting should change.
  *
- * Encodes, for the row and each of its two neighbours, the column spans of every positive region
+ * Encodes the column spans of every positive region
  * covering it. Two different selections that would paint this row identically produce the same
  * string, which is the whole point — a drag three screens away must not repaint it.
  *
@@ -53,16 +53,9 @@ export function transactionCellSelectionRowKey(
     if (bounds.length === 0) return "";
 
     const parts: string[] = [];
-    // The row's own spans decide which of its cells are filled; its neighbours' spans decide
-    // whether it draws a top or a bottom edge. Nothing else about the selection can affect it.
-    for (const offset of [-1, 0, 1]) {
-        const rowIndex = displayRowIndex + offset;
-        for (const bound of bounds) {
-            if (rowIndex < bound.minRowIndex || rowIndex > bound.maxRowIndex) continue;
-            parts.push(
-                `${String(offset)}:${String(bound.minColumnIndex)}-${String(bound.maxColumnIndex)}`
-            );
-        }
+    for (const bound of bounds) {
+        if (displayRowIndex < bound.minRowIndex || displayRowIndex > bound.maxRowIndex) continue;
+        parts.push(`${String(bound.minColumnIndex)}-${String(bound.maxColumnIndex)}`);
     }
     // The latest range's anchor is the active cell: where typing goes and the arrows move from.
     const latest = table.atoms.cellSelection?.get().at(-1);
@@ -98,7 +91,7 @@ export function transactionSelectedCellMarkersFromRowKey(
 ): ReadonlySet<string> {
     const markers = new Set<string>();
     for (const part of rowKey.split("|")) {
-        const currentRowSpan = /^0:(\d+)-(\d+)$/.exec(part);
+        const currentRowSpan = /^(\d+)-(\d+)$/.exec(part);
         if (currentRowSpan == null) continue;
         const minimum = Number(currentRowSpan[1]);
         const maximum = Number(currentRowSpan[2]);

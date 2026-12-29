@@ -62,17 +62,16 @@ describe("the per-row selection key", () => {
         expect(transactionCellSelectionRowKey(table, 5)).not.toBe(narrow);
     });
 
-    it("changes when a NEIGHBOUR is selected, because that decides this row's edges", () => {
+    it("keeps the same fill when only the overlay extends to a neighbour", () => {
         const table = createTestTransactionTable({ transactions: transactions(10) });
 
         selectRows(table, "tx-5", "tx-5");
         const alone = transactionCellSelectionRowKey(table, 5);
 
-        // Row 5 keeps exactly the same cells selected, but it no longer draws a bottom edge. A key
-        // that ignored neighbours would leave the outline broken mid-drag.
+        // Row 5 keeps the same cells and anchor. The overlay owns the moving edge.
         selectRows(table, "tx-5", "tx-6");
 
-        expect(transactionCellSelectionRowKey(table, 5)).not.toBe(alone);
+        expect(transactionCellSelectionRowKey(table, 5)).toBe(alone);
     });
 
     it("does NOT change when a distant row's selection changes", () => {
@@ -130,15 +129,13 @@ describe("selected markers from the row key", () => {
     const columnIds = ["checkbox", "date", "description", "account", "tags", "status"];
 
     it("projects only the current row's selected spans", () => {
-        expect(
-            transactionSelectedCellMarkersFromRowKey("-1:0-5|0:0-0|0:2-3|1:0-5", columnIds)
-        ).toEqual(new Set(["checkbox", "description", "account"]));
+        expect(transactionSelectedCellMarkersFromRowKey("0-0|2-3", columnIds)).toEqual(
+            new Set(["checkbox", "description", "account"])
+        );
     });
 
-    it("returns no markers when only neighbouring rows affect the outline", () => {
-        expect(transactionSelectedCellMarkersFromRowKey("-1:1-4|1:1-4", columnIds)).toEqual(
-            new Set()
-        );
+    it("returns no markers for an unselected row", () => {
+        expect(transactionSelectedCellMarkersFromRowKey("", columnIds)).toEqual(new Set());
     });
 });
 

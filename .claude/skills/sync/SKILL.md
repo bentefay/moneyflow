@@ -38,6 +38,12 @@ description:
 - Fall back to the complete verified log if no compatible snapshot remains. Never treat a transport
   error or denied session as authorization for a bulk recovery.
 
+## Alias checks during replication
+
+Inspect the merged Loro diff on the detached document before publishing a pull. Skip full
+transaction-tree serialization. Check alias changes and structural edits, including dependencies
+released by this import. Preserve one publication per pull and reject unreadable updates.
+
 ## Selective catch-up
 
 - A device can use its decrypted snapshot after pending local edits have been replayed. Display
