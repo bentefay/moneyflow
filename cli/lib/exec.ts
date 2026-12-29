@@ -7,6 +7,7 @@ import { localBinaryPath, repoRoot } from "./paths";
 export type ExitCode = number;
 
 export interface ExecOptions {
+    readonly signal?: AbortSignal;
     readonly cwd?: string;
     readonly env?: Readonly<Record<string, string>>;
     /** Inherited variables the child must not see, such as credentials meant only for this process. */
@@ -51,9 +52,12 @@ const spawnTool = (
         // Ignoring it here lets the child shut down cleanly and its exit code become ours.
         const ignoreInterrupt = () => {};
         const forwardTerminate = () => child.kill("SIGTERM");
+        options.signal?.addEventListener("abort", forwardTerminate);
+        if (options.signal?.aborted) forwardTerminate();
         process.on("SIGINT", ignoreInterrupt);
         process.on("SIGTERM", forwardTerminate);
         const detach = () => {
+            options.signal?.removeEventListener("abort", forwardTerminate);
             process.off("SIGINT", ignoreInterrupt);
             process.off("SIGTERM", forwardTerminate);
         };

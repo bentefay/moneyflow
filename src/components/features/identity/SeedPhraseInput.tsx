@@ -57,6 +57,9 @@ export interface SeedPhraseInputProps {
     /** Confirmation requires the exact saved phrase, even if another phrase has a valid checksum. */
     validatePhrase?: (phrase: string) => boolean;
 
+    /** Opt out when saving a local debugging identity alongside the normal login form. */
+    allowAutofill?: boolean;
+
     /** Grid layout */
     layout?: "3x4" | "4x3";
 
@@ -103,6 +106,7 @@ export function SeedPhraseInput({
     onComplete,
     validatePhrase = validateSeedPhrase,
     layout = "3x4",
+    allowAutofill = true,
     className,
     autoFocus = true,
     disabled = false
@@ -302,7 +306,7 @@ export function SeedPhraseInput({
              */}
             <RecoveryPhraseCredentialFields
                 value={canonicalPhrase}
-                autoComplete="current-password"
+                autoComplete={allowAutofill ? "current-password" : "off"}
                 label="Recovery phrase"
                 onValueChange={handleCanonicalChange}
                 fieldRef={canonicalRef}

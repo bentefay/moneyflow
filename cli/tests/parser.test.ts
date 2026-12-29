@@ -7,6 +7,11 @@ describe("cli parser", () => {
     it.each([
         { argv: ["dev"], expected: { command: "dev", args: [] } },
         { argv: ["dev", "--port", "3001"], expected: { command: "dev", args: ["--port", "3001"] } },
+        { argv: ["dev", "seed", "all"], expected: { command: "dev", args: ["seed", "all"] } },
+        {
+            argv: ["dev", "identity", "open", "household/alex"],
+            expected: { command: "dev", args: ["identity", "open", "household/alex"] }
+        },
         { argv: ["check"], expected: { command: "check" } },
         { argv: ["tsc"], expected: { command: "tsc", target: "all", watch: false } },
         {

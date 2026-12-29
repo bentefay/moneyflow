@@ -15,7 +15,7 @@ import { Mirror } from "loro-mirror";
 
 import { DEFAULT_VAULT_NAME, getDefaultVaultState } from "@/lib/crdt/defaults";
 import { ensureMemberPerson } from "@/lib/crdt/person";
-import { vaultSchema } from "@/lib/crdt/schema";
+import { type VaultState, vaultSchema } from "@/lib/crdt/schema";
 import { generateVaultKey } from "@/lib/crypto/encryption";
 import { initCrypto } from "@/lib/crypto/keypair";
 import { wrapKey } from "@/lib/crypto/keywrap";
@@ -67,6 +67,8 @@ export interface EnsureDefaultVaultOptions {
     api: VaultApiMethods;
     /** Force creation even if user has vaults (for testing) */
     force?: boolean;
+    /** Optional initial contents, applied only to a newly created vault before encryption. */
+    initialize?: (state: VaultState) => void;
 }
 
 /**
@@ -159,6 +161,8 @@ export async function ensureDefaultVault(
     mirror.setState(() => {
         return defaultState;
     });
+
+    if (options.initialize) mirror.setState(options.initialize);
 
     // 5. Export snapshot and encrypt
     const snapshot = doc.export({ mode: "snapshot" });

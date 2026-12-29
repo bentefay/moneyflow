@@ -16,7 +16,7 @@
 
 import { Loader2, Lock, Unlock } from "lucide-react";
 import Link from "next/link";
-import { type FormEvent, type ReactNode, useCallback, useState } from "react";
+import { type FormEvent, type ReactNode, lazy, Suspense, useCallback, useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import { ErrorAlert } from "@/components/ui/error-alert";
@@ -24,6 +24,15 @@ import { cn } from "@/lib/utils";
 
 import { CredentialChoiceDivider } from "./CredentialChoiceDivider";
 import { SeedPhraseInput } from "./SeedPhraseInput";
+
+const DeveloperIdentities =
+    process.env.NODE_ENV === "development"
+        ? lazy(() =>
+              import("./DeveloperIdentities").then(({ DeveloperIdentities }) => ({
+                  default: DeveloperIdentities
+              }))
+          )
+        : null;
 
 // ============================================================================
 // Types
@@ -110,6 +119,25 @@ export function UnlockCircle({
     // Render
     // -------------------------------------------------------------------------
 
+    const icon = (
+        <span
+            className={cn(
+                "flex h-14 w-14 items-center justify-center rounded-full",
+                "bg-primary/10 text-primary",
+                "transition-all duration-300",
+                isUnlocking && "animate-pulse"
+            )}
+        >
+            {isUnlocking ? (
+                <Loader2 className="h-8 w-8 animate-spin" />
+            ) : isValid ? (
+                <Unlock className="h-8 w-8" />
+            ) : (
+                <Lock className="h-8 w-8" />
+            )}
+        </span>
+    );
+
     return (
         <div
             className={cn(
@@ -126,23 +154,13 @@ export function UnlockCircle({
             )}
         >
             <div className="flex w-full max-w-md flex-col items-center gap-4 px-3 py-6 sm:px-8 sm:py-8">
-                {/* Lock icon */}
-                <div
-                    className={cn(
-                        "flex h-14 w-14 items-center justify-center rounded-full",
-                        "bg-primary/10 text-primary",
-                        "transition-all duration-300",
-                        isUnlocking && "animate-pulse"
-                    )}
-                >
-                    {isUnlocking ? (
-                        <Loader2 className="h-8 w-8 animate-spin" />
-                    ) : isValid ? (
-                        <Unlock className="h-8 w-8" />
-                    ) : (
-                        <Lock className="h-8 w-8" />
-                    )}
-                </div>
+                {DeveloperIdentities != null && !isUnlocking ? (
+                    <Suspense fallback={icon}>
+                        <DeveloperIdentities onUnlock={onUnlock}>{icon}</DeveloperIdentities>
+                    </Suspense>
+                ) : (
+                    icon
+                )}
 
                 <h1 className="text-2xl font-semibold">Welcome back</h1>
                 {/*

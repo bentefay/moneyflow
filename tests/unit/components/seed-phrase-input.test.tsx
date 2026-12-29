@@ -40,6 +40,14 @@ function wordInputs(): HTMLInputElement[] {
 }
 
 describe("SeedPhraseInput canonical credential field", () => {
+    it("keeps local test imports separate from the unlock credential", () => {
+        render(<SeedPhraseInput allowAutofill={false} />);
+        expect(canonicalField()).toHaveAttribute("autocomplete", "off");
+        expect(canonicalField()).toHaveAttribute("data-1p-ignore", "true");
+        expect(canonicalField()).not.toHaveAttribute("id");
+        expect(screen.queryByTestId("recovery-phrase-account")).toBeNull();
+    });
+
     it("focuses the whole credential by default and respects the focus opt-out", () => {
         const { unmount } = render(<SeedPhraseInput />);
         expect(canonicalField()).toHaveFocus();

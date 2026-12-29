@@ -21,6 +21,7 @@
 
 - `run --help` lists every command; `run <command> --help` shows one. See `cli/CLAUDE.md`.
 - `run dev` / `run build` / `run start` - Next.js dev server, production build, serve the build
+- `run dev seed list` / `run dev identity list` - local test data only. Share IDs, never phrases.
 - `run check` - every pre-commit gate
 - `run tsc [app|cli]` - type checking
 - `run lint` - oxlint

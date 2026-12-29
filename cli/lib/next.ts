@@ -1,3 +1,4 @@
+import { isLoopbackHost } from "../../src/lib/supabase/url";
 import type { ExitCode } from "./exec";
 import { exec } from "./exec";
 import { resolveRealtimeJwtSecret } from "./realtimeJwtSecret";
@@ -18,7 +19,38 @@ const serverEnvironment = (): Readonly<Record<string, string>> => {
     return {};
 };
 
-export const runNext = (subcommand: NextSubcommand, args: readonly string[]): Promise<ExitCode> =>
-    exec("next", [subcommand, ...(subcommand === "dev" ? ["--turbopack"] : []), ...args], {
+/** A local identity library must never be served by a network-facing Next listener. */
+export function devListener(args: readonly string[]) {
+    const hosts = args.flatMap((arg, i) => {
+        if (arg === "--hostname" || arg === "-H") return [args[i + 1] ?? ""];
+        if (arg.startsWith("--hostname=")) return [arg.slice("--hostname=".length)];
+        if (arg.startsWith("-H")) return [arg.slice(2)];
+        return [];
+    });
+    return {
+        args: hosts.length ? args : [...args, "--hostname", "localhost"],
+        local: hosts.every(isLoopbackHost) && !args.includes("--")
+    };
+}
+
+export function startDevelopment(args: readonly string[], signal?: AbortSignal) {
+    const listener = devListener(args);
+    return exec("next", ["dev", "--turbopack", ...listener.args], {
+        signal,
+        env: { ...serverEnvironment(), MONEYTAG_DEV_LOOPBACK: listener.local ? "1" : "0" }
+    });
+}
+
+export async function runNext(
+    subcommand: NextSubcommand,
+    args: readonly string[]
+): Promise<ExitCode> {
+    if (subcommand === "dev") {
+        if (args[0] === "seed" || args[0] === "identity")
+            return (await import("./development")).runDevelopmentCommand(args);
+        return startDevelopment(args);
+    }
+    return exec("next", [subcommand, ...args], {
         env: subcommand === "build" ? {} : serverEnvironment()
     });
+}

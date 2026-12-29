@@ -8,6 +8,8 @@ every development, CI and maintenance task; the root `package.json` has no `scri
 ```bash
 run --help                 # every command; `run <command> --help` for one
 run dev                    # Next.js dev server (Turbopack); extra args go to `next dev`
+run dev seed list          # disposable local scenarios, see README.md
+run dev identity list      # share local test IDs with agents, never phrases
 run build | run start      # production build / serve it
 run check                  # every pre-commit gate, in order, stopping at the first failure
 run tsc [app|cli|infra|all] # type check (default all); --watch for a single target
