@@ -276,7 +276,8 @@ export function FieldRulesManager({ className }: FieldRulesManagerProps): React.
 
     return (
         <Catalog
-            className={className}
+            wide
+            className={cn("@container", className)}
             title="Automations"
             description="Apply rules to exact bank descriptions. More specific matches by account or amount take priority."
             action="New rule"
@@ -305,13 +306,16 @@ export function FieldRulesManager({ className }: FieldRulesManagerProps): React.
             <div
                 className={cn(
                     "grid grid-cols-1 gap-4",
-                    rules.length > 0 && "lg:grid-cols-[minmax(14rem,20rem)_minmax(0,1fr)]"
+                    rules.length > 0 &&
+                        draft != null &&
+                        target != null &&
+                        "@2xl:grid-cols-[minmax(14rem,31.25%)_minmax(0,1fr)]"
                 )}
             >
                 {rules.length > 0 && (
                     <div
                         aria-label="Automation rules"
-                        className="space-y-3"
+                        className="bg-background min-w-0 divide-y self-start overflow-hidden rounded-lg border"
                         data-testid="rule-list"
                     >
                         {REACH_GROUPS.map((kind) => {
@@ -323,8 +327,7 @@ export function FieldRulesManager({ className }: FieldRulesManagerProps): React.
                                       ? "Applied from a date"
                                       : "Applied to specific transactions";
                             const items = (
-                                <ul className="space-y-2">
-                                    {" "}
+                                <ul className="divide-y">
                                     {group.map((rule) => {
                                         const selected = selectedRule?.id === rule.id;
                                         return (
@@ -332,9 +335,9 @@ export function FieldRulesManager({ className }: FieldRulesManagerProps): React.
                                                 <button
                                                     aria-current={selected ? "true" : undefined}
                                                     className={cn(
-                                                        "hover:bg-accent focus-visible:ring-ring/50 grid w-full cursor-pointer gap-1 rounded-lg border px-3 py-2 text-left outline-none focus-visible:ring-[3px]",
+                                                        "hover:bg-accent focus-visible:ring-ring/50 grid w-full cursor-pointer gap-1 px-4 py-3 text-left outline-none focus-visible:ring-[3px] focus-visible:ring-inset",
                                                         selected &&
-                                                            "border-violet-500 bg-violet-500/10"
+                                                            "bg-violet-500/10 shadow-[inset_3px_0_var(--color-violet-500)] hover:bg-violet-500/15"
                                                     )}
                                                     data-testid={`rule-item-${rule.id}`}
                                                     onClick={() => {
@@ -365,14 +368,14 @@ export function FieldRulesManager({ className }: FieldRulesManagerProps): React.
                             );
                             return kind === "transactions" ? (
                                 <details key={kind}>
-                                    <summary className="min-h-[44px] cursor-pointer py-3 text-sm font-medium">
+                                    <summary className="bg-muted/30 min-h-[44px] cursor-pointer px-4 py-3 text-sm font-medium">
                                         {label} ({group.length})
                                     </summary>
                                     {items}
                                 </details>
                             ) : (
                                 <section key={kind}>
-                                    <h3 className="py-2 text-sm font-medium">
+                                    <h3 className="bg-muted/30 px-4 py-3 text-sm font-medium">
                                         {label} ({group.length})
                                     </h3>
                                     {items}
@@ -385,7 +388,7 @@ export function FieldRulesManager({ className }: FieldRulesManagerProps): React.
                 {draft != null && target != null ? (
                     <div
                         ref={editorRef}
-                        className="bg-card min-w-0 rounded-xl border p-3 sm:p-5 [&_button:not([role=radio],[role=checkbox])]:min-h-[44px]"
+                        className="bg-background min-w-0 rounded-lg border p-3 sm:p-5 [&_button:not([role=radio],[role=checkbox])]:min-h-[44px]"
                     >
                         <RuleEditor
                             accounts={options.accounts}

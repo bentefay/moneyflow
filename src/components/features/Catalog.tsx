@@ -14,6 +14,7 @@ export interface CatalogProps {
     readonly action: string;
     readonly onCreate?: () => void;
     readonly actionTestId?: string;
+    readonly wide?: boolean;
     /** List and inline editor. */
     readonly children: ReactNode;
     readonly className?: string;
@@ -25,12 +26,14 @@ export function Catalog({
     action,
     onCreate,
     actionTestId,
+    wide = false,
     children,
     className
 }: CatalogProps) {
     return (
         <div className="h-full overflow-auto">
             <VaultPageHeader
+                wide={wide}
                 title={title}
                 description={description}
                 action={
@@ -48,7 +51,9 @@ export function Catalog({
                 }
             />
             <div className="px-3 py-6 md:px-6">
-                <div className={cn("space-y-5", className, "max-w-3xl")}>{children}</div>
+                <div className={cn("space-y-5", wide ? "max-w-5xl" : "max-w-3xl", className)}>
+                    {children}
+                </div>
             </div>
         </div>
     );
