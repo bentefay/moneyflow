@@ -27,7 +27,12 @@ import {
     useVaultPreferences
 } from "@/lib/crdt/context";
 import { DEFAULT_CURRENCY } from "@/lib/crdt/defaults";
-import type { Account, ImportTemplate as ImportTemplateRecord, Status } from "@/lib/crdt/schema";
+import type {
+    Account,
+    ImportTemplateInput,
+    ImportTemplate as ImportTemplateRecord,
+    Status
+} from "@/lib/crdt/schema";
 import { asMinorUnits } from "@/lib/domain/currency";
 import type { ImportConfig } from "@/lib/import/types";
 
@@ -50,6 +55,7 @@ export default function NewImportPage() {
     }, [consumeImportFile, initialTransfer]);
 
     // Get data from vault
+    const paste = initialTransfer?.paste;
     const transactions = useActiveTransactions();
     const accounts = useActiveAccounts();
     const statuses = useActiveStatuses();
@@ -68,8 +74,9 @@ export default function NewImportPage() {
     }, [statuses]);
 
     // Actions
-    const addImportTemplate = useVaultAction((state, data: ImportTemplateRecord) => {
-        state.importTemplates[data.id] = data as (typeof state.importTemplates)[string];
+    const addImportTemplate = useVaultAction((state, data: ImportTemplateInput) => {
+        const templates: Record<string, ImportTemplateInput> = state.importTemplates;
+        templates[data.id] = data;
     });
 
     const updateImportTemplate = useVaultAction(
@@ -140,7 +147,9 @@ export default function NewImportPage() {
     const commitImportBatch = useCommitImportBatch();
 
     // Get existing transactions - already filtered for active only
-    const existingTransactions = transactions;
+    const existingTransactions = paste?.replacement
+        ? transactions.filter((tx) => tx.importId !== paste.replacement?.importId)
+        : transactions;
 
     // Convert CRDT accounts to array
     const accountsList = useMemo(() => {
@@ -226,8 +235,9 @@ export default function NewImportPage() {
     // For OFX files, we don't save column mappings or CSV-specific formatting (they're fixed/irrelevant)
     const handleSaveTemplate = useCallback(
         (name: string, config: ImportConfig, fileType: "csv" | "ofx") => {
+            const id = generateId();
             addImportTemplate({
-                id: generateId(),
+                id,
                 name,
                 // Only save column mappings for CSV files
                 columnMappings: fileType === "csv" ? config.columnMappings : {},
@@ -243,11 +253,18 @@ export default function NewImportPage() {
                               collapseWhitespace: config.formatting.collapseWhitespace
                           },
                 duplicateDetection: config.duplicateDetection,
-                oldTransactionFilter: config.oldTransactionFilter,
-                lastUsedAt: Temporal.Now.instant()
-            } as unknown as ImportTemplateRecord);
+                oldTransactionFilter: {
+                    ...config.oldTransactionFilter,
+                    cutoffDate: config.oldTransactionFilter.cutoffDate
+                        ? Temporal.PlainDate.from(config.oldTransactionFilter.cutoffDate)
+                        : undefined
+                },
+                deletedAt: undefined,
+                lastUsedAt: paste ? undefined : Temporal.Now.instant()
+            });
+            return id;
         },
-        [addImportTemplate]
+        [addImportTemplate, paste]
     );
 
     // Handle update template (for auto-update on import)
@@ -272,7 +289,11 @@ export default function NewImportPage() {
             <div>
                 <h1 className="text-2xl font-bold">Import Transactions</h1>
                 <p className="text-muted-foreground">
-                    Upload a CSV or OFX file from your bank or financial institution.
+                    {paste?.replacement
+                        ? "Confirm to replace only this pasted batch. Cancel keeps the original transactions."
+                        : paste
+                          ? "Review the pasted rows and choose your import settings."
+                          : "Upload a CSV or OFX file from your bank or financial institution."}
                 </p>
             </div>
 
@@ -282,6 +303,7 @@ export default function NewImportPage() {
                     accounts={accountsList}
                     templates={templatesList}
                     defaultCurrency={defaultCurrency}
+                    paste={paste}
                     initialFile={initialFile}
                     onCreateTransactions={handleCreateTransactions}
                     onImportComplete={handleImportComplete}

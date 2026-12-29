@@ -89,6 +89,7 @@ import {
 import { commitImportBatch, type CommitImportBatchInput } from "./import-commit";
 import { startVaultMaintenanceScheduler } from "./maintenance";
 import type { VaultMirror } from "./mirror";
+import { commitPaste, pasteDefaults } from "./paste";
 import {
     findTransactionById,
     getActivePublicTransactionIdentities,
@@ -1453,4 +1454,24 @@ export function usePersistTransactionInspectorOpen(): (
             persistUserTransactionInspectorOpen(state, input),
         []
     );
+}
+
+// Read only at paste time. Grid edits must not flatten the transaction tree on every render.
+export function useReadPasteContext() {
+    const store = useInternalVaultContext();
+    return useCallback(
+        (rows: string[][]) => {
+            const state = store.getState();
+            return {
+                ...pasteDefaults(state, rows),
+                existingTransactions: getAllTransactions(state.transactions),
+                defaultCurrency: state.preferences.defaultCurrency
+            };
+        },
+        [store]
+    );
+}
+
+export function useCommitPaste() {
+    return useInternalVaultAction(commitPaste, [], "import");
 }

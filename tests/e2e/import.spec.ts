@@ -1982,3 +1982,109 @@ NEWFILEUID:NONE
         });
     });
 });
+
+async function pasteTable(target: Locator, text: string) {
+    await target.evaluate((element, content) => {
+        const clipboardData = new DataTransfer();
+        clipboardData.setData("text/plain", content);
+        element.dispatchEvent(
+            new ClipboardEvent("paste", { clipboardData, bubbles: true, cancelable: true })
+        );
+    }, text);
+}
+
+test("clipboard tables reach the last row with a bounded preview", async ({ page }) => {
+    await createNewIdentity(page);
+    await goToImports(page);
+    await page.getByRole("button", { name: "Paste", exact: true }).click();
+    const content = [
+        "Date,Description,Amount",
+        ...Array.from({ length: 5000 }, (_, i) => `2026-07-25,"Shop, ${i}",12.00`)
+    ].join("\n");
+    await pasteTable(page.getByRole("textbox", { name: "Paste transactions" }), content);
+    async function verifyPreview() {
+        const viewport = page.getByRole("region", { name: "Import preview" });
+        await expect(viewport.getByText("Shop, 0", { exact: true }).first()).toBeVisible();
+        await viewport.scrollIntoViewIfNeeded();
+        await viewport.evaluate((el) => {
+            el.scrollTop = el.scrollHeight;
+        });
+        await expect(viewport.getByText("Shop, 4999", { exact: true }).first()).toBeInViewport();
+        expect(await viewport.locator("tbody tr").count()).toBeLessThan(50);
+        await viewport.evaluate((el) => {
+            el.scrollTop = 0;
+        });
+        await expect(viewport.getByText("Shop, 0", { exact: true }).first()).toBeInViewport();
+    }
+    await verifyPreview();
+    await page.getByRole("button", { name: "Cancel" }).click();
+    await expect(page).toHaveURL(/imports$/);
+    await goToImportNew(page);
+    await page
+        .locator("input[type=file]")
+        .setInputFiles({ name: "large.csv", mimeType: "text/csv", buffer: Buffer.from(content) });
+    await verifyPreview();
+});
+
+test("grid paste remembers the template and replaces only the unchanged batch", async ({
+    page
+}) => {
+    await createNewIdentity(page);
+    await goToTransactions(page);
+    const target = page.getByTestId("transaction-import-drop-target");
+    const paste = (shop: string) =>
+        pasteTable(target, `Date\tDescription\tAmount\tOther\n2026-07-25\t${shop}\t12.00\t31.00`);
+    const confirm = page.getByRole("button", { name: /Import 1 Transaction/i });
+    await paste("First shop");
+    await page.getByRole("button", { name: "Save current settings as template" }).click();
+    await page.getByLabel("New Template Name").fill("Checking sheet");
+    await page.getByRole("button", { name: "Save", exact: true }).click();
+    await confirm.click();
+    await expect(page).toHaveURL(/transactions$/);
+    const first = page.getByRole("row", { name: /First shop/ });
+    await expect(first).toBeVisible();
+    await reloadPage(page);
+    await expect(first).toBeVisible();
+    await paste("Second shop");
+    const second = page.getByRole("row", { name: /Second shop/ });
+    await expectTransactionCellDisplay(second, "amount", "12.00");
+    await expect(page.getByRole("region", { name: "Notifications" })).toContainText(
+        "Checking sheet"
+    );
+    const unrelated = await activateTransactionEditor(first, "amount");
+    await unrelated.fill("19.00");
+    await unrelated.press("Enter");
+    const change = page.getByRole("button", { name: "Change template" });
+    await change.click();
+    await page.getByLabel(/^Map column 4/).selectOption("amount");
+    await confirm.click();
+    await expect(page).toHaveURL(/transactions$/);
+    await expectTransactionCellDisplay(second, "amount", "31.00");
+    await expectTransactionCellDisplay(first, "amount", "19.00");
+    await page.getByRole("button", { name: "Undo", exact: true }).click();
+    await expectTransactionCellDisplay(second, "amount", "12.00");
+    await page.getByRole("button", { name: "Redo", exact: true }).click();
+    await expect(page).toHaveURL(/transactions$/);
+    await expectTransactionCellDisplay(second, "amount", "31.00");
+    await paste("Third shop");
+    const third = page.getByRole("row", { name: /Third shop/ });
+    await expectTransactionCellDisplay(third, "amount", "31.00");
+    const editor = await activateTransactionEditor(third, "amount");
+    await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
+    await page.evaluate(() => navigator.clipboard.writeText("40.00"));
+    await editor.selectText();
+    await editor.press("Control+v");
+    await expect(editor).toHaveValue("40.00");
+    await editor.press("Enter");
+    await change.click();
+    await confirm.click();
+    await expect(page.getByRole("alert").filter({ hasText: /changed/ })).toBeVisible();
+    await page.getByRole("button", { name: "Cancel" }).click();
+    await expectTransactionCellDisplay(third, "amount", "40.00");
+    await paste("Second shop");
+    await expect(page.getByRole("button", { name: /Import 0 Transactions/ })).toBeDisabled();
+    await page.getByRole("button", { name: "Cancel" }).click();
+    await expect(second).toHaveCount(1);
+    await pasteTable(target, "Date,Amount,Description\n2026-07-25,not-money,Invalid");
+    await expect(page.getByRole("button", { name: /Import 0 Transactions/ })).toBeDisabled();
+});

@@ -48,7 +48,7 @@ function TransferHarness() {
                 Consume
             </button>
             <output aria-label="Pending file">
-                {pendingImportFile == null
+                {pendingImportFile?.file == null
                     ? "none"
                     : `${pendingImportFile.file.name}:${pendingImportFile.sourcePath}`}
             </output>

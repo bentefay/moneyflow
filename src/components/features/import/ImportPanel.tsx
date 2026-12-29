@@ -18,6 +18,8 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 // Hooks and Types
 import { useImportState } from "@/hooks/use-import-state";
+import { useCommitPaste } from "@/lib/crdt/context";
+import { newPasteRows, type PendingPaste } from "@/lib/crdt/paste";
 import type { Account, ImportTemplate, Transaction } from "@/lib/crdt/schema";
 import type { ImportConfig, OFXAccountAction } from "@/lib/import/types";
 import { cn } from "@/lib/utils";
@@ -69,6 +71,7 @@ export interface ImportPanelProps {
     defaultCurrency: string;
     /** Initial file to load on mount (e.g., from file drop on imports page) */
     initialFile?: File | null;
+    paste?: PendingPaste;
     /** Callback to create transactions - returns import batch ID */
     onCreateTransactions: (
         transactions: ImportTransactionData[],
@@ -80,7 +83,7 @@ export interface ImportPanelProps {
     /** Callback when cancel is clicked (defaults to reset) */
     onCancel?: () => void;
     /** Callback to save a new template (name + config + fileType) */
-    onSaveTemplate?: (name: string, config: ImportConfig, fileType: "csv" | "ofx") => void;
+    onSaveTemplate?: (name: string, config: ImportConfig, fileType: "csv" | "ofx") => string;
     /** Callback to update an existing template's config */
     onUpdateTemplate?: (templateId: string, config: ImportConfig, fileType: "csv" | "ofx") => void;
     /** Callback to delete a template */
@@ -102,6 +105,7 @@ export function ImportPanel({
     templates,
     defaultCurrency,
     initialFile,
+    paste,
     onCreateTransactions,
     onImportComplete,
     onCancel,
@@ -110,6 +114,8 @@ export function ImportPanel({
     onDeleteTemplate,
     className
 }: ImportPanelProps) {
+    const commitPaste = useCommitPaste();
+    const [failure, setFailure] = useState<string>();
     // State
     const [showFiltered, setShowFiltered] = useState(true);
     const [isImporting, setIsImporting] = useState(false);
@@ -124,11 +130,13 @@ export function ImportPanel({
         setConfig,
         selectAccount,
         selectTemplate,
+        markTemplateSaved,
         reset,
         previewTransactions,
         summaryStats,
-        canImport
+        canImport: validPreview
     } = useImportState({
+        initialSession: paste?.session,
         existingTransactions,
         accounts,
         templates,
@@ -140,6 +148,14 @@ export function ImportPanel({
         ? accounts.find((a) => a.id === session.selectedAccountId)
         : undefined;
     const accountCurrency = selectedAccount?.currency ?? defaultCurrency;
+
+    const total = summaryStats.validCount + summaryStats.duplicateCount;
+    const importCount =
+        paste && selectedAccount
+            ? newPasteRows(existingTransactions, previewTransactions, selectedAccount.id).length
+            : total;
+    const canImport =
+        validPreview && importCount > 0 && !(paste?.replacement && summaryStats.errorCount > 0);
 
     // Load initial file if provided
     useEffect(() => {
@@ -167,10 +183,11 @@ export function ImportPanel({
     const handleSaveTemplate = useCallback(
         (name: string) => {
             if (onSaveTemplate && session) {
-                onSaveTemplate(name, session.config, session.fileType);
+                const id = onSaveTemplate(name, session.config, session.fileType);
+                if (paste) markTemplateSaved(id);
             }
         },
-        [onSaveTemplate, session]
+        [onSaveTemplate, session, paste, markTemplateSaved]
     );
 
     const handleImport = useCallback(async () => {
@@ -182,6 +199,19 @@ export function ImportPanel({
 
         setIsImporting(true);
         try {
+            if (paste) {
+                const result = commitPaste({
+                    session,
+                    replacement: paste.replacement,
+                    preview: previewTransactions
+                });
+                if (result.error) {
+                    setFailure(result.error);
+                    return;
+                }
+                onImportComplete();
+                return;
+            }
             // Collect valid transactions to import (valid + duplicate, not filtered/invalid)
             const transactionsToImport: ImportTransactionData[] = previewTransactions
                 .filter((tx) => tx.status === "valid" || tx.status === "duplicate")
@@ -208,7 +238,7 @@ export function ImportPanel({
             if (session.templateId && onUpdateTemplate) {
                 // Template was selected - update it with current config
                 onUpdateTemplate(session.templateId, session.config, session.fileType);
-            } else if (templates.length === 0 && onSaveTemplate) {
+            } else if (!templates.some((template) => template.lastUsedAt) && onSaveTemplate) {
                 // No templates exist - auto-save with filename as name
                 const templateName = session.fileName.replace(/\.(csv|ofx)$/i, "");
                 onSaveTemplate(templateName, session.config, session.fileType);
@@ -217,16 +247,18 @@ export function ImportPanel({
             // Signal completion and reset
             onImportComplete();
             reset();
-        } catch (err) {
-            console.error("Import failed:", err);
+        } catch {
+            setFailure("Import failed. Review your settings and try again.");
         } finally {
             setIsImporting(false);
         }
     }, [
         canImport,
+        commitPaste,
+        paste,
         session,
         previewTransactions,
-        templates.length,
+        templates,
         onCreateTransactions,
         onImportComplete,
         onSaveTemplate,
@@ -287,6 +319,19 @@ export function ImportPanel({
     // File loaded - show full import UI
     return (
         <div className={cn("flex flex-col gap-4", className)}>
+            {failure && (
+                <p role="alert" className="text-destructive">
+                    {failure}
+                </p>
+            )}
+            {total > importCount && (
+                <p role="status" className="text-muted-foreground text-sm">
+                    Skipping {total - importCount} exact duplicate rows.
+                </p>
+            )}
+            {paste?.replacement && summaryStats.errorCount > 0 && (
+                <p role="alert">Correct invalid rows before replacing this batch.</p>
+            )}
             {/* Header with file info and actions */}
             <div className="flex items-center justify-between">
                 <div className="flex items-center gap-3">
@@ -324,8 +369,7 @@ export function ImportPanel({
                         ) : (
                             <>
                                 <Upload className="mr-2 h-4 w-4" />
-                                Import {summaryStats.validCount + summaryStats.duplicateCount}{" "}
-                                Transactions
+                                Import {importCount} Transactions
                             </>
                         )}
                     </Button>
@@ -375,7 +419,19 @@ export function ImportPanel({
                     )}
                     showFiltered={showFiltered}
                     onToggleFiltered={handleToggleFiltered}
-                    maxDisplayRows={100}
+                    onMapColumn={
+                        session.fileType === "csv"
+                            ? (index, field) => {
+                                  const mappings = Object.fromEntries(
+                                      Object.entries(session.config.columnMappings).filter(
+                                          ([key, value]) => key !== String(index) && value !== field
+                                      )
+                                  );
+                                  if (field !== "__ignore__") mappings[index] = field;
+                                  setConfig({ columnMappings: mappings });
+                              }
+                            : undefined
+                    }
                     currency={accountCurrency}
                     className="min-h-[400px] min-w-0 flex-1 lg:min-w-[500px]"
                 />

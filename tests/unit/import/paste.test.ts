@@ -1,0 +1,89 @@
+import { Temporal } from "temporal-polyfill";
+import { it, expect } from "vitest";
+
+import { createImportSession, computeImportPreview } from "@/hooks/use-import-state";
+import { DEFAULT_ACCOUNT, initializeVaultDefaults } from "@/lib/crdt/defaults";
+import { createVaultMirror } from "@/lib/crdt/mirror";
+import { pasteDefaults, commitPaste, type PasteBatch } from "@/lib/crdt/paste";
+import { getAllTransactions } from "@/lib/crdt/queries";
+import type { AccountInput, VaultState } from "@/lib/crdt/schema";
+import { parseClipboard } from "@/lib/import/clipboard";
+
+function setup() {
+    const { mirror } = createVaultMirror();
+    mirror.setState((state: VaultState) => {
+        initializeVaultDefaults(state);
+    });
+    const parsed = parseClipboard("Date,Description,Amount\n2026-07-25,First,12.00");
+    if (!parsed) throw Error("fixture failed");
+    const { accounts } = pasteDefaults(mirror.getState(), parsed.rows);
+    const session = createImportSession("", "Clipboard", accounts, [], parsed);
+    const preview = computeImportPreview(session, accounts, "USD", []).previewTransactions;
+    function commit(replacement?: PasteBatch) {
+        const results: ReturnType<typeof commitPaste>[] = [];
+        mirror.setState((state: VaultState) => {
+            results.push(commitPaste(state, { session, preview, replacement }));
+        });
+        return results[0];
+    }
+    return { mirror, session, commit };
+}
+
+it("remembers only a compatible template in the same vault and ignores CSV recency", () => {
+    const { mirror, commit, session } = setup();
+    const { batch } = commit();
+    expect(batch).toBeDefined();
+    const state = mirror.getState();
+    const { template } = pasteDefaults(state, session.rawRows);
+    expect(template?.name).toBe("Clipboard");
+    expect(template?.lastUsedAt).toBeUndefined();
+    expect(pasteDefaults(state, [["Date", "Amount", "Description"]]).template).toBeUndefined();
+    expect(pasteDefaults(setup().mirror.getState(), session.rawRows).template).toBeUndefined();
+    expect(state.preferences.lastPaste).not.toContain("First");
+    expect(commit(batch).batch).toBeDefined();
+    expect(getAllTransactions(mirror.getState().transactions)).toHaveLength(1);
+    expect(commit(batch).error).toMatch(/changed/);
+});
+
+it("never doubles a previously committed paste", () => {
+    const { mirror, commit } = setup();
+    expect(commit().batch).toBeDefined();
+    expect(commit().error).toBeDefined();
+    expect(getAllTransactions(mirror.getState().transactions)).toHaveLength(1);
+});
+
+it("requires configuration for ambiguous accounts, removed templates and edited mappings", () => {
+    const { mirror, commit, session } = setup();
+    mirror.setState((state: VaultState) => {
+        const accounts: Record<string, AccountInput> = state.accounts;
+        accounts.other = { ...DEFAULT_ACCOUNT, id: "other", name: "Other" };
+    });
+    expect(pasteDefaults(mirror.getState(), session.rawRows).account).toBeUndefined();
+    expect(commit().batch).toBeDefined();
+    const saved = pasteDefaults(mirror.getState(), session.rawRows);
+    expect(saved.account?.id).toBe(DEFAULT_ACCOUNT.id);
+    const id = saved.template?.id;
+    if (!id) throw Error("missing template");
+    mirror.setState((state: VaultState) => {
+        state.importTemplates[id].columnMappings["1"] = "memo";
+    });
+    expect(pasteDefaults(mirror.getState(), session.rawRows).template).toBeUndefined();
+    mirror.setState((state: VaultState) => {
+        state.importTemplates[id].columnMappings["1"] = "description";
+        state.importTemplates[id].deletedAt = Temporal.Now.instant();
+    });
+    expect(pasteDefaults(mirror.getState(), session.rawRows).template).toBeUndefined();
+});
+
+it("preserves the original batch when a replacement fails validation", () => {
+    const { commit, mirror, session } = setup();
+    const { batch } = commit();
+    if (!batch) throw Error("missing batch");
+    const before = mirror.getState().preferences.lastPaste;
+    session.selectedAccountId = "missing";
+    expect(commit(batch).error).toBeDefined();
+    expect(mirror.getState().preferences.lastPaste).toEqual(before);
+    expect(getAllTransactions(mirror.getState().transactions).map((row) => row.importId)).toEqual([
+        batch.importId
+    ]);
+});

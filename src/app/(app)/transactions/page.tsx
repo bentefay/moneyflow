@@ -106,6 +106,7 @@ import { useRuleReach } from "@/components/features/transactions/use-rule-reach"
 import { useVaultPresenceContext as useVaultPresence } from "@/components/providers/vault-presence-provider";
 import { useToast } from "@/components/ui/toast";
 import { usePubkeyHash } from "@/hooks/use-identity";
+import { usePasteTransactions } from "@/hooks/use-paste-transactions";
 /** Threshold for showing warning when selecting all */
 const LARGE_SELECTION_THRESHOLD = 500;
 
@@ -370,6 +371,7 @@ function TransactionsPageContent() {
     }, [gridController, rowWindowStart]);
     const [revealIntent, setRevealIntent] = useState<TransactionRevealIntent | null>(null);
     const transactionTableContainerRef = useRef<HTMLDivElement>(null);
+    usePasteTransactions(transactionTableContainerRef);
     const searchInputRef = useRef<HTMLInputElement>(null);
 
     // The encrypted per-viewer preference initializes and remotely controls the controller's runtime

@@ -20,6 +20,7 @@ import {
     useImportFileTransfer
 } from "@/components/features/import";
 import { Button } from "@/components/ui/button";
+import { usePasteTransactions } from "@/hooks/use-paste-transactions";
 import {
     useActiveImports,
     useActivePublicTransactionIdentities,
@@ -35,6 +36,8 @@ export default function ImportsPage() {
     const router = useRouter();
     const fileInputRef = useRef<HTMLInputElement>(null);
     const pickerButtonRef = useRef<HTMLButtonElement>(null);
+    const paste = usePasteTransactions();
+    const [showPaste, setShowPaste] = useState(false);
     const { stageImportFile } = useImportFileTransfer();
     const [validationError, setValidationError] = useState<ImportFileValidationError | null>(null);
 
@@ -130,13 +133,36 @@ export default function ImportsPage() {
                             Import transactions from your bank statements.
                         </p>
                     </div>
-                    <Button ref={pickerButtonRef} onClick={handleButtonClick}>
-                        <Upload className="mr-2 h-4 w-4" />
-                        Import new file
-                    </Button>
+                    <div className="flex gap-2">
+                        <Button
+                            variant="outline"
+                            aria-expanded={showPaste}
+                            onClick={() => setShowPaste(!showPaste)}
+                        >
+                            Paste
+                        </Button>
+                        <Button ref={pickerButtonRef} onClick={handleButtonClick}>
+                            <Upload className="mr-2 h-4 w-4" />
+                            Import new file
+                        </Button>
+                    </div>
                 </div>
             </div>
 
+            {showPaste && (
+                <textarea
+                    aria-label="Paste transactions"
+                    ref={(node) => {
+                        node?.focus();
+                    }}
+                    className="bg-background mx-6 mt-4 rounded-md border p-3 text-sm"
+                    placeholder="Paste spreadsheet rows or CSV here to review before importing"
+                    onPaste={(event) => {
+                        event.preventDefault();
+                        paste(event.clipboardData.getData("text/plain"));
+                    }}
+                />
+            )}
             {/* Imports table */}
             <div className="flex-1 overflow-auto p-6">
                 <ImportsTable imports={imports} onDeleteImport={handleDeleteImport} />
