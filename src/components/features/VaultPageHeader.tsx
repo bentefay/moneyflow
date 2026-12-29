@@ -2,6 +2,8 @@ import type { ReactNode } from "react";
 
 import { cn } from "@/lib/utils";
 
+export const vaultPageWidths = { standard: "max-w-3xl", wide: "max-w-5xl", workspace: "max-w-7xl" };
+
 export interface VaultPageHeaderProps {
     /** The page heading and optional guidance shown beneath it. */
     readonly title: string;
@@ -11,7 +13,7 @@ export interface VaultPageHeaderProps {
     /** Secondary navigation below the title. */
     readonly children?: ReactNode;
     /** Allow extra width for pages with a multi-column table. */
-    readonly wide?: boolean;
+    readonly width?: "standard" | "wide" | "workspace";
     readonly className?: string;
 }
 
@@ -20,7 +22,7 @@ export function VaultPageHeader({
     description,
     action,
     children,
-    wide = false,
+    width = "standard",
     className
 }: VaultPageHeaderProps) {
     return (
@@ -30,7 +32,7 @@ export function VaultPageHeader({
                 className
             )}
         >
-            <div className={wide ? "max-w-5xl" : "max-w-3xl"}>
+            <div className={vaultPageWidths[width]}>
                 <div className="flex flex-wrap items-center gap-3">
                     <div className="min-w-0 flex-[1_1_9rem]">
                         <h1 className="text-2xl font-semibold">{title}</h1>

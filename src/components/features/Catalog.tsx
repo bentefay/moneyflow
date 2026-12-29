@@ -4,7 +4,7 @@ import type { ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
-import { VaultPageHeader } from "./VaultPageHeader";
+import { VaultPageHeader, vaultPageWidths } from "./VaultPageHeader";
 
 export interface CatalogProps {
     /** Page heading and supporting guidance. */
@@ -33,7 +33,7 @@ export function Catalog({
     return (
         <div className="h-full overflow-auto">
             <VaultPageHeader
-                wide={wide}
+                width={wide ? "workspace" : "standard"}
                 title={title}
                 description={description}
                 action={
@@ -51,7 +51,13 @@ export function Catalog({
                 }
             />
             <div className="px-3 py-6 md:px-6">
-                <div className={cn("space-y-5", wide ? "max-w-5xl" : "max-w-3xl", className)}>
+                <div
+                    className={cn(
+                        "space-y-5",
+                        wide ? vaultPageWidths.workspace : vaultPageWidths.standard,
+                        className
+                    )}
+                >
                     {children}
                 </div>
             </div>

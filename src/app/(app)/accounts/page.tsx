@@ -40,7 +40,7 @@ export default function AccountsPage() {
     return (
         <div className="flex h-full min-w-0 flex-col">
             <VaultPageHeader
-                wide
+                width="wide"
                 title="Accounts"
                 description="Manage your financial accounts and ownership percentages."
                 action={
