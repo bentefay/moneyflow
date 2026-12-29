@@ -547,7 +547,7 @@ export function TransactionInspectorAutomation({
                     {offerError ? <p role="alert">{offerError}</p> : null}
                 </div>
             ) : null}
-            {cards.length === 0 && !preview && offers.length === 0 ? (
+            {cards.length === 0 && !message && offers.length === 0 ? (
                 <p
                     className="text-muted-foreground text-sm"
                     data-testid="transaction-automation-empty"

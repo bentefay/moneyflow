@@ -357,6 +357,7 @@ test.describe("Transactions", () => {
         await inspector.getByRole("button", { name: "Collapse inspector" }).click();
         await inspector.getByRole("tab", { name: "Automation", exact: true }).click();
         await expect(notes).toBeHidden();
+        await expect(inspector.getByTestId("transaction-automation-empty")).toBeVisible();
         await expect(
             inspector.getByTestId("transaction-inspector-automation-section")
         ).toBeVisible();
