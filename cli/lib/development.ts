@@ -11,7 +11,7 @@ import { startDevelopment } from "./next";
 import { repoRoot } from "./paths";
 
 const usage =
-    "run dev seed <all|list|fresh|personal|household|complex|automation|large> [--reset]\nrun dev identity list | open <id>";
+    "run dev seed <all|list|fresh|personal|household|complex|automation|raw|large> [--reset]\nrun dev identity list | open <id>";
 
 export function developmentCommand(args: readonly string[]) {
     const [group, action, option] = args;

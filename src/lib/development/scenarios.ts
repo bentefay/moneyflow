@@ -168,6 +168,58 @@ function automation(state: VaultState) {
     statement(state, "market.csv", rows);
 }
 
+function rawImports(state: VaultState) {
+    // Monthly frequency and fixed minor units. Variable prices exercise amount filters
+    // while the two similar outlet names exercise exact description matching.
+    const merchants = [
+        ["LUNCH BAR SOUTH BANK", 7, null],
+        ["SQ *BEAN YARD WEST END", 16, null],
+        ["TRANSLINK GO CARD", 10, -2000],
+        ["PHONE PLAN", 1, -3500],
+        ["PIZZA GARDEN 04", 3, null],
+        ["SQ *BEAN YARD CBD", 5, null],
+        ["BP 0426 MILTON", 4, null],
+        ["CHEMIST 4092", 3, null],
+        ["EFT RENT WEST END", 2, -135000],
+        ["RIVER MARKET 103", 12, null],
+        ["RIVER MARKET 107", 4, null],
+        ["PARKING BRISBANE CITY", 4, -850],
+        ["RIDESHARE *TRIP", 5, null],
+        ["DIRECT DEBIT GYM", 2, -2995],
+        ["HOME SUPPLIES", 3, null],
+        ["METRO EXPRESS 0482", 8, null],
+        ["FIBRE INTERNET", 1, -7900],
+        ["PAYROLL AURORA STUDIO", 2, 325000],
+        ["SAVINGS INTEREST", 1, 960],
+        ["STREAM PLUS", 1, -1599],
+        ["DIRECT DEBIT POWER CO", 1, null],
+        ["LOCAL BAKERY POS", 3, null],
+        ["PAYPAL *CITYBOOKS", 2, null]
+    ] as const;
+    const rows = Array.from({ length: 10 }, (_, months) =>
+        merchants.flatMap(([description, frequency, fixed], merchant) =>
+            Array.from({ length: frequency }, (_, occurrence) => {
+                // 11 and 28 are coprime, so a merchant never repeats on the same day.
+                const days = (merchant * 5 + occurrence * 11 + months * 3) % 28;
+                const amount =
+                    fixed ??
+                    (description === "SQ *BEAN YARD WEST END"
+                        ? occurrence % 4 === 0
+                            ? -980
+                            : -550
+                        : -(490 + ((months * 3917 + merchant * 1861 + occurrence * 787) % 12010)));
+                return {
+                    ...purchase(start.add({ months, days }), description, amount),
+                    statusId: DEFAULT_STATUS_IDS.FOR_REVIEW
+                };
+            })
+        )
+    )
+        .flat()
+        .sort((a, b) => Temporal.PlainDate.compare(a.date, b.date));
+    statement(state, "raw-1000.csv", rows);
+}
+
 function large(state: VaultState) {
     // Leave room for edits under the sync API’s 10 MiB base64 snapshot limit.
     const first = start.subtract({ years: 2 });
@@ -215,6 +267,8 @@ export function populateScenario(
             return household(state, members[0], members[1], members[2]);
         case "automation":
             return automation(state);
+        case "raw":
+            return rawImports(state);
         case "large":
             return large(state);
     }

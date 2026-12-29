@@ -78,13 +78,14 @@ run dev identity list                # List IDs and names
 run dev identity open household/alex # Open a headless browser against the running dev server
 run browser -s=moneytag-dev snapshot # Inspect that browser
 run dev seed household --reset       # Generate fresh identities and a new household
+run dev seed raw                     # 1,000 unclassified rows across 23 repeated descriptions
 run dev seed large                   # Opt in to 20,000 transactions
 ```
 
-The standard set includes fresh, personal, household, complex and automation scenarios. Seeding
-skips existing scenarios and starts a temporary server if needed. After a local database reset, use
-`run dev seed all --reset`. Reset replaces the saved keys for the chosen scenarios. It leaves
-manually saved identities and old database rows alone.
+The standard set includes fresh, personal, household, complex, automation and raw import scenarios.
+Seeding skips existing scenarios and starts a temporary server if needed. After a local database
+reset, use `run dev seed all --reset`. Reset replaces the saved keys for the chosen scenarios. It
+leaves manually saved identities and old database rows alone.
 
 **Use disposable test data only.** Create generates a new identity. Import saves an existing 12-word
 test phrase and opens that identity. Forget removes the local copy of the phrase. Anyone with access

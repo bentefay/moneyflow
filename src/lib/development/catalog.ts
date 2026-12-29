@@ -4,6 +4,7 @@ export const scenarios = [
     { id: "household", name: "Shared household", people: ["Alex", "Sam"] },
     { id: "complex", name: "Complex household", people: ["Alex", "Sam", "Jo"] },
     { id: "automation", name: "Automation playground", people: ["Alex"] },
+    { id: "raw", name: "Raw imports", people: ["Alex"] },
     { id: "large", name: "Large dataset", people: ["Alex"] }
 ] as const;
 

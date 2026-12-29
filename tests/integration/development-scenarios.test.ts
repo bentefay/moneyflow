@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { getDefaultVaultState, DEFAULT_PERSON_ID } from "@/lib/crdt/defaults";
+import { getDefaultVaultState, DEFAULT_PERSON_ID, DEFAULT_STATUS_IDS } from "@/lib/crdt/defaults";
 import { readActiveFieldRules } from "@/lib/crdt/field-rules";
 import { createVaultMirror, createVaultMirrorFromSnapshot } from "@/lib/crdt/mirror";
 import { ensureMemberPerson } from "@/lib/crdt/person";
@@ -50,6 +50,24 @@ describe("development scenarios", () => {
                 }
                 expect(state.preferences.name).toBe(scenario.name);
                 expect(people.sort()).toEqual([...scenario.people].sort());
+                if (scenario.id === "raw") {
+                    expect(rows).toHaveLength(1000);
+                    expect(new Set(rows.map((row) => row.description)).size).toBe(23);
+                    expect(
+                        new Set(rows.map((row) => row.date.toString() + "/" + row.description)).size
+                    ).toBe(1000);
+                    expect(
+                        rows.every(
+                            (row) =>
+                                row.statusId === DEFAULT_STATUS_IDS.FOR_REVIEW &&
+                                row.tagIds.length === 0 &&
+                                !row.descriptionAliasId
+                        )
+                    ).toBe(true);
+                    expect(rules).toHaveLength(0);
+                    expect(getEntriesOfLoroMap(state.imports)).toHaveLength(1);
+                    return;
+                }
                 expect(rows.some((row) => row.tagIds.length && row.descriptionAliasId)).toBe(true);
                 switch (scenario.id) {
                     case "personal":

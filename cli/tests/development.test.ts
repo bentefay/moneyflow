@@ -16,7 +16,8 @@ describe("development commands", () => {
                 "personal",
                 "household",
                 "complex",
-                "automation"
+                "automation",
+                "raw"
             ]);
             expect(parsed.reset).toBe(args.length === 3);
         }
