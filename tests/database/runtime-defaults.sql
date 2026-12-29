@@ -22,7 +22,7 @@ SELECT ok(NOT EXISTS (
 ), 'future functions require explicit runtime grants');
 
 -- The table owner has TRUNCATE privilege, so this tests the guard independently of grants.
-SELECT throws_ok('TRUNCATE public.vault_ops, public.vault_op_ranges','P0001','vault_ops is append-only',
+SELECT throws_ok('TRUNCATE public.vault_updates, public.vault_update_ranges','P0001','vault_updates is append-only',
     'statement trigger rejects owner truncation even on an empty log');
 
 SELECT ok(has_function_privilege('postgres','public.cleanup_expired_invites()','EXECUTE')

@@ -105,7 +105,7 @@ describe("realtime authorization router", () => {
             jti: grantId,
             role: "authenticated",
             vault_id: vaultId,
-            realtime_table: "vault_ops",
+            realtime_table: "vault_updates",
             realtime_purpose: "sync",
             realtime_topic: `vault:${vaultId}:sync`,
             vault_role: "member"

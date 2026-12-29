@@ -1005,7 +1005,7 @@ test.describe("Transactions", () => {
             await expect(duplicate.getByTestId("transaction-row")).toHaveCount(1);
 
             const failedPush = page.waitForEvent("requestfailed", {
-                predicate: (request) => request.url().includes("/api/trpc/sync.pushOps")
+                predicate: (request) => request.url().includes("/api/trpc/sync.pushUpdates")
             });
             await context.setOffline(true);
             await addButton.click();

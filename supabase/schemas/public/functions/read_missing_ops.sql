@@ -25,7 +25,7 @@ BEGIN
         RAISE EXCEPTION 'invalid operation clock' USING ERRCODE = '22023';
     END IF;
 
-    genesis_present := EXISTS (SELECT FROM public.vault_ops o
+    genesis_present := EXISTS (SELECT FROM public.vault_updates o
         WHERE o.id = genesis_id AND o.vault_id = p_vault_id);
     -- Continuations walk the vault's chronological index once across pages.
     -- Probe by operation ID so a large backlog is never recounted or re-sorted.
@@ -33,10 +33,10 @@ BEGIN
         RETURN QUERY
         WITH candidates AS MATERIALIZED (
             SELECT o.id, o.created_at
-            FROM public.vault_ops o
+            FROM public.vault_updates o
             WHERE o.vault_id = p_vault_id AND (o.created_at, o.id) > (p_after_created_at, p_after_id)
               AND (p_clock = '{}'::jsonb OR EXISTS (
-                  SELECT FROM public.vault_op_ranges r
+                  SELECT FROM public.vault_update_ranges r
                   WHERE r.op_id = o.id AND r.vault_id = p_vault_id
                     AND r.end_counter > coalesce((p_clock->>r.peer_id)::integer, 0)
                   OFFSET 0
@@ -47,7 +47,7 @@ BEGIN
                payload.encrypted_data, NULL::bigint, genesis_present,
                lead(c.id) OVER (ORDER BY c.created_at, c.id) IS NOT NULL
         FROM candidates c CROSS JOIN LATERAL (
-            SELECT o.author_pubkey_hash, o.encrypted_data FROM public.vault_ops o
+            SELECT o.author_pubkey_hash, o.encrypted_data FROM public.vault_updates o
             WHERE o.id = c.id AND o.vault_id = p_vault_id
             OFFSET 0
         ) payload
@@ -55,12 +55,12 @@ BEGIN
         RETURN;
     END IF;
     IF p_clock = '{}'::jsonb THEN
-        SELECT count(*) INTO replay_count FROM public.vault_ops o WHERE o.vault_id = p_vault_id;
+        SELECT count(*) INTO replay_count FROM public.vault_updates o WHERE o.vault_id = p_vault_id;
         RETURN QUERY
         SELECT o.id, o.author_pubkey_hash, o.created_at,
                o.encrypted_data, replay_count, genesis_present,
                row_number() OVER (ORDER BY o.created_at, o.id) < replay_count
-        FROM public.vault_ops o WHERE o.vault_id = p_vault_id
+        FROM public.vault_updates o WHERE o.vault_id = p_vault_id
         ORDER BY o.created_at, o.id LIMIT p_limit;
         RETURN;
     END IF;
@@ -72,7 +72,7 @@ BEGIN
         SELECT DISTINCT hit.op_id
         FROM public.vault_peers p
         CROSS JOIN LATERAL (
-            SELECT r.op_id FROM public.vault_op_ranges r
+            SELECT r.op_id FROM public.vault_update_ranges r
             WHERE r.vault_id = p_vault_id AND r.peer_id = p.peer_id
               AND r.end_counter > coalesce((p_clock->>p.peer_id)::integer, 0)
             OFFSET 0
@@ -80,7 +80,7 @@ BEGIN
     ), page AS MATERIALIZED (
         SELECT m.op_id, meta.created_at, count(*) OVER () AS matches
         FROM missing m CROSS JOIN LATERAL (
-            SELECT o.created_at FROM public.vault_ops o
+            SELECT o.created_at FROM public.vault_updates o
             WHERE o.id = m.op_id AND o.vault_id = p_vault_id
             OFFSET 0
         ) meta
@@ -90,7 +90,7 @@ BEGIN
            payload.encrypted_data, p.matches, genesis_present,
            row_number() OVER (ORDER BY p.created_at, p.op_id) < p.matches
     FROM page p CROSS JOIN LATERAL (
-        SELECT o.author_pubkey_hash, o.encrypted_data FROM public.vault_ops o
+        SELECT o.author_pubkey_hash, o.encrypted_data FROM public.vault_updates o
         WHERE o.id = p.op_id AND o.vault_id = p_vault_id
         OFFSET 0
     ) payload

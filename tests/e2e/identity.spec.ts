@@ -291,7 +291,8 @@ test.describe("Identity", () => {
             // Degraded mode must remain writable: when IndexedDB is unavailable, CRDT updates
             // are retained in memory and sent directly to the server.
             const pushedUpdate = page.waitForResponse(
-                (response) => response.url().includes("/api/trpc/sync.pushOps") && response.ok(),
+                (response) =>
+                    response.url().includes("/api/trpc/sync.pushUpdates") && response.ok(),
                 { timeout: 10000 }
             );
             await page.getByRole("textbox", { name: "Vault Name" }).fill("Server-backed vault");

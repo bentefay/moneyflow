@@ -137,7 +137,7 @@ const delegatedVaultProcedures = new Set([
     "sync.getSnapshot",
     "sync.getRecoverySnapshot",
     "sync.getUpdates",
-    "sync.pushOps",
+    "sync.pushUpdates",
     "sync.pushSnapshot",
     "sync.getSyncStatus",
     "sync.saveSnapshot",

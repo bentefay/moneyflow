@@ -370,7 +370,7 @@ test.describe("Description Aliases", () => {
             await test.step("manual Add and alias edit retain distinct undo boundaries", async () => {
                 const pushedBodies: string[] = [];
                 page.on("request", (request) => {
-                    if (request.url().includes("sync.pushOps"))
+                    if (request.url().includes("sync.pushUpdates"))
                         pushedBodies.push(request.postData() ?? "");
                 });
                 const addedRowId = await addEmptyTransaction(page);

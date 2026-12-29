@@ -41,7 +41,7 @@ function uniqueVaultId(): string {
 }
 
 function createTrpc(
-    pushOps: NonNullable<SyncManagerOptions["trpc"]>["sync"]["pushOps"]
+    pushUpdates: NonNullable<SyncManagerOptions["trpc"]>["sync"]["pushUpdates"]
 ): NonNullable<SyncManagerOptions["trpc"]> {
     return {
         sync: {
@@ -49,7 +49,7 @@ function createTrpc(
             getUpdates: {
                 query: vi.fn(async () => ({ type: "ops" as const, ops: [] }))
             },
-            pushOps,
+            pushUpdates,
             pushSnapshot: { mutate: vi.fn(async () => ({ success: true })) }
         }
     };
@@ -84,7 +84,7 @@ describe("SyncManager browser reconnect", () => {
         await seedEmptyVault(vaultId);
         const key = new Uint8Array(32);
         const doc = new LoroDoc();
-        const pushOps = vi.fn(async (input: { ops: Array<{ id: string }> }) => ({
+        const pushUpdates = vi.fn(async (input: { ops: Array<{ id: string }> }) => ({
             insertedIds: input.ops.map(({ id }) => id)
         }));
         const manager = new SyncManager({
@@ -92,7 +92,7 @@ describe("SyncManager browser reconnect", () => {
             pubkeyHash: "large-import-user",
             vaultKey: key,
             doc,
-            trpc: createTrpc({ mutate: pushOps })
+            trpc: createTrpc({ mutate: pushUpdates })
         });
         await manager.initialize();
         await vi.waitFor(() => expect(manager.state).toBe("idle"));
@@ -145,7 +145,7 @@ describe("SyncManager browser reconnect", () => {
             const operations = await getAllOps(vaultId);
             expect(operations).toHaveLength(1);
             expect(operations[0].encrypted_data).not.toContain("Large imported transaction");
-            expect(pushOps).toHaveBeenCalledOnce();
+            expect(pushUpdates).toHaveBeenCalledOnce();
 
             const recovered = new LoroDoc();
             recovered.import(
@@ -189,8 +189,8 @@ describe("SyncManager browser reconnect", () => {
         const ceilings: string[] = [];
         const doc = new LoroDoc();
         const queuedCounts: number[] = [];
-        const pushOps = vi
-            .fn<NonNullable<SyncManagerOptions["trpc"]>["sync"]["pushOps"]["mutate"]>()
+        const pushUpdates = vi
+            .fn<NonNullable<SyncManagerOptions["trpc"]>["sync"]["pushUpdates"]["mutate"]>()
             .mockImplementation(async () => {
                 const pending = await getUnpushedOps(vaultId);
                 queuedCounts.push(pending.length);
@@ -203,7 +203,7 @@ describe("SyncManager browser reconnect", () => {
             pubkeyHash: "test-user",
             vaultKey: new Uint8Array(32),
             doc,
-            trpc: createTrpc({ mutate: pushOps })
+            trpc: createTrpc({ mutate: pushUpdates })
         });
         await manager.initialize();
         await vi.waitFor(() => expect(manager.state).toBe("idle"));
@@ -216,16 +216,16 @@ describe("SyncManager browser reconnect", () => {
 
         await manager.forceSync();
 
-        expect(pushOps).toHaveBeenCalledOnce();
-        expect(pushOps.mock.calls[0][0].ops).toHaveLength(2);
-        expect(pushOps.mock.calls[0][0].ops.map((op) => op.ranges)).toEqual(
+        expect(pushUpdates).toHaveBeenCalledOnce();
+        expect(pushUpdates.mock.calls[0][0].ops).toHaveLength(2);
+        expect(pushUpdates.mock.calls[0][0].ops.map((op) => op.ranges)).toEqual(
             expect.arrayContaining([
                 [{ peerId: "18446744073709551614", start: 0, end: 1 }],
                 [{ peerId: "18446744073709551614", start: 1, end: 2 }]
             ])
         );
         expect(ceilings).toEqual([base.metadata.versionVector]);
-        for (const op of pushOps.mock.calls[0][0].ops)
+        for (const op of pushUpdates.mock.calls[0][0].ops)
             expect(Object.keys(op).sort()).toEqual(["encryptedData", "id", "ranges"]);
         expect(queuedCounts).toEqual([2]);
         expect(await getUnpushedOps(vaultId)).toEqual([]);
@@ -239,8 +239,8 @@ describe("SyncManager browser reconnect", () => {
         const doc = new LoroDoc();
         const errors: Error[] = [];
         const pushedBatches: Array<Array<{ id: string; encryptedData: string }>> = [];
-        const pushOps = vi
-            .fn<NonNullable<SyncManagerOptions["trpc"]>["sync"]["pushOps"]["mutate"]>()
+        const pushUpdates = vi
+            .fn<NonNullable<SyncManagerOptions["trpc"]>["sync"]["pushUpdates"]["mutate"]>()
             .mockImplementation(async (input) => {
                 pushedBatches.push(input.ops);
                 return { insertedIds: input.ops.map((operation) => operation.id) };
@@ -255,7 +255,7 @@ describe("SyncManager browser reconnect", () => {
             pubkeyHash: "test-user",
             vaultKey: key,
             doc,
-            trpc: createTrpc({ mutate: pushOps }),
+            trpc: createTrpc({ mutate: pushUpdates }),
             onError: (error) => errors.push(error)
         });
         await manager.initialize();
@@ -276,11 +276,11 @@ describe("SyncManager browser reconnect", () => {
         expect(errors).toHaveLength(1);
         expect(encryptForStorage).toHaveBeenCalledTimes(2);
         expect(await getAllOps(vaultId)).toHaveLength(1);
-        expect(pushOps).not.toHaveBeenCalled();
+        expect(pushUpdates).not.toHaveBeenCalled();
 
         window.dispatchEvent(new Event("online"));
 
-        await vi.waitFor(() => expect(pushOps).toHaveBeenCalledOnce());
+        await vi.waitFor(() => expect(pushUpdates).toHaveBeenCalledOnce());
         await vi.waitFor(async () => expect(await getUnpushedOps(vaultId)).toEqual([]));
         await expect(manager.awaitLocalPersistence()).resolves.toBeUndefined();
         expect(encryptForStorage).toHaveBeenCalledTimes(3);
@@ -313,8 +313,8 @@ describe("SyncManager browser reconnect", () => {
         await seedEmptyVault(vaultId);
         const doc = new LoroDoc();
         const states: SyncState[] = [];
-        const pushOps = vi
-            .fn<NonNullable<SyncManagerOptions["trpc"]>["sync"]["pushOps"]["mutate"]>()
+        const pushUpdates = vi
+            .fn<NonNullable<SyncManagerOptions["trpc"]>["sync"]["pushUpdates"]["mutate"]>()
             .mockRejectedValueOnce(new Error("browser offline"))
             .mockResolvedValue({ insertedIds: [] });
         vi.spyOn(console, "error").mockImplementation(() => undefined);
@@ -323,7 +323,7 @@ describe("SyncManager browser reconnect", () => {
             pubkeyHash: "test-user",
             vaultKey: new Uint8Array(32),
             doc,
-            trpc: createTrpc({ mutate: pushOps }),
+            trpc: createTrpc({ mutate: pushUpdates }),
             onSyncStateChange: (state) => states.push(state)
         });
         await manager.initialize();
@@ -333,13 +333,13 @@ describe("SyncManager browser reconnect", () => {
         doc.commit({ origin: "user:edit" });
 
         await manager.forceSync();
-        expect(pushOps).toHaveBeenCalledTimes(1);
+        expect(pushUpdates).toHaveBeenCalledTimes(1);
         expect(manager.state).toBe("error");
         expect(await hasUnpushedOps(vaultId)).toBe(true);
 
         window.dispatchEvent(new Event("online"));
 
-        await vi.waitFor(() => expect(pushOps).toHaveBeenCalledTimes(2));
+        await vi.waitFor(() => expect(pushUpdates).toHaveBeenCalledTimes(2));
         await vi.waitFor(async () => expect(await hasUnpushedOps(vaultId)).toBe(false));
         expect(manager.state).toBe("idle");
         expect(states).toContain("error");
@@ -356,7 +356,7 @@ describe("SyncManager browser reconnect", () => {
         let activeRequests = 0;
         let maximumActiveRequests = 0;
         let attempt = 0;
-        const pushOps = vi.fn(async () => {
+        const pushUpdates = vi.fn(async () => {
             activeRequests += 1;
             maximumActiveRequests = Math.max(maximumActiveRequests, activeRequests);
             attempt += 1;
@@ -375,7 +375,7 @@ describe("SyncManager browser reconnect", () => {
             pubkeyHash: "test-user",
             vaultKey: new Uint8Array(32),
             doc: new LoroDoc(),
-            trpc: createTrpc({ mutate: pushOps })
+            trpc: createTrpc({ mutate: pushUpdates })
         });
         await manager.initialize();
         await vi.waitFor(() => expect(manager.state).toBe("idle"));
@@ -388,11 +388,11 @@ describe("SyncManager browser reconnect", () => {
         });
 
         await manager.pushChanges();
-        expect(pushOps).toHaveBeenCalledTimes(1);
+        expect(pushUpdates).toHaveBeenCalledTimes(1);
         expect(manager.state).toBe("error");
 
         window.dispatchEvent(new Event("online"));
-        await vi.waitFor(() => expect(pushOps).toHaveBeenCalledTimes(2));
+        await vi.waitFor(() => expect(pushUpdates).toHaveBeenCalledTimes(2));
         window.dispatchEvent(new Event("online"));
         window.dispatchEvent(new Event("online"));
         expect(maximumActiveRequests).toBe(1);
@@ -400,7 +400,7 @@ describe("SyncManager browser reconnect", () => {
         retry.resolve({ insertedIds: [`${vaultId}-op`] });
         await vi.waitFor(async () => expect(await getUnpushedOps(vaultId)).toEqual([]));
         await vi.waitFor(() => expect(manager.state).toBe("idle"));
-        expect(pushOps).toHaveBeenCalledTimes(2);
+        expect(pushUpdates).toHaveBeenCalledTimes(2);
         expect(maximumActiveRequests).toBe(1);
 
         const onlineRegistration = addEventListener.mock.calls.find(
@@ -413,7 +413,7 @@ describe("SyncManager browser reconnect", () => {
         }
 
         window.dispatchEvent(new Event("online"));
-        expect(pushOps).toHaveBeenCalledTimes(2);
+        expect(pushUpdates).toHaveBeenCalledTimes(2);
         expect(realtime.unsubscribe).toHaveBeenCalledTimes(1);
     });
 });
@@ -448,8 +448,8 @@ describe("SyncManager after a vault key rotation", () => {
             },
             () => snapshot.metadata.versionVector
         );
-        const pushOps = vi
-            .fn<NonNullable<SyncManagerOptions["trpc"]>["sync"]["pushOps"]["mutate"]>()
+        const pushUpdates = vi
+            .fn<NonNullable<SyncManagerOptions["trpc"]>["sync"]["pushUpdates"]["mutate"]>()
             .mockRejectedValueOnce(new Error("lost acknowledgement"))
             .mockResolvedValue({ insertedIds: [] });
         const doc = new LoroDoc();
@@ -460,14 +460,14 @@ describe("SyncManager after a vault key rotation", () => {
             vaultKey: current,
             keyVersion: 2,
             previousKeys: [oldKey],
-            trpc: createTrpc({ mutate: pushOps })
+            trpc: createTrpc({ mutate: pushUpdates })
         });
         vi.spyOn(console, "error").mockImplementation(() => undefined);
         try {
             await manager.initialize();
             expect(doc.getMap("edits").toJSON()).toEqual({ old: 1, pending: 2 });
-            await vi.waitFor(() => expect(pushOps).toHaveBeenCalledOnce());
-            const first = pushOps.mock.calls[0][0];
+            await vi.waitFor(() => expect(pushUpdates).toHaveBeenCalledOnce());
+            const first = pushUpdates.mock.calls[0][0];
             expect(first.keyVersion).toBe(2);
             const migrated = first.ops[0];
             expect(migrated.id).not.toBe("old");
@@ -486,7 +486,7 @@ describe("SyncManager after a vault key rotation", () => {
                 }
             ]);
             await manager.forceSync();
-            expect(pushOps.mock.calls[1][0]).toEqual(first);
+            expect(pushUpdates.mock.calls[1][0]).toEqual(first);
             expect(await getUnpushedOps(vaultId)).toEqual([]);
         } finally {
             await manager.disconnect();
@@ -586,8 +586,8 @@ describe("snapshot catch-up", () => {
             source.commit();
             const update = await createEncryptedUpdate(source, key, 1, version);
             const doc = new LoroDoc();
-            const pushOps = vi.fn(async () => ({ insertedIds: [] }));
-            const trpc = createTrpc({ mutate: pushOps });
+            const pushUpdates = vi.fn(async () => ({ insertedIds: [] }));
+            const trpc = createTrpc({ mutate: pushUpdates });
             const versionVector = snapshot.metadata.versionVector;
             vi.mocked(trpc.sync.getSnapshot.query).mockResolvedValue({
                 encryptedData: snapshot.encryptedData,
@@ -637,7 +637,7 @@ describe("snapshot catch-up", () => {
                 );
                 expect(query).toHaveBeenCalledTimes(mergeCall);
                 expect(trpc.sync.getSnapshot.query).toHaveBeenCalledOnce();
-                expect(pushOps).not.toHaveBeenCalled();
+                expect(pushUpdates).not.toHaveBeenCalled();
             } finally {
                 await manager.disconnect();
             }
@@ -913,7 +913,7 @@ describe("typing uploads", () => {
         const doc = new LoroDoc();
         const vaultKey = new Uint8Array(32);
         const push = vi
-            .fn<NonNullable<SyncManagerOptions["trpc"]>["sync"]["pushOps"]["mutate"]>()
+            .fn<NonNullable<SyncManagerOptions["trpc"]>["sync"]["pushUpdates"]["mutate"]>()
             .mockResolvedValue({ insertedIds: [] });
         const options = {
             vaultId,

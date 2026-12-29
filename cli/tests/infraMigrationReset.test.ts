@@ -10,13 +10,13 @@ import { repoRoot } from "../lib/paths";
 describe("reviewed production reset", () => {
     it("accepts only reviewed baseline bytes", async () => {
         const baseline = await readFile(
-            path.join(repoRoot, "supabase/migrations/001_initial_schema.sql"),
+            path.join(repoRoot, "supabase/migrations/20261229123055_initial_schema.sql"),
             "utf8"
         );
         expect(verifiedResetBaseline(baseline)).toContain(baseline);
         expect(() => verifiedResetBaseline(baseline + "\n")).toThrow();
     });
-    it("accepts the catalog proven by the disposable official reset", () => {
+    it("accepts the catalog from the disposable fresh install", () => {
         expect(resetCatalogDifferences(reference)).toEqual([]);
     });
     it.each(["policy", "publication", "function", "table", "realtime-acl"])(

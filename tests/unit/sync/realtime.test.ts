@@ -158,7 +158,7 @@ describe("VaultRealtimeSync", () => {
         vi.useRealTimers();
     });
 
-    it("authorizes a private exact-vault vault_ops subscription", async () => {
+    it("authorizes a private exact-vault vault_updates subscription", async () => {
         const onUpdate = vi.fn();
         const realtime = createVaultRealtimeSync("20000000-0000-4000-8000-000000000001", "sync");
         await realtime.subscribe({ onUpdate });
@@ -177,7 +177,7 @@ describe("VaultRealtimeSync", () => {
             {
                 event: "INSERT",
                 schema: "public",
-                table: "vault_ops",
+                table: "vault_updates",
                 filter: "vault_id=eq.20000000-0000-4000-8000-000000000001"
             },
             expect.any(Function)
@@ -185,8 +185,8 @@ describe("VaultRealtimeSync", () => {
     });
 
     // The Realtime socket is an untrusted boundary. A frame that does not carry a complete
-    // vault_ops row, or that names a different vault, must never reach the decrypt path.
-    describe("vault_ops payload validation", () => {
+    // vault_updates row, or that names a different vault, must never reach the decrypt path.
+    describe("vault_updates payload validation", () => {
         const vaultId = "20000000-0000-4000-8000-000000000001";
 
         function wellFormedRow() {
@@ -231,7 +231,7 @@ describe("VaultRealtimeSync", () => {
             ["an empty payload", {}],
             ["null", null],
             ["a JSON array", []],
-            ["a bare string", "vault_ops"],
+            ["a bare string", "vault_updates"],
             ["a row missing encrypted_data", rowWithout("encrypted_data")],
             ["a row missing author_pubkey_hash", rowWithout("author_pubkey_hash")],
             [

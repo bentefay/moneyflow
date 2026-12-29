@@ -321,7 +321,7 @@ test("a failed offline undo push retries on browser reconnect without another mu
         await expect(peer.getByRole("button", { name: "Undo" })).toBeDisabled();
 
         const failedPush = page.waitForEvent("requestfailed", {
-            predicate: (request) => request.url().includes("/api/trpc/sync.pushOps"),
+            predicate: (request) => request.url().includes("/api/trpc/sync.pushUpdates"),
             timeout: 15_000
         });
         await context.setOffline(true);
@@ -336,7 +336,7 @@ test("a failed offline undo push retries on browser reconnect without another mu
         await expect(page.getByRole("status", { name: "Sync error" })).toBeVisible();
 
         const successfulPush = page.waitForResponse(
-            (response) => response.url().includes("/api/trpc/sync.pushOps") && response.ok(),
+            (response) => response.url().includes("/api/trpc/sync.pushUpdates") && response.ok(),
             { timeout: 15_000 }
         );
         await context.setOffline(false);

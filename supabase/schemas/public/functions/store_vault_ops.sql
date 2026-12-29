@@ -27,7 +27,7 @@ BEGIN
     END IF;
 
     WITH inserted AS (
-        INSERT INTO public.vault_ops (id, vault_id, encrypted_data, author_pubkey_hash)
+        INSERT INTO public.vault_updates (id, vault_id, encrypted_data, author_pubkey_hash)
             SELECT i.id, p_vault_id, i.encrypted_data, p_author
             FROM jsonb_to_recordset(p_ops) AS i(id uuid, encrypted_data text)
             ORDER BY i.id ON CONFLICT (id) DO NOTHING RETURNING id
@@ -40,7 +40,7 @@ BEGIN
         JOIN unnest(inserted_ids) AS added(id) USING (id)
         CROSS JOIN LATERAL jsonb_array_elements(i.ranges) r
         ORDER BY 2 ON CONFLICT DO NOTHING;
-    INSERT INTO public.vault_op_ranges (vault_id, op_id, peer_id, start_counter, end_counter)
+    INSERT INTO public.vault_update_ranges (vault_id, op_id, peer_id, start_counter, end_counter)
         SELECT p_vault_id, i.id, r->>'peerId', (r->>'start')::integer, (r->>'end')::integer
         FROM jsonb_to_recordset(p_ops) AS i(id uuid, ranges jsonb)
         JOIN unnest(inserted_ids) AS added(id) USING (id)
@@ -49,12 +49,12 @@ BEGIN
     IF cardinality(inserted_ids) < jsonb_array_length(p_ops) AND EXISTS (
         SELECT FROM jsonb_to_recordset(p_ops) AS i(id uuid, encrypted_data text, ranges jsonb)
         WHERE NOT EXISTS (
-            SELECT FROM public.vault_ops o
+            SELECT FROM public.vault_updates o
             WHERE o.id = i.id AND o.vault_id = p_vault_id AND o.author_pubkey_hash = p_author
                 AND o.encrypted_data = i.encrypted_data
                 AND (SELECT jsonb_agg(jsonb_build_object('peerId', r.peer_id, 'start', r.start_counter,
                         'end', r.end_counter) ORDER BY r.peer_id)
-                     FROM public.vault_op_ranges r WHERE r.op_id = i.id)
+                     FROM public.vault_update_ranges r WHERE r.op_id = i.id)
                     = (SELECT jsonb_agg(item ORDER BY item->>'peerId') FROM jsonb_array_elements(i.ranges) item)
         )
     ) THEN

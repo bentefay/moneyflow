@@ -2,7 +2,7 @@
  * Live Supabase Realtime stack helpers for HS-015 websocket security tests.
  *
  * These talk to the running local Supabase containers so the socket assertions exercise the real
- * Realtime server, its JWT verification and the real `realtime.messages` / `vault_ops` RLS policies
+ * Realtime server, its JWT verification and the real `realtime.messages` / `vault_updates` RLS policies
  * rather than a mock. Nothing here logs or returns secret material: the symmetric signing key is
  * derived into memory only, and fixtures use public test vectors.
  */
@@ -249,7 +249,7 @@ export function mintRealtimeToken(
             nbf: issuedAtSeconds - 5,
             exp: issuedAtSeconds + Math.abs(lifetimeSeconds),
             vault_id: claims.vaultId,
-            realtime_table: claims.realtimeTable ?? "vault_ops",
+            realtime_table: claims.realtimeTable ?? "vault_updates",
             realtime_purpose: purpose,
             realtime_topic: claims.realtimeTopic ?? `vault:${claims.vaultId}:${purpose}`,
             vault_role: claims.vaultRole ?? "owner"
@@ -267,15 +267,15 @@ export function mintRealtimeToken(
 }
 
 export interface VaultOpsSocket {
-    /** Resolves `true` when the channel joined and the server confirmed a vault_ops subscription. */
+    /** Resolves `true` when the channel joined and the server confirmed a vault_updates subscription. */
     readonly authorized: Promise<boolean>;
-    /** Ids of `vault_ops` rows this socket was actually allowed to receive. */
+    /** Ids of `vault_updates` rows this socket was actually allowed to receive. */
     readonly receivedOperationIds: readonly string[];
     close(): void;
 }
 
 /**
- * Opens a raw Realtime websocket and requests the private `vault_ops` subscription exactly as
+ * Opens a raw Realtime websocket and requests the private `vault_updates` subscription exactly as
  * `VaultRealtimeSync` does, so the server decides authorization from the token alone.
  */
 export function openVaultOpsSocket(
@@ -312,7 +312,7 @@ export function openVaultOpsSocket(
                             {
                                 event: "INSERT",
                                 schema: "public",
-                                table: "vault_ops",
+                                table: "vault_updates",
                                 filter: `vault_id=eq.${vaultId}`
                             }
                         ]
@@ -373,13 +373,13 @@ export async function waitUntil(
 /**
  * Drops every fixture row this suite created, leaving the local database as it was found.
  *
- * The order matters and is dictated by the foreign keys back to `vaults`: `vault_ops` and
+ * The order matters and is dictated by the foreign keys back to `vaults`: `vault_updates` and
  * `vault_updates_legacy` are `ON DELETE RESTRICT` and `realtime_grants` is `NO ACTION`, so any of
  * them still holding rows makes `DELETE FROM vaults` fail outright. Memberships, snapshots and
  * invites cascade, but are listed for the same reason the others are — this function is the only
  * statement of what a fixture owns.
  *
- * `vault_ops` additionally carries the `vault_ops_append_only` trigger, a production invariant that
+ * `vault_updates` additionally carries the `vault_updates_append_only` trigger, a production invariant that
  * refuses every UPDATE and DELETE. Nothing about that invariant is relaxed here: it is suspended
  * for the duration of this one transaction only (`SET LOCAL`), by the superuser connection the
  * fixtures were created on, and only while deleting rows belonging to the supplied vault ids. The
@@ -396,10 +396,10 @@ export function cleanUpVaultFixtures(vaultIds: readonly string[]): void {
         `BEGIN;
          SET LOCAL session_replication_role = replica;
          DELETE FROM public.realtime_grants WHERE vault_id IN (${list});
-         DELETE FROM public.vault_op_ranges WHERE vault_id IN (${list});
+         DELETE FROM public.vault_update_ranges WHERE vault_id IN (${list});
          DELETE FROM public.vault_snapshot_versions WHERE vault_id IN (${list});
          DELETE FROM public.vault_peers WHERE vault_id IN (${list});
-         DELETE FROM public.vault_ops WHERE vault_id IN (${list});
+         DELETE FROM public.vault_updates WHERE vault_id IN (${list});
          DELETE FROM public.vault_updates_legacy WHERE vault_id IN (${list});
          DELETE FROM public.vault_snapshots WHERE vault_id IN (${list});
          DELETE FROM public.vault_invites WHERE vault_id IN (${list});
@@ -432,8 +432,8 @@ export function countVaultFixtureRows(vaultIds: readonly string[]): {
     const list = vaultIds.map((vaultId) => `'${vaultId}'::uuid`).join(", ");
     const counts = runSql(
         `SELECT (SELECT count(*) FROM public.vaults WHERE id IN (${list}))
-             || '|' || (SELECT count(*) FROM public.vault_ops WHERE vault_id IN (${list}))
-             || '|' || (SELECT count(*) FROM public.vault_op_ranges WHERE vault_id IN (${list}))
+             || '|' || (SELECT count(*) FROM public.vault_updates WHERE vault_id IN (${list}))
+             || '|' || (SELECT count(*) FROM public.vault_update_ranges WHERE vault_id IN (${list}))
              || '|' || (SELECT count(*) FROM public.vault_peers WHERE vault_id IN (${list}))
              || '|' || (SELECT count(*) FROM public.vault_snapshot_versions WHERE vault_id IN (${list}))
              || '|' || (SELECT count(*) FROM public.realtime_grants WHERE vault_id IN (${list}))

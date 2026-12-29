@@ -36,7 +36,7 @@ function createTrpc(): NonNullable<SyncManagerOptions["trpc"]> {
             getSnapshot: { query: vi.fn(async () => null) },
             getUpdates: { query: vi.fn(async () => ({ type: "ops" as const, ops: [] })) },
             // Never resolves: keeps ops queued so the manager still has pending work.
-            pushOps: { mutate: vi.fn(() => new Promise<never>(() => undefined)) },
+            pushUpdates: { mutate: vi.fn(() => new Promise<never>(() => undefined)) },
             pushSnapshot: { mutate: vi.fn(async () => ({ success: true })) }
         }
     };
@@ -112,7 +112,7 @@ describe("SyncManager beforeunload handler", () => {
         });
         await manager.initialize();
 
-        // Produce an unpushed local change. pushOps never resolves, so it stays unpushed.
+        // Produce an unpushed local change. pushUpdates never resolves, so it stays unpushed.
         doc.getMap("accounts").set("a1", "pending");
         doc.commit();
         await vi.waitFor(() => expect(manager.pendingWork).toBe(true));

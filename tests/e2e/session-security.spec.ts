@@ -219,7 +219,7 @@ test("lock shields an unsaved row until storage recovers", async ({ page }) => {
     test.setTimeout(90000);
     await createNewIdentity(page);
     await goToTransactions(page);
-    await page.route("**/api/trpc/sync.pushOps**", (route) => route.abort());
+    await page.route("**/api/trpc/sync.pushUpdates**", (route) => route.abort());
     await page.evaluate(() => {
         const original = IDBDatabase.prototype.transaction;
         IDBDatabase.prototype.transaction = function (...args) {
@@ -246,7 +246,7 @@ test("lock shields an unsaved row until storage recovers", async ({ page }) => {
     await expect(rows).toBeHidden();
     await page.evaluate(() => window.dispatchEvent(new Event("restore-storage")));
     await page.waitForURL((url) => url.pathname === "/unlock");
-    await page.unroute("**/api/trpc/sync.pushOps**");
+    await page.unroute("**/api/trpc/sync.pushUpdates**");
     await unlockFixture(page);
     await goToTransactions(page);
     await expect(rows).toHaveCount(1);

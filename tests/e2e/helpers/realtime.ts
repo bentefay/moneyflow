@@ -70,7 +70,7 @@ export interface RealtimeCatchUpCounts {
 }
 
 export interface LivePushSuppression {
-    /** Starts dropping server-to-page `vault_ops` pushes while leaving the channel joined. */
+    /** Starts dropping server-to-page `vault_updates` pushes while leaving the channel joined. */
     start(): void;
     /** Number of pushes withheld so far, proving the update really was missed. */
     suppressedCount(): number;
@@ -280,7 +280,7 @@ export function observeRealtimeRuntimeProblems(page: Page): {
 }
 
 /**
- * Routes Realtime before navigation so selected live `vault_ops` pushes can be withheld on demand.
+ * Routes Realtime before navigation so selected live `vault_updates` pushes can be withheld on demand.
  * Frame bodies are never returned to callers; suppression tests must disable Playwright tracing so
  * the browser runner cannot retain them in retry artifacts.
  */
@@ -294,7 +294,7 @@ export async function suppressLiveVaultOpsPushes(page: Page): Promise<LivePushSu
         server.onMessage((message) => {
             const text = typeof message === "string" ? message : message.toString("utf8");
             const isVaultOpsPush =
-                text.includes('"postgres_changes"') && text.includes('"table":"vault_ops"');
+                text.includes('"postgres_changes"') && text.includes('"table":"vault_updates"');
             if (suppressing && isVaultOpsPush) {
                 suppressed += 1;
                 return;
@@ -565,13 +565,13 @@ export function getRealtimeSubscriptionCounts(vaultId: string): RealtimeSubscrip
                      AND grant_row.expires_at > clock_timestamp()
                      AND vault.deleted_at IS NULL
                      AND subscription.claims ->> 'role' = 'authenticated'
-                     AND subscription.claims ->> 'realtime_table' = 'vault_ops'
+                     AND subscription.claims ->> 'realtime_table' = 'vault_updates'
                      AND subscription.claims ->> 'realtime_purpose' = 'sync'
                      AND subscription.claims ->> 'realtime_topic' =
                          'vault:' || grant_row.vault_id::text || ':sync'
                ))::integer
         FROM realtime.subscription subscription
-        WHERE subscription.entity = 'public.vault_ops'::regclass
+        WHERE subscription.entity = 'public.vault_updates'::regclass
           AND subscription.claims ->> 'vault_id' = '${vaultId}'
     ) TO STDOUT WITH (FORMAT csv);`;
     let output: string;

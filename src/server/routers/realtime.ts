@@ -62,7 +62,7 @@ function createRealtimeToken(input: {
         nbf: issuedAtSeconds - REALTIME_CLOCK_SKEW_SECONDS,
         exp: expiresAtSeconds,
         vault_id: input.vaultId,
-        realtime_table: "vault_ops",
+        realtime_table: "vault_updates",
         realtime_purpose: input.purpose,
         realtime_topic: `vault:${input.vaultId}:${input.purpose}`,
         vault_role: input.vaultRole

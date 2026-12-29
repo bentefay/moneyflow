@@ -12,11 +12,11 @@ paths:
   declarations and versioned SQL together. Never apply automatically during generation.
 - `run db schema-export` stages a local snapshot for review. Preserve explicit platform grants and
   publication ownership even when the exporter assumes them. Keep manual transitions in migrations.
-- `001_initial_schema.sql` consolidates the unreleased 005–011 history. Future released schema
-  changes belong in new migrations; do not rewrite an applied baseline.
+- `20261229123055_initial_schema.sql` consolidates the pre-reset migration chain. Future released
+  schema changes belong in new migrations; do not rewrite an applied baseline.
 - A public-schema dump alone is incomplete: preserve MoneyTag's policies on `realtime.messages`, its
   grants and `supabase_realtime` publication membership. Preserve function ACLs, RLS flags, default
-  privileges, append-only triggers and the compatibility view as well.
+  privileges, append-only triggers and update range indexes as well.
 - Supabase supplies permissive default privileges. Reset inherited application-object grants before
   applying the intended ACLs; merely emitting positive grants from a dump can retain unintended
   access on a fresh project.
@@ -28,4 +28,4 @@ paths:
   check. Their old migration-history assertion is not the current deployment history.
 - Existing databases need verified schema reconciliation before marking the new baseline applied.
   Migration history repair is not a substitute for applying missing schema changes. See
-  `tests/database/README.md` for the hosted-005 transition and the discarded legacy-column caveat.
+  `tests/database/README.md` for the fresh install procedure and historical checks.

@@ -50,7 +50,7 @@ function uniqueVaultId(label: string): string {
 }
 
 function createTrpc(
-    pushOps: NonNullable<SyncManagerOptions["trpc"]>["sync"]["pushOps"]
+    pushUpdates: NonNullable<SyncManagerOptions["trpc"]>["sync"]["pushUpdates"]
 ): NonNullable<SyncManagerOptions["trpc"]> {
     return {
         sync: {
@@ -61,7 +61,7 @@ function createTrpc(
                     ops: []
                 }))
             },
-            pushOps,
+            pushUpdates,
             pushSnapshot: { mutate: vi.fn(async () => ({ success: true })) }
         }
     };
@@ -89,8 +89,8 @@ describe("production vault hydration alias repair", () => {
         doc.import(malformedSnapshot);
         const vaultId = uniqueVaultId("hydrate");
         const persistedCounts: number[] = [];
-        const pushOps = vi
-            .fn<NonNullable<SyncManagerOptions["trpc"]>["sync"]["pushOps"]["mutate"]>()
+        const pushUpdates = vi
+            .fn<NonNullable<SyncManagerOptions["trpc"]>["sync"]["pushUpdates"]["mutate"]>()
             .mockImplementation(async () => {
                 persistedCounts.push((await getUnpushedOps(vaultId)).length);
                 return { insertedIds: [] };
@@ -100,13 +100,13 @@ describe("production vault hydration alias repair", () => {
             pubkeyHash: "provider-user",
             vaultKey: new Uint8Array(32),
             doc,
-            trpc: createTrpc({ mutate: pushOps })
+            trpc: createTrpc({ mutate: pushUpdates })
         });
 
         expect(await hydrateAndRepairVaultDocument(doc, manager)).toBe(true);
         expect(persistedCounts).toEqual([1]);
-        expect(pushOps).toHaveBeenCalledOnce();
-        const pushed = pushOps.mock.calls[0][0].ops;
+        expect(pushUpdates).toHaveBeenCalledOnce();
+        const pushed = pushUpdates.mock.calls[0][0].ops;
         expect(pushed).toHaveLength(1);
         expect(pushed[0].encryptedData).not.toContain("Root");
         expect(await getUnpushedOps(vaultId)).toEqual([]);
@@ -170,8 +170,8 @@ describe("production vault hydration alias repair", () => {
         const events: string[] = [];
         const pushedAttempts: Array<Array<{ id: string; encryptedData: string }>> = [];
         let pushAttempt = 0;
-        const pushOps = vi
-            .fn<NonNullable<SyncManagerOptions["trpc"]>["sync"]["pushOps"]["mutate"]>()
+        const pushUpdates = vi
+            .fn<NonNullable<SyncManagerOptions["trpc"]>["sync"]["pushUpdates"]["mutate"]>()
             .mockImplementation(async (input) => {
                 pushAttempt += 1;
                 events.push(`push-${pushAttempt}`);
@@ -185,7 +185,7 @@ describe("production vault hydration alias repair", () => {
             pubkeyHash: "provider-user",
             vaultKey: key,
             doc: local.doc,
-            trpc: createTrpc({ mutate: pushOps }),
+            trpc: createTrpc({ mutate: pushUpdates }),
             onRemoteUpdate: () => {
                 events.push("lifecycle");
                 expect(local.mirror.getState().descriptionAliases.late.deletedAt).toBeDefined();
@@ -220,14 +220,14 @@ describe("production vault hydration alias repair", () => {
             { rootDeleted: true, lateDeleted: true, lateKind: "real" }
         ]);
         expect(events).toEqual(["mirror", "push-1"]);
-        expect(pushOps).toHaveBeenCalledOnce();
-        expect(await getUnpushedOps(pushOps.mock.calls[0][0].vaultId)).toHaveLength(1);
+        expect(pushUpdates).toHaveBeenCalledOnce();
+        expect(await getUnpushedOps(pushUpdates.mock.calls[0][0].vaultId)).toHaveLength(1);
 
         window.dispatchEvent(new Event("online"));
 
-        await vi.waitFor(() => expect(pushOps).toHaveBeenCalledTimes(2));
+        await vi.waitFor(() => expect(pushUpdates).toHaveBeenCalledTimes(2));
         await vi.waitFor(() => expect(events).toEqual(["mirror", "push-1", "push-2", "lifecycle"]));
-        const vaultId = pushOps.mock.calls[0][0].vaultId;
+        const vaultId = pushUpdates.mock.calls[0][0].vaultId;
         await vi.waitFor(async () => expect(await getUnpushedOps(vaultId)).toEqual([]));
         expect(observedStates).toHaveLength(1);
         expect(pushedAttempts[0]).toHaveLength(1);
@@ -244,7 +244,7 @@ describe("production vault hydration alias repair", () => {
         }
         const exchangedVersion = exchangedPeer.version().encode();
         const reopenPush = vi
-            .fn<NonNullable<SyncManagerOptions["trpc"]>["sync"]["pushOps"]["mutate"]>()
+            .fn<NonNullable<SyncManagerOptions["trpc"]>["sync"]["pushUpdates"]["mutate"]>()
             .mockResolvedValue({ insertedIds: [] });
         const reopenManager = new SyncManager({
             vaultId: uniqueVaultId("remote-reopen"),

@@ -23,7 +23,7 @@ import {
 const importedDescription = "Realtime encrypted import";
 const editedDescription = "Realtime encrypted edit";
 
-test("private vault_ops push synchronizes import, edit and delete and stops after removal", async ({
+test("private vault_updates push synchronizes import, edit and delete and stops after removal", async ({
     browser
 }, testInfo) => {
     test.setTimeout(120_000);

@@ -18,7 +18,7 @@ import type { OperationRange } from "./operation-ranges";
 // Types
 // ============================================
 
-export interface LocalOp {
+export interface LocalUpdate {
     /** Present only until the first upload claim. Never sent to the server. */
     typing_group?: string;
     ranges: OperationRange[];
@@ -65,7 +65,7 @@ export interface SyncMeta {
 interface VaultDBSchema extends DBSchema {
     ops: {
         key: string; // op id
-        value: LocalOp;
+        value: LocalUpdate;
         indexes: {
             "by-vault": string;
             "by-vault-pushed": [string, number]; // [vault_id, pushed ? 1 : 0]
@@ -201,11 +201,11 @@ export async function deleteDB(): Promise<void> {
  * Append a new op to IndexedDB (immediate write for crash safety)
  */
 export async function appendOp(
-    op: Omit<LocalOp, "pushed" | "created_at" | "recovery_ceiling"> & { pushed?: boolean },
+    op: Omit<LocalUpdate, "pushed" | "created_at" | "recovery_ceiling"> & { pushed?: boolean },
     queueCeiling?: () => string | undefined
 ): Promise<void> {
     const db = await getDB();
-    const fullOp: LocalOp = {
+    const fullOp: LocalUpdate = {
         ...op,
         pushed: op.pushed ? 1 : 0,
         created_at: Date.now()
@@ -232,7 +232,7 @@ export async function appendOp(
 /**
  * Get all unpushed ops for a vault
  */
-export async function getUnpushedOps(vaultId: string): Promise<LocalOp[]> {
+export async function getUnpushedOps(vaultId: string): Promise<LocalUpdate[]> {
     const db = await getDB();
     // Query by compound index [vault_id, pushed=false]
     return db.getAllFromIndex("ops", "by-vault-pushed", [vaultId, 0]);
@@ -244,10 +244,10 @@ export async function getUnpushedOps(vaultId: string): Promise<LocalOp[]> {
  * The Loro update retains its own immutable CRDT identity.
  */
 export async function replacePendingCiphertext(
-    original: LocalOp,
+    original: LocalUpdate,
     encryptedData: string,
     keyVersion: number
-): Promise<LocalOp | null> {
+): Promise<LocalUpdate | null> {
     const db = await getDB();
     const tx = db.transaction("ops", "readwrite");
     const current = await tx.store.get(original.id);
@@ -273,7 +273,7 @@ export async function replacePendingCiphertext(
 }
 
 export interface TypingReplacement {
-    originals: LocalOp[];
+    originals: LocalUpdate[];
     encryptedData: string;
     ranges: OperationRange[];
 }
@@ -286,16 +286,16 @@ export interface TypingReplacement {
 export async function claimTypingUploads(
     vaultId: string,
     keyVersion: number,
-    observed: LocalOp[],
+    observed: LocalUpdate[],
     replacements: TypingReplacement[]
-): Promise<LocalOp[]> {
+): Promise<LocalUpdate[]> {
     const db = await getDB();
     const tx = db.transaction("ops", "readwrite");
     const pending = await tx.store.index("by-vault-pushed").getAll([vaultId, 0]);
     const current = new Map(
         pending.filter((op) => (op.key_version ?? 1) === keyVersion).map((op) => [op.id, op])
     );
-    const eligible = (op: LocalOp) => {
+    const eligible = (op: LocalUpdate) => {
         const row = current.get(op.id);
         return (
             row &&
@@ -308,7 +308,7 @@ export async function claimTypingUploads(
     for (const { originals, encryptedData, ranges } of replacements) {
         if (!originals.every(eligible)) continue;
         const first = originals[0];
-        const replacement: LocalOp = {
+        const replacement: LocalUpdate = {
             ...first,
             id: crypto.randomUUID(),
             encrypted_data: encryptedData,
@@ -364,7 +364,7 @@ export async function markOpsPushed(opIds: string[]): Promise<void> {
 /**
  * Get all ops for a vault (for debugging/testing)
  */
-export async function getAllOps(vaultId: string): Promise<LocalOp[]> {
+export async function getAllOps(vaultId: string): Promise<LocalUpdate[]> {
     const db = await getDB();
     return db.getAllFromIndex("ops", "by-vault", vaultId);
 }
@@ -372,7 +372,7 @@ export async function getAllOps(vaultId: string): Promise<LocalOp[]> {
 /**
  * Get ops created after a certain timestamp
  */
-export async function getOpsSince(vaultId: string, sinceTimestamp: number): Promise<LocalOp[]> {
+export async function getOpsSince(vaultId: string, sinceTimestamp: number): Promise<LocalUpdate[]> {
     const db = await getDB();
     const range = IDBKeyRange.bound([vaultId, sinceTimestamp], [vaultId, Infinity]);
     return db.getAllFromIndex("ops", "by-vault-created", range);

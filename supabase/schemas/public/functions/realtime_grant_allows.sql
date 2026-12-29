@@ -25,7 +25,7 @@ CREATE OR REPLACE FUNCTION public.realtime_grant_allows (
           AND vault.deleted_at IS NULL
           AND claims ->> 'role' = 'authenticated'
           AND claims ->> 'vault_id' = p_vault_id::text
-          AND claims ->> 'realtime_table' = 'vault_ops'
+          AND claims ->> 'realtime_table' = 'vault_updates'
           AND claims ->> 'realtime_purpose' = p_purpose
           AND claims ->> 'realtime_topic' = 'vault:' || p_vault_id::text || ':' || p_purpose
           AND claims ->> 'vault_role' = grant_row.vault_role

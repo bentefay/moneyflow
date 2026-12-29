@@ -17,6 +17,8 @@ import uuid
 
 ROOT = Path(__file__).resolve().parents[2]
 CONTAINER = "supabase_db_moneyflow"
+PRE_SQUASH_REVISION = "655df49281dd61e0cb2d3679b5e76c38b71ee125"
+BASELINE = ROOT / "supabase/migrations/20261229123055_initial_schema.sql"
 HISTORICAL_REVISION = "df3f1fd2c5737c2a06b36978bc1913bdeccef30c"
 HISTORICAL_MIGRATIONS = (
     "005_vault_ops.sql",
@@ -130,14 +132,54 @@ def normalized_schema(database):
 
 def publication(database):
     return sql(database, """
+        SELECT pubname, pg_get_userbyid(pubowner), puballtables, pubinsert, pubupdate,
+               pubdelete, pubtruncate, pubviaroot
+        FROM pg_publication ORDER BY pubname;
         SELECT pubname, schemaname, tablename, attnames::text, rowfilter
         FROM pg_publication_tables ORDER BY pubname, schemaname, tablename;
     """)
 
 
+def pinned_migration(path):
+    return command("git", "-C", str(ROOT), "show", f"{PRE_SQUASH_REVISION}:{path}").decode()
+
+
+def renamed_updates(schema):
+    """Apply only the approved table, constraint, policy and comment renames to the old dump."""
+    schema = schema.replace("vault_updates_pkey", "vault_updates_legacy_pkey")
+    schema = schema.replace("vault_op_ranges", "vault_update_ranges")
+    schema = re.sub(r"(?<!append_)(?<!store_)vault_ops", "vault_updates", schema)
+    schema = schema.replace("reads vault ops", "reads vault updates")
+    return schema.replace("All vault CRDT operations", "All encrypted vault updates")
+
+
+def sorted_objects(dump):
+    # pg_dump orders objects by name. Retain the full text of every object, including ACLs.
+    return "\n".join(sorted(re.split(r"(?m)^-- Name: ", dump)))
+
+
+def compare_schemas(chain, fresh, *, rename=False):
+    expected, actual = normalized_schema(chain), normalized_schema(fresh)
+    expected_publication = publication(chain)
+    if rename:
+        expected = sorted_objects(renamed_updates(expected))
+        actual = sorted_objects(actual)
+        expected_publication = renamed_updates(expected_publication)
+    if expected != actual:
+        difference = "\n".join(difflib.unified_diff(
+            expected.splitlines(), actual.splitlines(), fromfile="old-chain", tofile="baseline"
+        ))
+        raise RuntimeError(f"Schema parity failed:\n{difference}")
+    if expected_publication != publication(fresh):
+        raise RuntimeError("Realtime publication membership differs")
+    label = "Consolidated baseline after approved renames" if rename else "Historical 001"
+    print(f"{label}: public/Realtime schema and publication match the prior chain")
+
+
 def main():
     suffix = uuid.uuid4().hex[:12]
     chain = f"mf_baseline_chain_{suffix}"
+    previous = f"mf_baseline_previous_{suffix}"
     fresh = f"mf_baseline_fresh_{suffix}"
     archive = f"/tmp/mf_baseline_{suffix}.dump"
     restore_list = f"/tmp/mf_baseline_{suffix}.list"
@@ -156,7 +198,7 @@ def main():
                 if not (" POLICY realtime " in line and "MoneyFlow private Realtime" in line)
             ) + "\n")
             command("docker", "cp", str(files / "platform.list"), f"{CONTAINER}:{restore_list}")
-            for database in (chain, fresh):
+            for database in (chain, previous, fresh):
                 command("docker", "exec", CONTAINER, "createdb", "-w", "-U", "postgres",
                         "--owner=postgres", "--template=template0", database)
                 created.append(database)
@@ -192,21 +234,20 @@ def main():
                 if filename.startswith("009_"):
                     assert_tap(chain, "legacy-upgrade-audit.sql")
 
-            baseline = ROOT / "supabase/migrations/001_initial_schema.sql"
-            sql(fresh, baseline.read_text())
-            expected, actual = normalized_schema(chain), normalized_schema(fresh)
-            if expected != actual:
-                difference = "\n".join(difflib.unified_diff(
-                    expected.splitlines(), actual.splitlines(), fromfile="old-chain", tofile="baseline"
-                ))
-                raise RuntimeError(f"Schema parity failed:\n{difference}")
-            if publication(chain) != publication(fresh):
-                raise RuntimeError("Realtime publication membership differs")
-            print("Old chain and fresh baseline: identical public/Realtime schema and publication")
-            assert_tap(fresh, "rls-audit.sql")
-            # Preserve the historical baseline comparison before testing the upgraded schema.
-            for migration in sorted(baseline.parent.glob("*.sql")):
-                if migration != baseline:
+            # The original 001 and its fixture tests belong to the pre-squash schema.
+            paths = command("git", "-C", str(ROOT), "ls-tree", "-r", "--name-only",
+                            PRE_SQUASH_REVISION, "supabase/migrations/").decode().splitlines()
+            sql(previous, pinned_migration("supabase/migrations/001_initial_schema.sql"))
+            compare_schemas(chain, previous)
+            assert_tap(previous, "rls-audit.sql")
+            for path in sorted(paths):
+                if path.endswith(".sql") and not path.endswith("/001_initial_schema.sql"):
+                    sql(previous, "BEGIN;\n" + pinned_migration(path) + "\nCOMMIT;")
+
+            sql(fresh, BASELINE.read_text())
+            compare_schemas(previous, fresh, rename=True)
+            for migration in sorted(BASELINE.parent.glob("*.sql")):
+                if migration != BASELINE:
                     sql(fresh, "BEGIN;\n" + migration.read_text() + "\nCOMMIT;")
             assert_tap(fresh, "session-access.sql")
             assert_tap(fresh, "invite-access.sql")

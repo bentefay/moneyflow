@@ -42,7 +42,7 @@ CREATE TEMP TABLE realtime AS SELECT * FROM public.rotate_delegated_realtime_gra
 SELECT is((SELECT expires_at FROM realtime), (SELECT expires_at FROM public.session_delegations),'child grant capped by session expiration');
 SELECT set_config('request.jwt.claims', jsonb_build_object(
     'jti',(SELECT grant_id FROM realtime),'role','authenticated','vault_id',(SELECT id FROM fixture),
-    'realtime_table','vault_ops','realtime_purpose','sync','realtime_topic','vault:'||(SELECT id FROM fixture)::text||':sync',
+    'realtime_table','vault_updates','realtime_purpose','sync','realtime_topic','vault:'||(SELECT id FROM fixture)::text||':sync',
     'vault_role','member')::text,true);
 SELECT ok(public.realtime_topic_allowed('vault:'||(SELECT id FROM fixture)::text||':sync','broadcast'),'sync retains channel handshake');
 SELECT ok(NOT public.realtime_topic_send_allowed('vault:'||(SELECT id FROM fixture)::text||':sync','broadcast'),'sync cannot send broadcast');

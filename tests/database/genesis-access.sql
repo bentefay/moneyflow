@@ -16,7 +16,7 @@ CREATE TEMP TABLE created AS SELECT public.create_vault_with_genesis(
     repeat('2',64),'d3JhcHBlZA==','cHVibGlj','30000000-0000-4000-8000-000000000001',
     'aHMwMTUtZW5jcnlwdGVkLW9w','[{"peerId":"1","start":0,"end":1}]') AS id;
 RESET ROLE;
-SELECT is((SELECT count(*) FROM public.vault_ops o JOIN public.vaults v
+SELECT is((SELECT count(*) FROM public.vault_updates o JOIN public.vaults v
     ON v.id=o.vault_id AND v.genesis_op_id=o.id
     JOIN public.vault_memberships m ON m.vault_id=v.id AND m.pubkey_hash=o.author_pubkey_hash
     WHERE v.id=(SELECT id FROM created) AND m.role='owner' AND m.pubkey_hash=repeat('2',64)
@@ -30,8 +30,8 @@ SELECT is_empty($$SELECT FROM public.vault_memberships WHERE pubkey_hash=repeat(
     'failed insert leaves no extra owner');
 SELECT throws_ok($$SELECT public.create_vault_with_genesis(
     repeat('3',64),'d3JhcHBlZA==','cHVibGlj',NULL,'','[]')$$,'22023','missing initial operation','missing data rejected');
-SELECT throws_ok($$DELETE FROM public.vault_ops WHERE vault_id=(SELECT id FROM created)$$,
-    'P0001','vault_ops is append-only','initial operation stays append-only');
+SELECT throws_ok($$DELETE FROM public.vault_updates WHERE vault_id=(SELECT id FROM created)$$,
+    'P0001','vault_updates is append-only','initial operation stays append-only');
 SELECT ok(public.soft_delete_vault((SELECT id FROM created),repeat('2',64)),
     'soft deletion still succeeds without a circular foreign key');
 SELECT * FROM finish();

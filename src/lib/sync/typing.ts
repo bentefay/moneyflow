@@ -4,14 +4,14 @@ import { bytesToBase64, decryptUpdate } from "@/lib/crdt/snapshot";
 import { encryptForStorage } from "@/lib/crypto/encryption";
 
 import { operationRanges } from "./operation-ranges";
-import { claimTypingUploads, type LocalOp, type TypingReplacement } from "./persistence";
+import { claimTypingUploads, type LocalUpdate, type TypingReplacement } from "./persistence";
 
 /** The IndexedDB queue is keyed by random UUID, not by causal order. */
-function typingRuns(ops: LocalOp[], peer: string): LocalOp[][] {
+function typingRuns(ops: LocalUpdate[], peer: string): LocalUpdate[][] {
     const candidates = ops
         .filter((op) => op.typing_group && op.ranges.length === 1 && op.ranges[0].peerId === peer)
         .sort((a, b) => a.ranges[0].start - b.ranges[0].start);
-    const runs: LocalOp[][] = [];
+    const runs: LocalUpdate[][] = [];
     for (const op of candidates) {
         const run = runs.at(-1);
         const last = run?.at(-1);
@@ -32,7 +32,7 @@ function typingRuns(ops: LocalOp[], peer: string): LocalOp[][] {
 async function compactRun(
     doc: LoroDoc,
     key: Uint8Array,
-    originals: LocalOp[]
+    originals: LocalUpdate[]
 ): Promise<TypingReplacement | undefined> {
     const peer = doc.peerIdStr;
     const { start } = originals[0].ranges[0];
@@ -89,8 +89,8 @@ export async function prepareTypingUploads(
     vaultId: string,
     key: Uint8Array,
     keyVersion: number,
-    ops: LocalOp[]
-): Promise<LocalOp[]> {
+    ops: LocalUpdate[]
+): Promise<LocalUpdate[]> {
     if (!ops.some((op) => op.typing_group)) return ops;
     const replacements: TypingReplacement[] = [];
     for (const run of typingRuns(ops, doc.peerIdStr)) {

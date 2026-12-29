@@ -29,5 +29,5 @@ REVOKE ALL ON TABLE "public"."vaults" FROM "service_role";
 
 REVOKE ALL ON TABLE "public"."vaults" FROM "anon", "authenticated";
 
--- Avoid a reverse FK to append-only vault_ops. The atomic creation RPC sets this marker.
+-- Avoid a reverse FK to append-only vault_updates. The atomic creation RPC sets this marker.
 COMMENT ON COLUMN public.vaults.genesis_op_id IS 'Immutable first operation recorded at creation. NULL for vaults whose complete operation history is unknown.';

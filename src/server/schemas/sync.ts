@@ -4,7 +4,7 @@
  * Input/output schemas for CRDT sync-related tRPC procedures.
  *
  * New architecture:
- * - vault_ops: stores ALL ops forever (server source of truth)
+ * - vault_updates: stores encrypted Loro updates (server source of truth)
  * - vault_snapshots: up to five encrypted snapshots per vault
  * - Version vectors used instead of integer versions
  */
@@ -158,23 +158,23 @@ export const getUpdatesOutput = z.discriminatedUnion("type", [
 export type GetUpdatesOutput = z.infer<typeof getUpdatesOutput>;
 
 // ============================================================================
-// Push Ops (Batch insert ops to server)
+// Push Updates (batch of encrypted Loro updates)
 // ============================================================================
 
-export const pushOpsInput = z.object({
+export const pushUpdatesInput = z.object({
     keyVersion: keyVersionSchema.default(1),
     vaultId: vaultIdSchema,
     ops: z.array(vaultOpInput)
 });
 
-export type PushOpsInput = z.infer<typeof pushOpsInput>;
+export type PushUpdatesInput = z.infer<typeof pushUpdatesInput>;
 
-export const pushOpsOutput = z.object({
+export const pushUpdatesOutput = z.object({
     /** IDs of ops successfully inserted */
     insertedIds: z.array(z.string().uuid())
 });
 
-export type PushOpsOutput = z.infer<typeof pushOpsOutput>;
+export type PushUpdatesOutput = z.infer<typeof pushUpdatesOutput>;
 
 // ============================================================================
 // Sync Status (Updated for new architecture)

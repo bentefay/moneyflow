@@ -85,7 +85,7 @@ suites can run. They fail loudly with the missing variable named rather than ski
 
 Their fixtures own rows in the shared local database, so:
 
-- Delete only your own vault ids, and delete `vault_ops` (and `vault_updates_legacy`) before
+- Delete only your own vault ids, and delete `vault_updates` (and `vault_updates_legacy`) before
   `vaults` — both hold `ON DELETE RESTRICT` foreign keys, so skipping them fails the whole cleanup.
 - `runSql` sets `ON_ERROR_STOP=1`. Without it psql exits 0 on a failed statement, which is how a
   cleanup that had never once succeeded went unnoticed until the leaked rows made an RLS read time

@@ -174,9 +174,9 @@ export function VaultProvider({ children, registerDisconnect }: VaultProviderPro
             trpcUtilsRef.current.client.sync.getUpdates.query(input),
         []
     );
-    const pushOps = useCallback(
+    const pushUpdates = useCallback(
         (input: { vaultId: string; keyVersion: number; ops: OutgoingOperation[] }) =>
-            trpcUtilsRef.current.client.sync.pushOps.mutate(input),
+            trpcUtilsRef.current.client.sync.pushUpdates.mutate(input),
         []
     );
     const pushSnapshot = useCallback(
@@ -297,8 +297,8 @@ export function VaultProvider({ children, registerDisconnect }: VaultProviderPro
                             getUpdates: {
                                 query: getUpdates
                             },
-                            pushOps: {
-                                mutate: pushOps
+                            pushUpdates: {
+                                mutate: pushUpdates
                             },
                             pushSnapshot: {
                                 mutate: pushSnapshot
@@ -325,7 +325,7 @@ export function VaultProvider({ children, registerDisconnect }: VaultProviderPro
                 // shared vault opens after acceptance (HS-012). The reconcile is
                 // idempotent and re-runnable: gating on the acceptance marker keeps
                 // ordinary re-opens (and out-of-band fixture members) from emitting
-                // a redundant synced vault_ops op, while ensureMemberPersonLinked's
+                // a redundant synced vault_updates op, while ensureMemberPersonLinked's
                 // deterministic person id lets refreshes and concurrent tabs
                 // converge on one Person. A joining member never adopts the seeded
                 // default Person, so adoptDefaultPerson is false. The marker is
@@ -397,7 +397,7 @@ export function VaultProvider({ children, registerDisconnect }: VaultProviderPro
         getSnapshot,
         getRecoverySnapshot,
         getUpdates,
-        pushOps,
+        pushUpdates,
         pushSnapshot,
         setSyncState,
         setIsConnected,

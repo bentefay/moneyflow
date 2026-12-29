@@ -14,7 +14,7 @@ import {
     getSnapshotInput,
     getUpdatesInput,
     opsResponseSchema,
-    pushOpsInput,
+    pushUpdatesInput,
     pushSnapshotInput,
     type SaveSnapshotInput,
     saveSnapshotInput,
@@ -234,7 +234,7 @@ export const syncRouter = router({
      * Ops are stored forever as source of truth.
      * Uses upsert with ON CONFLICT DO NOTHING for idempotency.
      */
-    pushOps: protectedProcedure.input(pushOpsInput).mutation(async ({ ctx, input }) => {
+    pushUpdates: protectedProcedure.input(pushUpdatesInput).mutation(async ({ ctx, input }) => {
         const supabase = await createSupabaseClient();
 
         const scope = readScope(ctx, input.vaultId);

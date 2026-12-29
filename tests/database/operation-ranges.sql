@@ -4,13 +4,13 @@ SELECT plan(23);
 
 SELECT ok(NOT EXISTS (
     SELECT FROM (VALUES ('anon'),('authenticated'),('service_role')) AS r(role_name)
-    CROSS JOIN (VALUES ('public.vault_op_ranges'),('public.vault_peers')) AS t(table_name)
+    CROSS JOIN (VALUES ('public.vault_update_ranges'),('public.vault_peers')) AS t(table_name)
     WHERE has_any_column_privilege(role_name,table_name,'SELECT,INSERT,UPDATE,REFERENCES')
         OR has_table_privilege(role_name,table_name,'DELETE,TRUNCATE,TRIGGER,MAINTAIN')
         OR has_function_privilege(role_name,'public.store_vault_ops(uuid,text,jsonb)','EXECUTE')
 ), 'index and internal writer have no runtime grants');
 SELECT ok(NOT EXISTS (
-    SELECT FROM pg_publication_tables WHERE schemaname='public' AND tablename IN ('vault_op_ranges','vault_peers')
+    SELECT FROM pg_publication_tables WHERE schemaname='public' AND tablename IN ('vault_update_ranges','vault_peers')
 ), 'index metadata stays outside realtime');
 
 CREATE TEMP TABLE fixture AS SELECT public.create_vault_with_genesis(
@@ -46,7 +46,7 @@ SELECT is_empty($$SELECT pg_temp.append_ranges(
     'identical ranges in different order are an idempotent retry');
 SELECT throws_ok($$SELECT pg_temp.append_ranges('[{"peerId":"1","start":2,"end":4}]')$$,
     '23505','operation identity conflict','same payload cannot rewrite ranges');
-SELECT throws_ok('UPDATE public.vault_op_ranges SET end_counter=42','P0001','vault_ops is append-only',
+SELECT throws_ok('UPDATE public.vault_update_ranges SET end_counter=42','P0001','vault_updates is append-only',
     'range metadata is immutable');
 SELECT is_empty($$SELECT FROM pg_temp.missing('{"1":5,"18446744073709551615":3}')$$,
     'covered clock skips every operation, including same peers in another vault');

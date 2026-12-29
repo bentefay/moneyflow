@@ -4,13 +4,13 @@ SELECT plan(33);
 
 SELECT ok(NOT EXISTS (
     SELECT FROM (VALUES ('anon'),('authenticated'),('service_role')) AS r(role_name)
-    CROSS JOIN (VALUES ('public.vaults'),('public.vault_memberships'),('public.vault_ops')) AS t(table_name)
+    CROSS JOIN (VALUES ('public.vaults'),('public.vault_memberships'),('public.vault_updates')) AS t(table_name)
     WHERE has_table_privilege(role_name,table_name,'DELETE,TRUNCATE,TRIGGER,MAINTAIN')
         OR has_any_column_privilege(role_name,table_name,'INSERT,UPDATE,REFERENCES')
 ), 'runtime roles have no direct vault, membership or op mutations');
-SELECT ok(to_regclass('public.vault_updates') IS NULL, 'legacy update view removed');
+SELECT has_table('public','vault_updates','encrypted updates use a table, not the former compatibility view');
 SELECT ok(to_regprocedure('public.route_legacy_vault_update()') IS NULL, 'legacy update trigger function removed');
-SELECT hasnt_column('public','vault_ops','version_vector','operation log stores no version vectors');
+SELECT hasnt_column('public','vault_updates','version_vector','operation log stores no version vectors');
 SELECT ok(to_regprocedure('public.create_vault_with_genesis(text,text,text,uuid,text,text,jsonb)') IS NULL,
     'genesis no longer accepts operation version vectors');
 SELECT ok(NOT EXISTS (
@@ -32,7 +32,7 @@ INSERT INTO public.vault_memberships(vault_id,pubkey_hash,encrypted_vault_key,ro
 INSERT INTO public.vault_invites(vault_id, invite_pubkey, redemption_pubkey, encrypted_vault_key, role, created_by, expires_at)
     SELECT id,'fixture','fixture','fixture','member',repeat('1',64),now()+interval '1 day' FROM fixture WHERE n=1;
 SELECT ok(NOT EXISTS (
-    SELECT FROM (VALUES ('vaults'),('vault_memberships'),('vault_invites'),('vault_ops'),
+    SELECT FROM (VALUES ('vaults'),('vault_memberships'),('vault_invites'),('vault_updates'),
         ('vault_snapshots'),('vault_snapshot_versions')) AS t(name)
     WHERE has_any_column_privilege('service_role','public.'||name,'SELECT')
 ), 'no direct service reads of vault data or metadata');
@@ -50,14 +50,14 @@ BEGIN
     RESET ROLE;
 END;
 $$;
-SELECT throws_ok($$SELECT pg_temp.as_service('INSERT INTO public.vault_ops DEFAULT VALUES')$$,
-    '42501','permission denied for table vault_ops','direct op insert denied');
-SELECT throws_ok($$SELECT pg_temp.as_service('UPDATE public.vault_ops SET id=id')$$,
-    '42501','permission denied for table vault_ops','direct op update denied');
-SELECT throws_ok($$SELECT pg_temp.as_service('DELETE FROM public.vault_ops')$$,
-    '42501','permission denied for table vault_ops','direct op delete denied');
-SELECT throws_ok($$SELECT pg_temp.as_service('TRUNCATE public.vault_ops')$$,
-    '42501','permission denied for table vault_ops','direct op truncate denied');
+SELECT throws_ok($$SELECT pg_temp.as_service('INSERT INTO public.vault_updates DEFAULT VALUES')$$,
+    '42501','permission denied for table vault_updates','direct op insert denied');
+SELECT throws_ok($$SELECT pg_temp.as_service('UPDATE public.vault_updates SET id=id')$$,
+    '42501','permission denied for table vault_updates','direct op update denied');
+SELECT throws_ok($$SELECT pg_temp.as_service('DELETE FROM public.vault_updates')$$,
+    '42501','permission denied for table vault_updates','direct op delete denied');
+SELECT throws_ok($$SELECT pg_temp.as_service('TRUNCATE public.vault_updates')$$,
+    '42501','permission denied for table vault_updates','direct op truncate denied');
 SELECT throws_ok($$SELECT pg_temp.as_service('DELETE FROM public.vault_memberships')$$,
     '42501','permission denied for table vault_memberships','direct membership delete denied');
 
@@ -109,7 +109,7 @@ SELECT ok(EXISTS (SELECT FROM granted) AND NOT EXISTS (SELECT FROM public.realti
 SELECT throws_ok($$SELECT pg_temp.as_service($q$SELECT public.append_vault_ops(
     (SELECT id FROM fixture WHERE n=1),repeat('2',64),'[]')$q$)$$,
     '42501','vault access denied','service cannot append for a former member');
-SELECT is((SELECT count(*) FROM public.vault_ops),1::bigint,'leaving preserves operations');
+SELECT is((SELECT count(*) FROM public.vault_updates),1::bigint,'leaving preserves operations');
 SELECT ok(NOT public.leave_vault((SELECT id FROM fixture WHERE n=1),repeat('2',64)),
     'repeated departure refuses an absent member');
 SELECT throws_ok($$SELECT public.read_missing_ops(repeat('2',64),(SELECT id FROM fixture WHERE n=1),'{}',10)$$,

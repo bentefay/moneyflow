@@ -54,7 +54,7 @@ async function fixture(newServerPeer = false) {
             getUpdates: {
                 query: vi.fn(async () => ({ type: "ops" as const, hasGenesis: false, ops: [] }))
             },
-            pushOps: { mutate: vi.fn(async () => ({ insertedIds: [] })) },
+            pushUpdates: { mutate: vi.fn(async () => ({ insertedIds: [] })) },
             pushSnapshot: { mutate: vi.fn(async () => ({ success: true })) }
         }
     };
@@ -133,7 +133,7 @@ describe("complete operation log recovery", () => {
                     offline: 3
                 });
                 await vi.waitFor(() =>
-                    expect(f.options.trpc.sync.pushOps.mutate).toHaveBeenCalledOnce()
+                    expect(f.options.trpc.sync.pushUpdates.mutate).toHaveBeenCalledOnce()
                 );
                 const cached = await loadLocalSnapshot(f.vaultId);
                 if (!cached) throw new Error("Missing recovered cache");
@@ -175,7 +175,7 @@ describe("complete operation log recovery", () => {
             const manager = new SyncManager(f.options);
             try {
                 await expect(manager.initialize()).rejects.toThrow();
-                expect(f.options.trpc.sync.pushOps.mutate).not.toHaveBeenCalled();
+                expect(f.options.trpc.sync.pushUpdates.mutate).not.toHaveBeenCalled();
                 expect((await loadLocalSnapshot(f.vaultId))?.encrypted_data).toBe("invalid");
                 expect(await getUnpushedOps(f.vaultId)).toHaveLength(1);
                 expect(f.options.doc.version().length()).toBe(0);
@@ -467,7 +467,7 @@ describe("historical snapshot recovery", () => {
                 expect.objectContaining({ versionVector: "AA==" })
             );
             await vi.waitFor(() =>
-                expect(f.options.trpc.sync.pushOps.mutate).toHaveBeenCalledOnce()
+                expect(f.options.trpc.sync.pushUpdates.mutate).toHaveBeenCalledOnce()
             );
         } finally {
             await manager.disconnect();

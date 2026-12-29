@@ -318,88 +318,6 @@ export type Database = {
                     }
                 ];
             };
-            vault_op_ranges: {
-                Row: {
-                    end_counter: number;
-                    op_id: string;
-                    peer_id: string;
-                    start_counter: number;
-                    vault_id: string;
-                };
-                ComputedFields: never;
-                Insert: {
-                    end_counter: number;
-                    op_id: string;
-                    peer_id: string;
-                    start_counter: number;
-                    vault_id: string;
-                };
-                Update: {
-                    end_counter?: number;
-                    op_id?: string;
-                    peer_id?: string;
-                    start_counter?: number;
-                    vault_id?: string;
-                };
-                Relationships: [
-                    {
-                        foreignKeyName: "vault_op_ranges_op_id_fkey";
-                        columns: ["op_id"];
-                        isOneToOne: false;
-                        referencedRelation: "vault_ops";
-                        referencedColumns: ["id"];
-                    },
-                    {
-                        foreignKeyName: "vault_op_ranges_vault_id_peer_id_fkey";
-                        columns: ["vault_id", "peer_id"];
-                        isOneToOne: false;
-                        referencedRelation: "vault_peers";
-                        referencedColumns: ["vault_id", "peer_id"];
-                    }
-                ];
-            };
-            vault_ops: {
-                Row: {
-                    author_pubkey_hash: string;
-                    created_at: string | null;
-                    encrypted_data: string;
-                    id: string;
-                    legacy_base_snapshot_version: number | null;
-                    legacy_hlc_timestamp: string | null;
-                    legacy_update_id: string | null;
-                    vault_id: string;
-                };
-                ComputedFields: never;
-                Insert: {
-                    author_pubkey_hash: string;
-                    created_at?: string | null;
-                    encrypted_data: string;
-                    id?: string;
-                    legacy_base_snapshot_version?: number | null;
-                    legacy_hlc_timestamp?: string | null;
-                    legacy_update_id?: string | null;
-                    vault_id: string;
-                };
-                Update: {
-                    author_pubkey_hash?: string;
-                    created_at?: string | null;
-                    encrypted_data?: string;
-                    id?: string;
-                    legacy_base_snapshot_version?: number | null;
-                    legacy_hlc_timestamp?: string | null;
-                    legacy_update_id?: string | null;
-                    vault_id?: string;
-                };
-                Relationships: [
-                    {
-                        foreignKeyName: "vault_ops_vault_id_fkey";
-                        columns: ["vault_id"];
-                        isOneToOne: false;
-                        referencedRelation: "vaults";
-                        referencedColumns: ["id"];
-                    }
-                ];
-            };
             vault_peers: {
                 Row: {
                     peer_id: string;
@@ -499,6 +417,88 @@ export type Database = {
                 Relationships: [
                     {
                         foreignKeyName: "vault_snapshots_vault_id_fkey";
+                        columns: ["vault_id"];
+                        isOneToOne: false;
+                        referencedRelation: "vaults";
+                        referencedColumns: ["id"];
+                    }
+                ];
+            };
+            vault_update_ranges: {
+                Row: {
+                    end_counter: number;
+                    op_id: string;
+                    peer_id: string;
+                    start_counter: number;
+                    vault_id: string;
+                };
+                ComputedFields: never;
+                Insert: {
+                    end_counter: number;
+                    op_id: string;
+                    peer_id: string;
+                    start_counter: number;
+                    vault_id: string;
+                };
+                Update: {
+                    end_counter?: number;
+                    op_id?: string;
+                    peer_id?: string;
+                    start_counter?: number;
+                    vault_id?: string;
+                };
+                Relationships: [
+                    {
+                        foreignKeyName: "vault_update_ranges_op_id_fkey";
+                        columns: ["op_id"];
+                        isOneToOne: false;
+                        referencedRelation: "vault_updates";
+                        referencedColumns: ["id"];
+                    },
+                    {
+                        foreignKeyName: "vault_update_ranges_vault_id_peer_id_fkey";
+                        columns: ["vault_id", "peer_id"];
+                        isOneToOne: false;
+                        referencedRelation: "vault_peers";
+                        referencedColumns: ["vault_id", "peer_id"];
+                    }
+                ];
+            };
+            vault_updates: {
+                Row: {
+                    author_pubkey_hash: string;
+                    created_at: string | null;
+                    encrypted_data: string;
+                    id: string;
+                    legacy_base_snapshot_version: number | null;
+                    legacy_hlc_timestamp: string | null;
+                    legacy_update_id: string | null;
+                    vault_id: string;
+                };
+                ComputedFields: never;
+                Insert: {
+                    author_pubkey_hash: string;
+                    created_at?: string | null;
+                    encrypted_data: string;
+                    id?: string;
+                    legacy_base_snapshot_version?: number | null;
+                    legacy_hlc_timestamp?: string | null;
+                    legacy_update_id?: string | null;
+                    vault_id: string;
+                };
+                Update: {
+                    author_pubkey_hash?: string;
+                    created_at?: string | null;
+                    encrypted_data?: string;
+                    id?: string;
+                    legacy_base_snapshot_version?: number | null;
+                    legacy_hlc_timestamp?: string | null;
+                    legacy_update_id?: string | null;
+                    vault_id?: string;
+                };
+                Relationships: [
+                    {
+                        foreignKeyName: "vault_updates_vault_id_fkey";
                         columns: ["vault_id"];
                         isOneToOne: false;
                         referencedRelation: "vaults";

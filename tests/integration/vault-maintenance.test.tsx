@@ -379,13 +379,13 @@ function runUntilTransactionShadow(
 }
 
 function createTrpc(
-    pushOps: NonNullable<SyncManagerOptions["trpc"]>["sync"]["pushOps"]
+    pushUpdates: NonNullable<SyncManagerOptions["trpc"]>["sync"]["pushUpdates"]
 ): NonNullable<SyncManagerOptions["trpc"]> {
     return {
         sync: {
             getSnapshot: { query: vi.fn(async () => null) },
             getUpdates: { query: vi.fn(async () => ({ type: "ops" as const, ops: [] })) },
-            pushOps,
+            pushUpdates,
             pushSnapshot: { mutate: vi.fn(async () => ({ success: true })) }
         }
     };
@@ -1502,8 +1502,8 @@ describe("vault background maintenance integration", () => {
         const key = new Uint8Array(32);
         vaultCounter += 1;
         const vaultId = `maintenance-${vaultCounter}-${Date.now()}`;
-        const pushOps = vi
-            .fn<NonNullable<SyncManagerOptions["trpc"]>["sync"]["pushOps"]["mutate"]>()
+        const pushUpdates = vi
+            .fn<NonNullable<SyncManagerOptions["trpc"]>["sync"]["pushUpdates"]["mutate"]>()
             .mockImplementation(async (input) => ({
                 insertedIds: input.ops.map((operation) => operation.id)
             }));
@@ -1512,7 +1512,7 @@ describe("vault background maintenance integration", () => {
             pubkeyHash: "maintenance-user",
             vaultKey: key,
             doc: local.doc,
-            trpc: createTrpc({ mutate: pushOps })
+            trpc: createTrpc({ mutate: pushUpdates })
         });
         await manager.initialize();
         const frames = createFrameHost();
@@ -1526,9 +1526,9 @@ describe("vault background maintenance integration", () => {
         await manager.forceSync();
 
         expect(coordinator.getSnapshot().canUndo).toBe(false);
-        expect(pushOps).toHaveBeenCalledOnce();
+        expect(pushUpdates).toHaveBeenCalledOnce();
         expect(await getUnpushedOps(vaultId)).toEqual([]);
-        const pushed = pushOps.mock.calls[0][0].ops;
+        const pushed = pushUpdates.mock.calls[0][0].ops;
         expect(pushed.length).toBeGreaterThan(0);
         expect(
             pushed.every((operation) => !operation.encryptedData.includes("Source plaintext"))

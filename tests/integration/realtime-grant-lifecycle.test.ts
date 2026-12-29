@@ -161,7 +161,7 @@ describe("realtime grant minting", () => {
             sub: grantId,
             role: "authenticated",
             vault_id: vaultId,
-            realtime_table: "vault_ops",
+            realtime_table: "vault_updates",
             realtime_purpose: "sync",
             realtime_topic: `vault:${vaultId}:sync`,
             vault_role: "member"
@@ -173,8 +173,8 @@ describe("realtime grant minting", () => {
             .createCaller(createContext(memberHash))
             .authorize({ vaultId, purpose: "sync" });
 
-        expect(decodeClaims(credential.token).realtime_table).toBe("vault_ops");
-        expect(credential.token).not.toContain("vault_updates");
+        expect(decodeClaims(credential.token).realtime_table).toBe("vault_updates");
+        expect(credential.token).not.toContain("vault_updates_legacy");
     });
 
     it("keeps the token short-lived with a refresh lead inside its own lifetime", async () => {
@@ -429,7 +429,7 @@ describe("realtime authorization input validation", () => {
         await expect(
             realtimeRouter
                 .createCaller(createContext(memberHash))
-                .authorize({ vaultId: "'; DROP TABLE vault_ops; --", purpose: "sync" })
+                .authorize({ vaultId: "'; DROP TABLE vault_updates; --", purpose: "sync" })
         ).rejects.toMatchObject({ code: "BAD_REQUEST" });
         expect(mocks.rpc).not.toHaveBeenCalledWith("rotate_realtime_grant", expect.anything());
     });

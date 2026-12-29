@@ -19,7 +19,7 @@ import { installVisibilityControl, setDocumentVisibility } from "./helpers/visib
 
 /**
  * HS-015 recovery behaviour: after the live push is missed — because the tab was backgrounded, or
- * because the connection dropped — the client must converge on the durable `vault_ops` stream
+ * because the connection dropped — the client must converge on the durable `vault_updates` stream
  * without a reload, without leaking data it is not entitled to, and without stalling.
  *
  * Every assertion here is about CONVERGENCE OF STATE. No wall-clock latency is asserted anywhere.
@@ -58,7 +58,9 @@ async function becomesVisibleWithin(locator: Locator, timeout: number): Promise<
     }
 }
 
-test("a hidden receiver re-syncs missed vault_ops when it becomes visible", async ({ browser }) => {
+test("a hidden receiver re-syncs missed vault_updates when it becomes visible", async ({
+    browser
+}) => {
     test.setTimeout(120_000);
     const ownerContext = await browser.newContext({ baseURL: E2E_BASE_URL });
     const receiverContext = await browser.newContext({ baseURL: E2E_BASE_URL });
@@ -102,7 +104,7 @@ test("a hidden receiver re-syncs missed vault_ops when it becomes visible", asyn
             // Without this the test could pass on a push that was never actually withheld.
             await expect
                 .poll(() => suppression.suppressedCount(), {
-                    message: "the receiver's live vault_ops push was withheld",
+                    message: "the receiver's live vault_updates push was withheld",
                     timeout: 20_000
                 })
                 .toBeGreaterThan(0);

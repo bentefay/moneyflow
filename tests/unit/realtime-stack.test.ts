@@ -302,10 +302,10 @@ describe("fixture SQL fails loudly and owns exactly its own rows", () => {
             helpers.cleanUpVaultFixtures([VAULT_ID]);
 
             const statement = emittedSql();
-            // `vault_ops` references `vaults` with ON DELETE RESTRICT: leaving it out is what made
+            // `vault_updates` references `vaults` with ON DELETE RESTRICT: leaving it out is what made
             // the whole cleanup fail, silently, for every run before this.
-            expect(statement.indexOf("public.vault_ops")).toBeGreaterThan(-1);
-            expect(statement.indexOf("public.vault_ops")).toBeLessThan(
+            expect(statement.indexOf("public.vault_updates")).toBeGreaterThan(-1);
+            expect(statement.indexOf("public.vault_updates")).toBeLessThan(
                 statement.indexOf("public.vaults WHERE id")
             );
             expect(statement).toContain(VAULT_ID);
@@ -410,10 +410,10 @@ describe("cleanup owns exactly the vault ids it was handed", () => {
             const statement = emittedSql();
             const tables = [
                 "public.realtime_grants",
-                "public.vault_op_ranges",
+                "public.vault_update_ranges",
                 "public.vault_snapshot_versions",
                 "public.vault_peers",
-                "public.vault_ops",
+                "public.vault_updates",
                 "public.vault_updates_legacy",
                 "public.vault_snapshots",
                 "public.vault_invites",

@@ -4,7 +4,7 @@ CREATE OR REPLACE FUNCTION public.reject_vault_op_mutation()
   SET search_path TO ''
   AS $function$
 BEGIN
-    RAISE EXCEPTION 'vault_ops is append-only';
+    RAISE EXCEPTION 'vault_updates is append-only';
 END;
 $function$;
 

@@ -35,7 +35,7 @@ import {
     hasUnpushedOps,
     loadLocalSnapshot,
     markOpsPushed,
-    type LocalOp,
+    type LocalUpdate,
     replacePendingCiphertext,
     saveLocalSnapshot
 } from "./persistence";
@@ -156,7 +156,7 @@ export interface SyncManagerOptions {
                     OperationPage | { type: "use_snapshot"; snapshotVersionVector: string }
                 >;
             };
-            pushOps: {
+            pushUpdates: {
                 mutate: (input: {
                     vaultId: string;
                     keyVersion: number;
@@ -1032,8 +1032,8 @@ export class SyncManager {
         throw new UnreadableVaultData("Vault data could not be authenticated");
     }
 
-    private async migratePendingOps(ops: LocalOp[]): Promise<LocalOp[]> {
-        const current: LocalOp[] = [];
+    private async migratePendingOps(ops: LocalUpdate[]): Promise<LocalUpdate[]> {
+        const current: LocalUpdate[] = [];
         for (const op of ops) {
             const version = op.key_version ?? 1;
             if (version === this.keyVersion) {
@@ -1333,7 +1333,7 @@ export class SyncManager {
             }
 
             this.setSyncState("saving");
-            await this.trpc.sync.pushOps.mutate({
+            await this.trpc.sync.pushUpdates.mutate({
                 keyVersion: this.keyVersion,
                 vaultId: this.vaultId,
                 ops: unpushedOps

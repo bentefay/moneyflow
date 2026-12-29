@@ -12,7 +12,7 @@ BEGIN
     END IF;
     RETURN QUERY
     SELECT count(*), coalesce(sum(octet_length(o.encrypted_data)), 0)
-    FROM public.vault_ops o WHERE o.vault_id = p_vault_id;
+    FROM public.vault_updates o WHERE o.vault_id = p_vault_id;
 END;
 $function$;
 REVOKE ALL ON FUNCTION public.read_sync_totals(text,uuid,uuid) FROM PUBLIC, anon, authenticated;

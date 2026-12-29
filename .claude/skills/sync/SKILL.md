@@ -19,8 +19,8 @@ description:
 - Export the complete initialized Loro document as an update from the empty version. Commit this
   encrypted operation, the vault and its owner atomically through create_vault_with_genesis.
   Snapshot caching happens after the commit and is optional.
-- Only replay a complete log when its recorded first operation is present in the same vault.
-  Installing the range index requires an empty operation log. Never clear data automatically.
+- Only replay a complete log when its recorded first operation is present in the same vault. Install
+  the consolidated baseline on a fresh database. Never clear data automatically.
 - Reject unresolved dependencies and preserve encrypted pending edits throughout recovery. Keep
   normal synchronization selective and snapshots replaceable.
 
@@ -47,8 +47,10 @@ description:
 - Before encrypting each update, extract its partial start and end vectors with
   `decodeImportBlobMeta`. Preserve decimal peer IDs as strings. Keep ranges through retries and
   re-encryption. A document clock can include peers that did not contribute to this payload.
-- A `vault_ops` row is one encrypted Loro update. Loro may merge successive commits into a single
-  change even when local update subscriptions emit separate payloads.
+- Keep `LocalUpdate` records in the existing IndexedDB `ops` store. Send pending batches through
+  `sync.pushUpdates`. The server indexes their exclusive counter ranges in `vault_update_ranges`.
+- A `vault_updates` row is one encrypted Loro update. Loro may merge successive commits into a
+  single change even when local update subscriptions emit separate payloads.
 - `read_missing_ops` selects a payload once if any exclusive end exceeds the requester’s counter for
   that peer. An unknown peer starts at zero. An uncertain request clock requires full replay. Use
   timestamp and ID only to page this result. Never persist them as a sync checkpoint.
@@ -92,7 +94,7 @@ in one IndexedDB transaction before sending. Retry those bytes unchanged.
 
 - loro-mirror auto-commits on `setState()` - no manual debouncing
 - `subscribeLocalUpdates` fires after each commit with binary update
-- Snapshot refresh: ops > 1000 OR bytes > 1MB (not time-based)
+- Snapshot refresh at 500 encrypted updates or 5 MiB of encoded changes
 
 ## Conflict Resolution
 

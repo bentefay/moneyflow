@@ -193,13 +193,18 @@ export const inspectMigrations = async (request: InfrastructureRequest): Promise
             })
         );
         const isLegacy = canReadLegacyCounts(catalog.data);
+        const updateTable = catalog.data.some(
+            (row) => row.category === "table" && row.identity === "vault_update_ranges"
+        )
+            ? "vault_updates"
+            : "vault_ops";
         const modernCountsQuery = `SELECT
           (SELECT count(*) FROM public.user_data) AS identities,
           0 AS nonempty_legacy_user_blobs, 0 AS legacy_user_blob_bytes,
           (SELECT count(*) FROM public.vaults) AS vaults,
           (SELECT count(*) FROM public.vault_memberships) AS memberships,
           (SELECT count(*) FROM public.vault_invites) AS invites,
-          (SELECT count(*) FROM public.vault_ops) AS ops,
+          (SELECT count(*) FROM public.${updateTable}) AS ops,
           (SELECT count(*) FROM public.vault_updates_legacy) AS legacy_updates,
           (SELECT count(*) FROM public.vault_snapshots) AS snapshots,
           0 AS deterministic_fallback_collisions;`;

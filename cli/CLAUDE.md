@@ -33,7 +33,7 @@ run infra inspect-vault-metadata # read-only sanitized metadata for all active M
 run infra inspect-domains # read-only moneytag.me ownership, routing records and project attachment
 run infra inspect-release # read-only Vercel production deployment SHA/status and migration history
 run infra inspect-migrations # read-only Supabase schema fingerprints and aggregate counts
-run infra reset-migrations # explicitly authorized destructive reset to reviewed001; no seeds
+run infra reset-migrations # explicitly authorized destructive reset to the reviewed baseline; no seeds
 ```
 
 `run` is on `PATH` through the flake's `shellHook`, which direnv loads. Outside the dev shell, call
@@ -47,8 +47,8 @@ Pulumi operations need only read access. Neither operation uses 1Password deskto
 allowlisted metadata, never environment-variable values or API response bodies on failure.
 
 `infra inspect-migrations` uses the Management API read-only SQL endpoint with fixed queries. It
-emits schema fingerprints and counts only, never row values, for the historical005 layout or
-current001 baseline. It does not apply migrations or repair history.
+emits schema fingerprints and counts only, never row values, for the historical005 layout or current
+baseline. It does not apply migrations or repair history.
 
 Credential requests accept `--request-id`, `--requester`, and `--reason` **before** the forwarded
 command, for example:
@@ -125,11 +125,11 @@ not repeated here; bump them in the root `package.json`.
 
 `infra reset-migrations` is the explicitly authorized destructive replacement for historical
 reconciliation. It uses the absolute repository CLI at verified version3.8.0, pins the reviewed
-baseline SHA256, resets only the validated production pooler target without seeds, and verifies
-history001 plus application catalog/RLS/ACL/publication fingerprints before reporting success. The
-temporary001 prepends creation of extension namespaces removed by remote reset. Disable automatic
-production deployment before execution; every agent credential request still requires coordinator
-announcement and acknowledgement.
+baseline SHA256, resets only the validated production pooler target without seeds, and verifies one
+20261229123055 history entry plus application catalog/RLS/ACL/publication fingerprints before
+reporting success. The temporary baseline prepends creation of extension namespaces removed by
+remote reset. Disable automatic production deployment before execution; every agent credential
+request still requires coordinator announcement and acknowledgement.
 
 `infra annotate-secrets` also updates the four audited nonsecret Text token-name labels from
 `moneyflow-pulumi` to `moneytag-pulumi`. This changes stored labels only, not provider token names

@@ -407,13 +407,15 @@ describe("indexed sync pagination", () => {
             ranges: [{ peerId: "2", start: 3, end: 8 }]
         };
         const input = { vaultId, ops: [op] };
-        const { caller } = await signedContext("sync.pushOps", input);
+        const { caller } = await signedContext("sync.pushUpdates", input);
         const auth = rpc.getMockImplementation();
         rpc.mockImplementation((name: string, args: unknown) =>
             name === "append_vault_ops" ? { data: [otherVault], error: null } : auth?.(name, args)
         );
         mockSyncReads(() => null);
-        await expect(caller.sync.pushOps(input)).resolves.toEqual({ insertedIds: [otherVault] });
+        await expect(caller.sync.pushUpdates(input)).resolves.toEqual({
+            insertedIds: [otherVault]
+        });
         expect(rpc).toHaveBeenCalledWith(
             "append_vault_ops",
             expect.objectContaining({

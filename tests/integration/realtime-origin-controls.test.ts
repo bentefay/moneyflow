@@ -78,7 +78,7 @@ function candidateVaultOpsUrl(ownVaultId: string, deniedVaultId: string): string
         vault_id: `in.(${ownVaultId},${deniedVaultId})`,
         select: "id,vault_id"
     });
-    return restUrl(`vault_ops?${query.toString()}`);
+    return restUrl(`vault_updates?${query.toString()}`);
 }
 
 interface VaultOperationRow {
@@ -98,10 +98,10 @@ function isVaultOperationRow(value: unknown): value is VaultOperationRow {
 }
 
 type FixtureTable =
-    | "vault_op_ranges"
+    | "vault_update_ranges"
     | "vault_peers"
     | "vault_snapshot_versions"
-    | "vault_ops"
+    | "vault_updates"
     | "realtime_grants"
     | "vault_memberships"
     | "vaults";
@@ -117,7 +117,7 @@ function fixtureRowCount(table: FixtureTable, fixtureVaultId: string): number {
 function operationFixtureExists(operationId: string, fixtureVaultId: string): boolean {
     return (
         runSql(
-            `SELECT count(*) FROM public.vault_ops
+            `SELECT count(*) FROM public.vault_updates
              WHERE id = '${operationId}'::uuid AND vault_id = '${fixtureVaultId}'::uuid;`
         ).trim() === "1"
     );
@@ -181,7 +181,7 @@ describe("CORS does not gate the websocket upgrade", () => {
 
 describe("the HTTP surface is CORS-permissive, so origin cannot be the boundary", () => {
     it("answers a preflight from a hostile origin with a wildcard allow-origin", async () => {
-        const preflight = await fetch(restUrl("vault_ops?select=id"), {
+        const preflight = await fetch(restUrl("vault_updates?select=id"), {
             method: "OPTIONS",
             headers: {
                 Origin: HOSTILE_ORIGIN,
@@ -195,7 +195,7 @@ describe("the HTTP surface is CORS-permissive, so origin cannot be the boundary"
 
     it("rejects the publishable key alone despite that permissive CORS response", async () => {
         // Publishable keys are not JWTs and belong only in the apikey header, never as a bearer.
-        const response = await fetch(restUrl("vault_ops?select=id"), {
+        const response = await fetch(restUrl("vault_updates?select=id"), {
             headers: { apikey: stack.publishableKey, Origin: HOSTILE_ORIGIN }
         });
 
@@ -216,11 +216,11 @@ describe("a realtime grant confers exactly its own vault, from any origin", () =
         expect(operationFixtureExists(ownOperationId, vaultId)).toBe(true);
         expect(operationFixtureExists(foreignOperationId, foreignVaultId)).toBe(true);
 
-        const ownVault = await fetch(restUrl(`vault_ops?vault_id=eq.${vaultId}&select=id`), {
+        const ownVault = await fetch(restUrl(`vault_updates?vault_id=eq.${vaultId}&select=id`), {
             headers: authorizedHeaders(token)
         });
         const foreignVault = await fetch(
-            restUrl(`vault_ops?vault_id=eq.${foreignVaultId}&select=id`),
+            restUrl(`vault_updates?vault_id=eq.${foreignVaultId}&select=id`),
             { headers: authorizedHeaders(token) }
         );
         const candidateVaults = await fetch(candidateVaultOpsUrl(vaultId, foreignVaultId), {
@@ -283,8 +283,10 @@ describe("a realtime grant confers exactly its own vault, from any origin", () =
 
         // Order A: this vault enumerates while the neighbour reads and rotates concurrently.
         const [unfiltered, neighbourUnfiltered] = await Promise.all([
-            fetch(restUrl("vault_ops?select=id,vault_id"), { headers: authorizedHeaders(token) }),
-            fetch(restUrl("vault_ops?select=id,vault_id"), {
+            fetch(restUrl("vault_updates?select=id,vault_id"), {
+                headers: authorizedHeaders(token)
+            }),
+            fetch(restUrl("vault_updates?select=id,vault_id"), {
                 headers: authorizedHeaders(neighbourToken)
             })
         ]);
@@ -309,7 +311,7 @@ describe("a realtime grant confers exactly its own vault, from any origin", () =
         expect(revokeGrant(neighbourHash, neighbourVaultId, rotated.grantId)).toBe(true);
         cleanUpVaultFixtures([neighbourVaultId]);
         createdVaultIds.splice(createdVaultIds.indexOf(neighbourVaultId), 1);
-        // Cleanup is asserted, not assumed: `vault_ops` holds a RESTRICT foreign key back to
+        // Cleanup is asserted, not assumed: `vault_updates` holds a RESTRICT foreign key back to
         // `vaults`, so an incomplete delete used to leave the whole fixture behind silently.
         expect(countVaultFixtureRows([neighbourVaultId])).toEqual({
             vaults: 0,
@@ -323,7 +325,7 @@ describe("a realtime grant confers exactly its own vault, from any origin", () =
         // Deleting an already-deleted fixture is a no-op rather than an error.
         cleanUpVaultFixtures([neighbourVaultId]);
 
-        const afterNeighbourCleanup = await fetch(restUrl("vault_ops?select=id,vault_id"), {
+        const afterNeighbourCleanup = await fetch(restUrl("vault_updates?select=id,vault_id"), {
             headers: authorizedHeaders(token)
         });
 
@@ -361,7 +363,7 @@ describe("a realtime grant confers exactly its own vault, from any origin", () =
             vaultRole: grant.vaultRole
         });
 
-        const spoofed = await fetch(restUrl("vault_ops"), {
+        const spoofed = await fetch(restUrl("vault_updates"), {
             method: "POST",
             headers: { ...authorizedHeaders(token), "Content-Type": "application/json" },
             body: JSON.stringify({
@@ -385,9 +387,9 @@ describe("realtime fixture cleanup", () => {
         appendVaultOp(cleanupVaultId, cleanupOwnerHash);
         rotateGrant(cleanupOwnerHash, cleanupVaultId);
 
-        expect(fixtureRowCount("vault_op_ranges", cleanupVaultId)).toBe(1);
+        expect(fixtureRowCount("vault_update_ranges", cleanupVaultId)).toBe(1);
         expect(fixtureRowCount("vault_peers", cleanupVaultId)).toBe(1);
-        expect(fixtureRowCount("vault_ops", cleanupVaultId)).toBeGreaterThan(0);
+        expect(fixtureRowCount("vault_updates", cleanupVaultId)).toBeGreaterThan(0);
         expect(fixtureRowCount("realtime_grants", cleanupVaultId)).toBeGreaterThan(0);
         expect(fixtureRowCount("vault_memberships", cleanupVaultId)).toBeGreaterThan(0);
         expect(fixtureRowCount("vaults", cleanupVaultId)).toBe(1);
@@ -395,8 +397,8 @@ describe("realtime fixture cleanup", () => {
         cleanUpVaultFixtures([cleanupVaultId]);
 
         for (const table of [
-            "vault_ops",
-            "vault_op_ranges",
+            "vault_updates",
+            "vault_update_ranges",
             "vault_peers",
             "vault_snapshot_versions",
             "realtime_grants",

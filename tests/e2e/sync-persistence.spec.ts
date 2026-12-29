@@ -92,7 +92,7 @@ test("a fresh device can edit during selective catch-up and sees both changes", 
     await createNewIdentity(page);
     await goToTags(page);
     const pushed = page.waitForResponse(
-        (response) => response.url().includes("sync.pushOps") && response.ok()
+        (response) => response.url().includes("sync.pushUpdates") && response.ok()
     );
     await createTag(page, { name: "BeforeCatchup" });
     await pushed;
@@ -141,7 +141,7 @@ for (const failure of ["missing", "damaged"] as const) {
             await createNewIdentity(page);
             await goToTags(page);
             const pushed = page.waitForResponse(
-                (response) => response.url().includes("sync.pushOps") && response.ok()
+                (response) => response.url().includes("sync.pushUpdates") && response.ok()
             );
             await createTag(page, { name: "LogRecovery" });
             await pushed;
@@ -181,7 +181,7 @@ test("an archived snapshot skips the initial operation when the latest cache is 
     const vaultId = await readActiveVaultId(page);
     const { pubkeyHash } = await readBrowserIdentity(page);
     const pushed = page.waitForResponse(
-        (response) => response.url().includes("sync.pushOps") && response.ok()
+        (response) => response.url().includes("sync.pushUpdates") && response.ok()
     );
     await createTag(page, { name: "AfterArchive" });
     await pushed;
