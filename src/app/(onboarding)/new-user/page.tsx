@@ -359,8 +359,8 @@ export default function NewUserPage() {
                                 onCheckedChange={(checked) => setIsConfirmed(checked === true)}
                             />
                             <Label htmlFor="confirm" className="cursor-pointer text-sm">
-                                I have saved down my recovery phrase and understand that losing it
-                                means losing access to my account.
+                                I have saved my recovery phrase and understand that losing it means
+                                losing access to my account.
                             </Label>
                         </div>
 
