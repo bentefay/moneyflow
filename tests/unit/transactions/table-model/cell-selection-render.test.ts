@@ -129,15 +129,13 @@ describe("selected markers from the row key", () => {
     const columnIds = ["checkbox", "date", "description", "account", "tags", "status"];
 
     it("projects only the current row's selected spans", () => {
-        expect(
-            transactionSelectedCellMarkersFromRowKey("-1:0-5|0:0-0|0:2-3|1:0-5", columnIds)
-        ).toEqual(new Set(["checkbox", "description", "account"]));
+        expect(transactionSelectedCellMarkersFromRowKey("0-0|2-3", columnIds)).toEqual(
+            new Set(["checkbox", "description", "account"])
+        );
     });
 
-    it("returns no markers when only neighbouring rows affect the outline", () => {
-        expect(transactionSelectedCellMarkersFromRowKey("-1:1-4|1:1-4", columnIds)).toEqual(
-            new Set()
-        );
+    it("returns no markers for an unselected row", () => {
+        expect(transactionSelectedCellMarkersFromRowKey("", columnIds)).toEqual(new Set());
     });
 });
 

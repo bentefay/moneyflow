@@ -34,6 +34,9 @@ setState((state) => ({
 - `undefined` deletedAt means "not deleted" (falsy check: `if (!entity.deletedAt)`)
 - Use `crypto.randomUUID()` for IDs, `Temporal.Now.instant()` for timestamps
 
+- Keep the inspector rule population lazy and scoped to the vault provider. Its inputs are the
+  transaction tree and description aliases. Other vault edits should reuse the projection.
+
 ## Rich Domain Types (via `rich-schema.ts` transforms)
 
 Schema fields use `richSchema.*` helpers that apply bidirectional transforms between CRDT primitives

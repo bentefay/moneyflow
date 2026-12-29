@@ -19,8 +19,10 @@ import { throttle } from "lodash-es";
 import { decodeImportBlobMeta, LoroDoc } from "loro-crdt";
 
 import { repairHydratedVaultDocument } from "@/lib/crdt/mirror";
+import { affectsAliasReferences } from "@/lib/crdt/remote-updates";
 import {
     createEncryptedShallowSnapshot,
+    bytesToBase64,
     decryptUpdate,
     loadEncryptedSnapshot
 } from "@/lib/crdt/snapshot";
@@ -50,7 +52,6 @@ const SNAPSHOT_BYTE_THRESHOLD = 5 * 1024 * 1024;
 /** Server sync throttle interval (ms) */
 const SERVER_SYNC_THROTTLE_MS = 2000;
 const LOCAL_CACHE_GRACE_MS = 250;
-const BASE64_BYTE_CHUNK_SIZE = 0x8000;
 
 class UnreadableVaultData extends Error {}
 class TrimmedHistory extends Error {
@@ -71,44 +72,6 @@ interface OperationPage {
     type: "ops";
     hasGenesis?: boolean;
     ops: Array<{ id: string; encryptedData: string }>;
-}
-
-function encodeBytesAsBase64(bytes: Uint8Array): string {
-    const chunks: string[] = [];
-    for (let offset = 0; offset < bytes.length; offset += BASE64_BYTE_CHUNK_SIZE) {
-        chunks.push(
-            String.fromCharCode(...bytes.subarray(offset, offset + BASE64_BYTE_CHUNK_SIZE))
-        );
-    }
-    return btoa(chunks.join(""));
-}
-
-function projectTransactionAliasReferences(value: unknown): unknown {
-    if (Array.isArray(value)) return value.map(projectTransactionAliasReferences);
-    if (typeof value !== "object" || value == null) return undefined;
-
-    const projected = Object.entries(value)
-        .sort(([left], [right]) => left.localeCompare(right))
-        .flatMap(([key, entry]): Array<[string, unknown]> => {
-            if (key === "id" || key === "descriptionAliasId" || key === "deletedAt") {
-                return [[key, entry]];
-            }
-            const child = projectTransactionAliasReferences(entry);
-            return child == null ? [] : [[key, child]];
-        });
-    return projected.length === 0 ? undefined : Object.fromEntries(projected);
-}
-
-function hasAliasInvariantChange(live: LoroDoc, staged: LoroDoc): boolean {
-    const liveAliases = JSON.stringify(live.getMap("descriptionAliases").toJSON());
-    const stagedAliases = JSON.stringify(staged.getMap("descriptionAliases").toJSON());
-    if (liveAliases !== stagedAliases) return true;
-
-    const liveReferences = projectTransactionAliasReferences(live.getMap("transactions").toJSON());
-    const stagedReferences = projectTransactionAliasReferences(
-        staged.getMap("transactions").toJSON()
-    );
-    return JSON.stringify(liveReferences) !== JSON.stringify(stagedReferences);
 }
 
 /**
@@ -631,7 +594,7 @@ export class SyncManager {
     private async encryptUpdate(update: Uint8Array): Promise<string> {
         const { encryptForStorage } = await import("@/lib/crypto/encryption");
         const encrypted = await encryptForStorage(update, this.vaultKey);
-        return encodeBytesAsBase64(encrypted);
+        return bytesToBase64(encrypted);
     }
 
     /**
@@ -639,7 +602,7 @@ export class SyncManager {
      */
     private getVersionVectorString(): string {
         const versionBytes = getVersionEncoded(this.doc);
-        return encodeBytesAsBase64(versionBytes);
+        return bytesToBase64(versionBytes);
     }
 
     /**
@@ -881,7 +844,7 @@ export class SyncManager {
                     const missing = await this.readUntilDisconnect(
                         this.trpc.sync.getUpdates.query({
                             vaultId: this.vaultId,
-                            versionVector: encodeBytesAsBase64(getVersionEncoded(candidate)),
+                            versionVector: bytesToBase64(getVersionEncoded(candidate)),
                             hasUnpushed: true
                         })
                     );
@@ -1157,7 +1120,10 @@ export class SyncManager {
             const liveVersion = this.doc.version();
             let repairUpdate: Uint8Array | undefined;
             const remoteVersion = staged.version();
-            if (hasAliasInvariantChange(this.doc, staged) && repairHydratedVaultDocument(staged)) {
+            if (
+                affectsAliasReferences(staged, this.doc.frontiers()) &&
+                repairHydratedVaultDocument(staged)
+            ) {
                 repairUpdate = staged.export({ mode: "update", from: remoteVersion });
             }
             const canonicalUpdate = staged.export({ mode: "update", from: liveVersion });

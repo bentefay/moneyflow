@@ -55,7 +55,7 @@ export function transactionCellSelectionRowKey(
     const parts: string[] = [];
     for (const bound of bounds) {
         if (displayRowIndex < bound.minRowIndex || displayRowIndex > bound.maxRowIndex) continue;
-        parts.push(`0:${String(bound.minColumnIndex)}-${String(bound.maxColumnIndex)}`);
+        parts.push(`${String(bound.minColumnIndex)}-${String(bound.maxColumnIndex)}`);
     }
     // The latest range's anchor is the active cell: where typing goes and the arrows move from.
     const latest = table.atoms.cellSelection?.get().at(-1);
@@ -91,7 +91,7 @@ export function transactionSelectedCellMarkersFromRowKey(
 ): ReadonlySet<string> {
     const markers = new Set<string>();
     for (const part of rowKey.split("|")) {
-        const currentRowSpan = /^0:(\d+)-(\d+)$/.exec(part);
+        const currentRowSpan = /^(\d+)-(\d+)$/.exec(part);
         if (currentRowSpan == null) continue;
         const minimum = Number(currentRowSpan[1]);
         const maximum = Number(currentRowSpan[2]);

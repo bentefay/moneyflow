@@ -1,3 +1,5 @@
+import { randomBytes } from "node:crypto";
+
 import { LoroDoc, LoroMap } from "loro-crdt";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import "fake-indexeddb/auto";
@@ -8,12 +10,17 @@ import {
     createDescriptionAlias,
     removeAllDescriptionAliases
 } from "@/lib/crdt/description-aliases";
+import * as mirror from "@/lib/crdt/mirror";
 import { createVaultMirror, createVaultMirrorFromSnapshot } from "@/lib/crdt/mirror";
+import { findTransaction } from "@/lib/crdt/queries";
 import type { VaultState } from "@/lib/crdt/schema";
 import { createEncryptedUpdate, decryptUpdate } from "@/lib/crdt/snapshot";
 import { VaultUndoCoordinator } from "@/lib/crdt/undo";
 import { SyncManager, type SyncManagerOptions } from "@/lib/sync/manager";
 import { closeDB, getAllOps, getUnpushedOps } from "@/lib/sync/persistence";
+import { asPercentage } from "@/types";
+
+import { buildRuleEngineFixture } from "./helpers/rule-engine-fixture";
 
 const realtime = vi.hoisted(() => {
     interface RemotePayload {
@@ -73,6 +80,150 @@ afterEach(async () => {
 });
 
 describe("production vault hydration alias repair", () => {
+    it("replays unrelated encrypted operations without serializing the transaction tree", async () => {
+        const doc = new LoroDoc();
+        const key = new Uint8Array(32);
+        doc.getMap("metadata").set("initialized", true);
+        const remote = doc.fork();
+        remote.getMap("preferences").set("theme", "dark");
+        const update = await createEncryptedUpdate(remote, key, 0, doc.version());
+        const trpc = createTrpc({ mutate: async () => ({ insertedIds: [] }) });
+        trpc.sync.getUpdates.query = async () => ({
+            type: "ops",
+            ops: [{ id: "preferences", encryptedData: update.encryptedData }]
+        });
+        const manager = new SyncManager({
+            vaultId: uniqueVaultId("preferences"),
+            pubkeyHash: "provider-user",
+            vaultKey: key,
+            doc,
+            trpc
+        });
+        const serialize = vi.spyOn(LoroMap.prototype, "toJSON");
+        try {
+            await manager.initialize();
+            expect(doc.getMap("preferences").get("theme")).toBe("dark");
+            expect(serialize).not.toHaveBeenCalled();
+        } finally {
+            serialize.mockRestore();
+            await manager.disconnect();
+        }
+    });
+
+    it("publishes remote tag and allocation edits without repairing unrelated aliases", async () => {
+        const { vault, sampleLocation } = buildRuleEngineFixture(1, 0);
+        const key = new Uint8Array(32);
+        vault.mirror.setState((state: VaultState) => {
+            const transaction = findTransaction(state.transactions, sampleLocation);
+            if (transaction) transaction.allocations["person"] = asPercentage(100);
+        });
+        const peer = createVaultMirrorFromSnapshot(vault.doc.export({ mode: "snapshot" }));
+        const before = peer.doc.version();
+        peer.mirror.setState((state: VaultState) => {
+            const transaction = findTransaction(state.transactions, sampleLocation);
+            if (transaction) {
+                transaction.tagIds.push("new-tag");
+                delete transaction.allocations["person"];
+            }
+        });
+        const { encryptedData } = await createEncryptedUpdate(peer.doc, key, 0, before);
+        const manager = new SyncManager({
+            vaultId: uniqueVaultId("tags"),
+            pubkeyHash: "provider-user",
+            vaultKey: key,
+            doc: vault.doc,
+            trpc: createTrpc({ mutate: async () => ({ insertedIds: [] }) })
+        });
+        await manager.initialize();
+        const repair = vi.spyOn(mirror, "repairHydratedVaultDocument");
+        try {
+            await realtime.emit({
+                id: "tags",
+                encryptedData,
+                authorPubkeyHash: "peer",
+                createdAt: "2026-07-20T00:00:00Z"
+            });
+            const transaction = findTransaction(
+                vault.mirror.getState().transactions,
+                sampleLocation
+            );
+            expect(transaction?.tagIds).toContain("new-tag");
+            expect(transaction?.allocations).toEqual({});
+            expect(repair).not.toHaveBeenCalled();
+        } finally {
+            repair.mockRestore();
+            await manager.disconnect();
+            vault.mirror.dispose();
+            peer.mirror.dispose();
+        }
+    });
+
+    it.each([
+        { scenario: "valid history", errors: 0, imports: 1, notifications: 1 },
+        { scenario: "large history", errors: 0, imports: 1, notifications: 1 },
+        { scenario: "corrupt operation", errors: 1, imports: 0, notifications: 0 },
+        { scenario: "publication failure", errors: 1, imports: 1, notifications: 0 }
+    ])("hydrates history with $scenario", async ({ scenario, errors, imports, notifications }) => {
+        const doc = new LoroDoc();
+        doc.getMap("metadata").set("initialized", true);
+        const remote = doc.fork();
+        const key = new Uint8Array(32);
+        const ops: Array<{ id: string; encryptedData: string }> = [];
+        for (const id of ["first", "second"]) {
+            const before = remote.version();
+            // A large pull still publishes atomically.
+            if (scenario === "large history" && id === "first") {
+                remote.getMap("payload").set(id, new Uint8Array(randomBytes(4 * 1024 * 1024)));
+            }
+            remote.getMap("preferences").set(id, true);
+            const { encryptedData } = await createEncryptedUpdate(remote, key, 0, before);
+            ops.push({ id, encryptedData });
+        }
+        if (scenario === "corrupt operation")
+            ops.splice(1, 0, { id: "broken", encryptedData: "AA==" });
+        const trpc = createTrpc({ mutate: async () => ({ insertedIds: [] }) });
+        let initial = true;
+        trpc.sync.getUpdates.query = async () => {
+            const history = initial ? ops : [];
+            initial = false;
+            return { type: "ops", ops: history };
+        };
+        const onError = vi.fn();
+        const onRemoteUpdate = vi.fn();
+        const manager = new SyncManager({
+            vaultId: uniqueVaultId("history"),
+            pubkeyHash: "provider-user",
+            vaultKey: key,
+            doc,
+            trpc,
+            onError,
+            onRemoteUpdate
+        });
+        const publish = vi.spyOn(doc, "import");
+        if (scenario === "publication failure") {
+            const importUpdate = LoroDoc.prototype.import.bind(doc);
+            publish.mockImplementationOnce((update) => {
+                importUpdate(update);
+                throw new Error("Failure after live publication");
+            });
+        }
+        const log = vi.spyOn(console, "error").mockImplementation(() => undefined);
+        try {
+            if (errors) await expect(manager.initialize()).rejects.toThrow();
+            else await manager.initialize();
+            expect(doc.getMap("preferences").toJSON()).toEqual(
+                imports ? { first: true, second: true } : {}
+            );
+            expect(onError).toHaveBeenCalledTimes(errors);
+            expect(publish).toHaveBeenCalledTimes(imports);
+            expect(onRemoteUpdate).toHaveBeenCalledTimes(notifications);
+        } finally {
+            publish.mockRestore();
+            log.mockRestore();
+            await manager.disconnect();
+        }
+    });
+
     it("awaits the real encrypted local queue before initial push and convergent reopen", async () => {
         const source = createVaultMirror();
         source.mirror.setState((state: VaultState) => {
