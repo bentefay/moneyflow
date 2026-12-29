@@ -374,6 +374,128 @@ describe("reapplyFieldRule", () => {
     });
 });
 
+describe("grouping settled cell edits", () => {
+    const alias: FieldRuleEdit = {
+        field: "descriptionAlias",
+        edit: { value: { aliasId: "coffee" }, added: [], removed: [] }
+    };
+    const tags: FieldRuleEdit = {
+        field: "tags",
+        edit: { value: { mode: "add", tagIds: ["work"] }, added: ["work"], removed: [] }
+    };
+
+    function record(vault: Vault, edit: FieldRuleEdit) {
+        act(vault, (state) =>
+            createFieldRuleFromEdit(state, {
+                id: edit.field,
+                transactionId: "B",
+                descriptionText: TEXT,
+                createdAtEpochMs: 10,
+                ...edit
+            })
+        );
+    }
+    function settle(
+        vault: Vault,
+        edit: FieldRuleEdit,
+        choice: RuleReach["kind"],
+        pending?: string
+    ) {
+        act(vault, (state) =>
+            applyPendingFieldRule(state, {
+                ruleId: edit.field,
+                transactionId: "B",
+                choice,
+                edit,
+                deletedAtEpochMs: 20,
+                retainedRuleIds: new Set(pending == null ? [edit.field] : [edit.field, pending])
+            })
+        );
+    }
+
+    for (const choice of ["transactions", "from", "all"] as const) {
+        it.each([
+            [tags, alias],
+            [alias, tags]
+        ] as const)(
+            `groups compatible ${choice} edits in either order: %j first`,
+            (first, second) => {
+                const vault = vaultWithRows();
+                act(vault, (state) =>
+                    createDescriptionAlias(state, { aliasId: "coffee", name: "Coffee" })
+                );
+                record(vault, first);
+                record(vault, second);
+                settle(vault, first, choice, second.field);
+                expect(readActiveFieldRules(vault.mirror.getState())).toHaveLength(2);
+                settle(vault, second, choice);
+                const rules = readActiveFieldRules(vault.mirror.getState());
+                expect(rules).toHaveLength(1);
+                expect(rules[0]).toMatchObject({
+                    id: first.field,
+                    reach: { kind: choice },
+                    outputs: { descriptionAlias: alias.edit.value, tags: tags.edit.value }
+                });
+                expect(tagsOf(vault, "A")).toEqual(choice === "all" ? ["work"] : []);
+                expect(tagsOf(vault, "C")).toEqual(choice === "transactions" ? [] : ["work"]);
+            }
+        );
+    }
+
+    it.each([
+        { reach: only("B") },
+        { reach: { kind: "from", date: JUL_2 } },
+        { reach: { kind: "from", date: JUL_25 }, accountId: ACCOUNT_A },
+        { reach: { kind: "from", date: JUL_25 }, amount: asMinorUnits(-450) }
+    ] as const)("leaves a different reach or condition separate: %j", (conditions) => {
+        const vault = vaultWithRows();
+        act(vault, (state) =>
+            createFieldRule(state, {
+                id: "alias",
+                descriptionText: TEXT,
+                ...conditions,
+                outputs: { descriptionAlias: alias.edit.value },
+                createdAtEpochMs: 1
+            })
+        );
+        record(vault, tags);
+        settle(vault, tags, "from");
+        expect(activeRule(vault, "alias")?.outputs.tags).toBeUndefined();
+        expect(activeRule(vault, "tags")?.reach).toEqual({ kind: "from", date: JUL_25 });
+    });
+
+    it("replacing a tag exception preserves its grouped description", () => {
+        const vault = vaultWithRows();
+        act(vault, (state) =>
+            createFieldRule(state, {
+                id: "exception",
+                descriptionText: TEXT,
+                reach: only("C"),
+                createdAtEpochMs: 1,
+                outputs: {
+                    descriptionAlias: alias.edit.value,
+                    tags: { mode: "add", tagIds: ["personal"] }
+                }
+            })
+        );
+        record(vault, tags);
+        act(vault, (state) =>
+            applyPendingFieldRule(state, {
+                ruleId: "tags",
+                transactionId: "B",
+                choice: "all",
+                edit: tags,
+                replaceExceptions: true,
+                deletedAtEpochMs: 20
+            })
+        );
+        expect(activeRule(vault, "exception")?.outputs).toEqual({
+            descriptionAlias: alias.edit.value
+        });
+        expect(tagsOf(vault, "C")).toEqual(["work"]);
+    });
+});
+
 describe("createFieldRuleFromEdit", () => {
     it("reads rows and rules created earlier in the same mirror action", () => {
         const vault = vaultWithRows();

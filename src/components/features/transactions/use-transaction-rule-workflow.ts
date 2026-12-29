@@ -96,6 +96,7 @@ export interface TransactionRuleWorkflow {
     readonly remove: () => boolean;
     /** Split `field` into a new rule with the same conditions. True when both were written. */
     readonly split: (field: RuleField) => boolean;
+    readonly combine: (field: RuleField, hostId: string) => boolean;
     /** Apply every winning rule to this one transaction, without linking it to any rule. */
     readonly applyThis: () => void;
 }
@@ -113,7 +114,7 @@ export function useTransactionRuleWorkflow(params: {
     const options = useRuleEditorOptions();
     const currencyCode = useTransactionCurrencyCode(accountId);
     const { remembered, remember } = useRememberedRuleChoice();
-    const { remove, split } = useFieldRuleActions();
+    const { remove, split, moveOutput } = useFieldRuleActions();
     const { setReach, reapply } = useFieldRuleReachActions();
     const applyToTransaction = useApplyFieldRulesToTransaction();
 
@@ -248,6 +249,20 @@ export function useTransactionRuleWorkflow(params: {
             : undefined,
         remove: removeRule,
         split: splitRule,
+        combine: (field, hostId) => {
+            const result = moveOutput({
+                sourceId: rule.id,
+                hostId,
+                field,
+                deletedAtEpochMs: Date.now()
+            });
+            if (!result.ok) {
+                setErrors(mutationErrorToFieldErrors(result.error));
+                return false;
+            }
+            resetDraft();
+            return true;
+        },
         applyThis
     };
 }

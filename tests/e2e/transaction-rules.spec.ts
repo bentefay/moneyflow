@@ -10,6 +10,7 @@
 import { expect, type Page, test } from "@playwright/test";
 
 import {
+    activateTransactionEditor,
     addTagToRow,
     createNewIdentity,
     createTag,
@@ -90,6 +91,83 @@ async function importRows(
 }
 
 test.describe("Transaction rule inspector", () => {
+    test("matching cell edits group automatically and respect a subsequent split", async ({
+        page
+    }) => {
+        test.setTimeout(60_000);
+        await createNewIdentity(page);
+        await goToTags(page);
+        await createTag(page, { name: "Dining" });
+        await createTag(page, { name: "Work" });
+        await importRows(page, [
+            { date: "2026-07-01", description: DESCRIPTION },
+            { date: "2026-07-02", description: DESCRIPTION }
+        ]);
+
+        const rows = page.getByTestId("transaction-row");
+        const row = await stableTransactionRow(rows.first());
+        const other = await stableTransactionRow(rows.nth(1));
+        const inspector = await openTransactionInspector(page);
+        const descriptionRule = inspectorRuleCard(inspector, "descriptionAlias");
+        const applyAll = async (field: "descriptionAlias" | "tags") => {
+            const pending = inspector.getByTestId(`pending-reach-${field}`);
+            await pending.getByRole("radio", { name: "All matching" }).click();
+            await pending.getByRole("button", { name: "Apply now" }).click();
+            await expect(pending).toHaveCount(0, { timeout: 3_000 });
+        };
+
+        await test.step("rename the imported description and add a tag with the same reach", async () => {
+            const editor = await activateTransactionEditor(row, "description");
+            await editor.fill("Coffee");
+            await editor.press("Enter");
+            await transactionGridCell(row, "date").click();
+            await applyAll("descriptionAlias");
+            await expect(other.getByTestId("description-display")).toHaveText("Coffee");
+
+            await addTagToRow(page, row, "Dining");
+            await applyAll("tags");
+            await expectTransactionCellDisplay(other, "tags", "Dining");
+            await expect(inspectorRuleCards(inspector)).toHaveCount(1);
+            await expect(descriptionRule).toHaveAttribute(
+                "data-automation-field",
+                "descriptionAlias tags"
+            );
+        });
+
+        await test.step("split the tag action and keep it separate when editing tags again", async () => {
+            await descriptionRule
+                .getByRole("button", { name: "Split Tags into its own rule" })
+                .click();
+            await descriptionRule.getByRole("button", { name: "Confirm split" }).click();
+            await expect(inspectorRuleCards(inspector)).toHaveCount(2);
+
+            await addTagToRow(page, row, "Work");
+            await applyAll("tags");
+            await expectTransactionCellDisplay(other, "tags", "Work");
+            await expect(other.getByTestId("description-display")).toHaveText("Coffee");
+            await expect(inspectorRuleCards(inspector)).toHaveCount(2);
+            await expect(descriptionRule).toHaveAttribute(
+                "data-automation-field",
+                "descriptionAlias"
+            );
+            await expect(inspectorRuleCard(inspector, "tags")).toHaveAttribute(
+                "data-automation-field",
+                "tags"
+            );
+        });
+
+        await test.step("combine the two actions again without changing the rows", async () => {
+            await inspector.getByRole("button", { name: "Combine rules" }).click();
+            await expect(inspectorRuleCards(inspector)).toHaveCount(1);
+            await expect(descriptionRule).toHaveAttribute(
+                "data-automation-field",
+                "descriptionAlias tags"
+            );
+            await expectTransactionCellDisplay(other, "tags", "Work");
+            await expect(other.getByTestId("description-display")).toHaveText("Coffee");
+        });
+    });
+
     test("a grouped rule applies to matching rows and splits without changing them", async ({
         page
     }) => {

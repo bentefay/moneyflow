@@ -12,8 +12,8 @@
  *
  * {@link resolveRuleFoldOffer} is the same ladder retargeted to rule reach (`specs/017-rule-reach`
  * §3.1): an edit now always creates a one-row rule, and the question becomes which wider rule that
- * one-row rule could be folded into. {@link resolveRuleExtensionTarget} describes the historical
- * ownership contract. Pending edits choose their target by reach.
+ * one-row rule could be folded into. Once the user chooses a reach, pending edits use
+ * {@link resolveRuleExtensionTarget} only among settled rules with exactly that reach.
  */
 
 import { type RuleSource, rulesKeyedOnText } from "./rule-index";

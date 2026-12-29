@@ -18,6 +18,9 @@ import { buildRuleIndex } from "@/lib/domain/automation/rule-index";
 import {
     fieldAppliesToManual,
     ruleMatchesSubject,
+    rulePredicatesEqual,
+    ruleReachesEqual,
+    RULE_FIELDS,
     selectWinningRule
 } from "@/lib/domain/automation/rules";
 import {
@@ -192,21 +195,38 @@ function InspectorRuleCard(props: {
     const { fold } = useFieldRuleReachActions();
     const rows = useRulePopulation();
     const [foldError, setFoldError] = useState<string | null>(null);
+    const primary = primaryOutputField(rule.outputs);
+    const settled = props.rules.filter((other) => !props.retained.has(other.id));
     const offer = resolveRuleFoldOffer({
         oneRowRule: rule,
-        field: primaryOutputField(rule.outputs),
+        field: primary,
         subject: context.subject,
-        rules: props.rules.filter((other) => !props.retained.has(other.id))
+        rules: settled.filter((other) => !ruleReachesEqual(other.reach, rule.reach))
     });
-    const targets = !draftRuleContentEquals(workflow.draft, storedDraft)
-        ? []
-        : offer.kind === "fold-update"
-          ? [offer.owner]
-          : offer.kind === "fold-extend"
-            ? [offer.host]
-            : offer.kind === "ambiguous"
-              ? offer.candidates
-              : [];
+    // Split leaves one single-action rule. Offer each compatible pair once, on that card.
+    const sameScopeTargets =
+        ruleOutputFields(rule).length === 1
+            ? settled.filter(
+                  (other) =>
+                      rulePredicatesEqual(other, rule) &&
+                      ruleReachesEqual(other.reach, rule.reach) &&
+                      other.outputs[primary] == null &&
+                      (ruleOutputFields(other).length > 1 ||
+                          RULE_FIELDS.indexOf(primaryOutputField(other.outputs)) <
+                              RULE_FIELDS.indexOf(primary))
+              )
+            : [];
+    const widerTargets =
+        offer.kind === "fold-update"
+            ? [offer.owner]
+            : offer.kind === "fold-extend"
+              ? [offer.host]
+              : offer.kind === "ambiguous"
+                ? offer.candidates
+                : [];
+    const targets = draftRuleContentEquals(workflow.draft, storedDraft)
+        ? [...sameScopeTargets, ...widerTargets]
+        : [];
     const pendingField = unsavedOutputField(workflow.draft, storedDraft.outputs);
 
     const divergence = useMemo(() => {
@@ -317,14 +337,17 @@ function InspectorRuleCard(props: {
                 transaction={transaction}
             />
             {targets.map((target) => {
-                const foldCount = previewReach(
-                    { ...target, outputs: rule.outputs },
-                    props.rules,
-                    rows,
-                    false,
-                    [],
-                    rule.id
-                ).count;
+                const sameReach = ruleReachesEqual(rule.reach, target.reach);
+                const foldCount = sameReach
+                    ? 0
+                    : previewReach(
+                          { ...target, outputs: rule.outputs },
+                          props.rules,
+                          rows,
+                          false,
+                          [],
+                          rule.id
+                      ).count;
                 return (
                     <div key={target.id} className="mt-3 space-y-2 border-t pt-3">
                         <p className="text-sm">
@@ -347,6 +370,10 @@ function InspectorRuleCard(props: {
                             size="sm"
                             data-testid="rule-fold"
                             onClick={() => {
+                                if (sameReach) {
+                                    if (workflow.combine(primary, target.id)) focusHeading();
+                                    return;
+                                }
                                 const result = fold({
                                     oneRowRuleId: rule.id,
                                     hostId: target.id,

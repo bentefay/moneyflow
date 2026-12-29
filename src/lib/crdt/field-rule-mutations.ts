@@ -29,6 +29,7 @@
 import { Temporal } from "temporal-polyfill";
 
 import { type AllocationValidationError } from "@/lib/domain/allocation";
+import { resolveRuleExtensionTarget } from "@/lib/domain/automation/extension";
 import { type FieldRuleEdit, transformFieldRuleEdit } from "@/lib/domain/automation/output-edit";
 import { pendingReachAction } from "@/lib/domain/automation/pending-reach";
 import {
@@ -262,6 +263,7 @@ export type CreateFieldRuleFromEditValue =
     | {
           /** `updated` when the row already had a one-row rule for the field with these conditions. */
           readonly kind: "created" | "updated";
+          readonly keepSeparate?: boolean;
           readonly rule: FieldRule;
       }
     | { readonly kind: "cleared"; readonly rule: null };
@@ -856,7 +858,7 @@ export function createFieldRuleFromEdit(
         if (otherOutputs != null)
             writeRule(state, { ...own, id: created.value.id, outputs: otherOutputs });
         writeRule(state, updated.value);
-        return ok({ kind: "updated", rule: updated.value });
+        return ok({ kind: "updated", rule: updated.value, keepSeparate: otherOutputs == null });
     }
 
     if (state.fieldRules[input.id] != null) {
@@ -912,8 +914,9 @@ export function setFieldRuleReach(
         return foldReachIntoHolder(state, rule, holder, input);
     }
     const removed = input.replaceExceptions ? coveredFieldRuleExceptions(state, next) : [];
-    const removedIds = new Set(removed.map((exception) => exception.id));
-    const rules = rulesAfterWrite(activeRules, [next], removedIds);
+    const removedIds = new Set<string>();
+    const remaining = replaceExceptionFields(state, removed, ruleOutputFields(next), removedIds);
+    const rules = rulesAfterWrite(activeRules, [next, ...remaining], removedIds);
     const rows =
         reach.kind === "transactions" && input.update == null
             ? []
@@ -972,6 +975,30 @@ export function coveredFieldRuleExceptions(
     );
 }
 
+/** Replacing one field must leave any unrelated actions on the exception intact. */
+function replaceExceptionFields(
+    state: VaultState,
+    exceptions: readonly FieldRule[],
+    fields: readonly RuleField[],
+    removed: Set<string>
+): FieldRule[] {
+    return exceptions.flatMap((exception) => {
+        const outputs = nonEmptyRuleOutputs(
+            fields.reduce<PartialRuleOutputs>(
+                (current, field) => withoutRuleOutput(current, field),
+                exception.outputs
+            )
+        );
+        if (outputs == null) {
+            removed.add(exception.id);
+            return [];
+        }
+        const remaining = { ...exception, outputs };
+        writeRule(state, remaining);
+        return [remaining];
+    });
+}
+
 function softDeleteRules(state: VaultState, ids: ReadonlySet<string>, now: number): void {
     for (const id of ids) {
         const stored = state.fieldRules[id];
@@ -994,7 +1021,7 @@ function foldReachIntoHolder(
     const timestamp = input.deletedAtEpochMs ?? Temporal.Now.instant().epochMilliseconds;
     const outputs = fields.reduce<RuleOutputsInput>((current, field) => {
         const change =
-            input.edit?.field === field
+            input.edit?.field === field && host.outputs[field] != null
                 ? transformFieldRuleEdit(host.outputs, input.edit)
                 : ruleOutput(source, field);
         return change == null ? current : withOutput(current, change);
@@ -1019,18 +1046,17 @@ function foldReachIntoHolder(
         )
     );
     if (remainingSource != null) absorbed.delete(source.id);
-    const removed = new Set<string>([
-        ...absorbed,
-        ...(input.replaceExceptions
-            ? coveredFieldRuleExceptions(state, built.value, new Set(fields))
-                  .filter((rule) => rule.id !== source.id)
-                  .map((rule) => rule.id)
-            : [])
-    ]);
+    const exceptions = input.replaceExceptions
+        ? coveredFieldRuleExceptions(state, built.value, new Set(fields)).filter(
+              (rule) => rule.id !== source.id
+          )
+        : [];
+    const removed = new Set<string>(absorbed);
+    const remaining = replaceExceptionFields(state, exceptions, fields, removed);
     const nextSource = remainingSource == null ? null : { ...source, outputs: remainingSource };
     const rules = rulesAfterWrite(
         readActiveFieldRules(state, input.retainedRuleIds),
-        nextSource == null ? [built.value] : [built.value, nextSource],
+        nextSource == null ? [built.value, ...remaining] : [built.value, nextSource, ...remaining],
         removed
     );
     const matching = readActiveTransactionsWithSubjects(state, (subject) =>
@@ -1065,6 +1091,8 @@ function foldReachIntoHolder(
 }
 
 export interface ApplyPendingFieldRuleInput {
+    /** An existing standalone exception may be one half of a deliberate split. */
+    readonly keepSeparate?: boolean;
     readonly retainedRuleIds?: ReadonlySet<string>;
     readonly ruleId: string;
     readonly transactionId: string;
@@ -1095,13 +1123,40 @@ export function applyPendingFieldRule(
             ruleId: rule.id,
             transactionId: input.transactionId
         });
-    const action = pendingReachAction(
-        readStoredFieldRules(state),
-        input.edit.field,
-        subject,
-        input.choice
-    );
-    if (action.kind === "keep") return ok({ rule, appliedCount: 0, entries: [] });
+    const rules = readStoredFieldRules(state);
+    const action = pendingReachAction(rules, input.edit.field, subject, input.choice);
+    // Wait for the final reach. A pending sibling can still choose a different scope.
+    // An occupied field always follows its existing owner, including after a manual split.
+    const reach = action.kind === "widen" ? action.reach : rule.reach;
+    const target =
+        action.kind === "update" || (action.kind === "keep" && input.keepSeparate)
+            ? undefined
+            : resolveRuleExtensionTarget({
+                  rules: rules.filter(
+                      (candidate) =>
+                          candidate.id !== rule.id &&
+                          !input.retainedRuleIds?.has(candidate.id) &&
+                          ruleReachesEqual(candidate.reach, reach)
+                  ),
+                  field: input.edit.field,
+                  subject,
+                  predicate: rule
+              });
+    const host = target?.kind === "extend" ? target.rule : undefined;
+    if (action.kind === "keep") {
+        if (host == null) return ok({ rule, appliedCount: 0, entries: [] });
+        // A redundant one-row exception must remain eligible for garbage collection.
+        const active = readActiveFieldRules(state);
+        if (![host, rule].every((member) => active.some((item) => item.id === member.id)))
+            return ok({ rule, appliedCount: 0, entries: [] });
+        const moved = moveFieldRuleOutput(state, {
+            sourceId: rule.id,
+            hostId: host.id,
+            field: input.edit.field,
+            deletedAtEpochMs: input.deletedAtEpochMs
+        });
+        return moved.ok ? ok({ rule: moved.value.host, appliedCount: 0, entries: [] }) : moved;
+    }
     const options = {
         id: rule.id,
         edit: input.edit,
@@ -1109,6 +1164,9 @@ export function applyPendingFieldRule(
         retainedRuleIds: input.retainedRuleIds,
         deletedAtEpochMs: input.deletedAtEpochMs
     };
+    if (host != null && action.kind === "widen") {
+        return foldReachIntoHolder(state, rule, host, { ...options, reach: action.reach });
+    }
     return action.kind === "update"
         ? foldReachIntoHolder(state, rule, action.host, {
               ...options,

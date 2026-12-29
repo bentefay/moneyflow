@@ -68,6 +68,7 @@ export function useRuleReach(controller: TransactionGridWorkspaceController) {
                         owner,
                         subject: row.subject,
                         ruleId: result.value.rule.id,
+                        keepSeparate: previous?.keepSeparate ?? result.value.keepSeparate ?? false,
                         edit: combinedEdit(previous?.edit, change),
                         choice: previous?.choice ?? remembered.reach ?? "from",
                         replaceExceptions: false
@@ -76,6 +77,7 @@ export function useRuleReach(controller: TransactionGridWorkspaceController) {
                 apply(entry, retainedRuleIds) {
                     const result = applyPending({
                         ruleId: entry.ruleId,
+                        keepSeparate: entry.keepSeparate,
                         transactionId: entry.owner.transactionId,
                         choice: entry.choice,
                         edit: entry.edit,
