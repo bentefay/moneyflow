@@ -2,7 +2,7 @@ import { z } from "zod";
 
 import { production, readManagementJson } from "../../infra/production";
 import type { ExitCode } from "./exec";
-import { resolveInfraSecrets } from "./infra";
+import { resolveDeploymentInspection } from "./infra";
 import type { InfrastructureRequest } from "./infraRequest";
 
 // Allowlisted schemas strip all values and unneeded metadata before any output is printed.
@@ -40,12 +40,8 @@ const projectInventorySchema = z.object({
 });
 
 export const inspectProduction = async (request: InfrastructureRequest): Promise<ExitCode> => {
-    const resolution = await resolveInfraSecrets(request);
-    if (resolution.kind !== "resolved") {
-        console.error("run infra: could not obtain infrastructure credentials.");
-        return 1;
-    }
-    const secrets = resolution.secrets.program;
+    const secrets = await resolveDeploymentInspection(request);
+    if (!secrets) return 1;
     const requests = [
         {
             name: "Vercel environment variable metadata",

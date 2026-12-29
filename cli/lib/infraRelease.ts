@@ -2,7 +2,7 @@ import { z } from "zod";
 
 import { production, readManagementJson } from "../../infra/production";
 import { execCapture, type ExitCode } from "./exec";
-import { resolveInfraSecrets } from "./infra";
+import { resolveDeploymentInspection, resolveInfraSecrets } from "./infra";
 import { migrationCliEnvironment } from "./infraDatabase";
 import { historySchema } from "./infraMigrations";
 import type { InfrastructureRequest } from "./infraRequest";
@@ -34,9 +34,8 @@ export const releaseProjectSchema = z.object({
 
 /** Only allowlisted release metadata leaves this function; raw responses may contain credentials. */
 export const inspectRelease = async (request: InfrastructureRequest): Promise<ExitCode> => {
-    const resolution = await resolveInfraSecrets(request);
-    if (resolution.kind !== "resolved") return 1;
-    const secrets = resolution.secrets.program;
+    const secrets = await resolveDeploymentInspection(request);
+    if (!secrets) return 1;
     const inspections = [
         {
             label: "Supabase migration history",

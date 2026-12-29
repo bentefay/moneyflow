@@ -4,8 +4,9 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 
 import { production, readManagementJson } from "../../infra/production";
+import { programSecretReferences } from "../../infra/secrets";
 import { execCapture } from "./exec";
-import { resolveInfraSecrets } from "./infra";
+import { resolveDatabaseCredentials } from "./infra";
 import { migrationCliEnvironment, passwordlessPoolerUrl } from "./infraDatabase";
 import { catalogDifferences } from "./infraMigrations";
 const reviewedBaselineSha256 = "02d5adee6013742a1764ea9cd0495a24eb0c606e29f34b524d75cb46117a4f57";
@@ -43,8 +44,10 @@ export const resetCatalogDifferences = (input: unknown): readonly string[] => {
 export const resetProductionMigrations = async (
     request: InfrastructureRequest
 ): Promise<number> => {
-    const resolution = await resolveInfraSecrets(request);
-    if (resolution.kind !== "resolved") return 1;
+    const secrets = await resolveDatabaseCredentials(request, async (resolve) => ({
+        supabaseDatabasePassword: await resolve(programSecretReferences.supabaseDatabasePassword)
+    }));
+    if (!secrets) return 1;
     const directory = await mkdtemp(path.join(tmpdir(), "moneyflow-remote-reset-"));
     try {
         const executable = path.join(repoRoot, "node_modules/.bin/supabase");
@@ -54,7 +57,6 @@ export const resetProductionMigrations = async (
         });
         if (version.code !== 0 || version.stdout.trim() !== "3.8.0")
             throw new Error("Unreviewed CLI version");
-        const secrets = resolution.secrets.program;
         const url = passwordlessPoolerUrl(
             await readManagementJson(
                 `https://api.supabase.com/v1/projects/${production.supabaseProjectRef}/config/database/pooler`,

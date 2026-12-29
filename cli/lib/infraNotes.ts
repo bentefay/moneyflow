@@ -4,6 +4,7 @@ import { isDeepStrictEqual } from "node:util";
 
 import type { Item } from "@1password/sdk";
 
+import { administrationItem } from "../../infra/secrets";
 import type { ExitCode } from "./exec";
 import type { InfrastructureRequest } from "./infraRequest";
 import { obtainInfrastructureToken } from "./infraRequest";
@@ -42,14 +43,16 @@ const legacyInfrastructureNotes = [
     }
 ] as const;
 
+const readTemplate = (filename: string) =>
+    readFileSync(path.join(repoRoot, "infra", "1password-notes", filename), "utf8").trimEnd();
+
+export const databaseAdministrationNote = readTemplate("supabase-database-administration.txt");
+
 const usageHeading = "MoneyTag infrastructure — access and usage";
 
 export const infrastructureNotes = legacyInfrastructureNotes.map((note) => {
     const filename = note.title.toLowerCase().replaceAll(" ", "-") + ".txt";
-    const template = readFileSync(
-        path.join(repoRoot, "infra", "1password-notes", filename),
-        "utf8"
-    ).trimEnd();
+    const template = readTemplate(filename);
     const sections = template.split(usageHeading + "\n");
     const description = sections[1];
     if (sections.length !== 2 || !description?.trim())
@@ -190,12 +193,15 @@ export const migrateInfrastructureItems = async (
 ): Promise<ExitCode> => {
     console.log("1Password: listing migration targets.");
     const active = (await items.list(vaultId)).filter((item) => item.state === "active");
+    // The separate database administration item has never needed the legacy rename.
+    const administrators = active.filter((item) => item.title === administrationItem);
     const targets = infrastructureNotes.map((note) => ({
         note,
         matches: active.filter((item) => item.title === note.oldTitle || item.title === note.title)
     }));
     if (
-        active.length !== infrastructureNotes.length ||
+        administrators.length > 1 ||
+        active.length !== infrastructureNotes.length + administrators.length ||
         targets.some(({ matches }) => matches.length !== 1)
     ) {
         console.error(

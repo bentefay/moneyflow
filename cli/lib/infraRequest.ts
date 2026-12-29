@@ -103,7 +103,7 @@ const commandEffect = (args: readonly string[]): string => {
         case "inspect-migrations":
             return "Read production schema fingerprints, migration history and aggregate counts; no production changes.";
         case "reset-migrations":
-            return "Discard production application database contents and apply baseline001 without seed data; retain the Supabase project.";
+            return "Discard production application database contents and apply the pinned baseline without seed data; retain the Supabase project.";
         case "annotate-secrets":
             if (args.length === 2 && args[1] === "supabase")
                 return "Update only MoneyTag Supabase token-creation notes; preserve credentials and all other fields.";

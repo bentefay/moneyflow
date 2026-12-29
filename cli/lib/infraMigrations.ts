@@ -2,7 +2,7 @@ import { z } from "zod";
 
 import { production, readManagementJson } from "../../infra/production";
 import type { ExitCode } from "./exec";
-import { resolveInfraSecrets } from "./infra";
+import { resolveDatabaseCredentials } from "./infra";
 import type { InfrastructureRequest } from "./infraRequest";
 
 // Fingerprint catalog definitions rather than printing function bodies or column defaults.
@@ -165,12 +165,9 @@ export const canReadLegacyCounts = (catalog: z.infer<typeof migrationCatalogSche
     catalog.some((row) => row.category === "column" && row.identity === "user_data.encrypted_data");
 
 export const inspectMigrations = async (request: InfrastructureRequest): Promise<ExitCode> => {
-    const resolution = await resolveInfraSecrets(request);
-    if (resolution.kind !== "resolved") {
-        console.error("Migration inspection: could not obtain infrastructure credentials.");
-        return 1;
-    }
-    const token = resolution.secrets.program.supabaseAccessToken;
+    const secrets = await resolveDatabaseCredentials(request, async () => ({}));
+    if (!secrets) return 1;
+    const token = secrets.supabaseAccessToken;
     try {
         const history = historySchema.safeParse(
             await readManagementJson(

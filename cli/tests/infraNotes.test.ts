@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from "vitest";
 
 import {
     appendInfrastructureNotes,
+    databaseAdministrationNote,
     cleanAuditedNotes,
     sameItemExceptTitleNotesAndRevision,
     infrastructureNotes,
@@ -139,6 +140,18 @@ describe("infrastructure notes", () => {
         expect(access.put).not.toHaveBeenCalled();
     });
 
+    it("leaves the separate administration item out of the six-item migration", async () => {
+        const access = fixture();
+        access.values.set("admin", {
+            ...item,
+            id: "admin",
+            title: "MoneyTag Supabase Database Administration"
+        });
+        expect(await migrateInfrastructureItems(access, "vault")).toBe(0);
+        expect(access.get).not.toHaveBeenCalledWith("vault", "admin");
+        expect(access.put).toHaveBeenCalledTimes(6);
+    });
+
     it("rejects collisions and unexpected active items before writing", async () => {
         const access = fixture();
         access.values.set("extra", { ...item, id: "extra", title: "MoneyTag GitHub" });
@@ -232,9 +245,11 @@ describe("infrastructure notes", () => {
         expect(access.values.get("4")?.notes).toContain("User introduction.");
         expect(access.values.get("4")?.notes).toContain("Add-ons: Read only");
         for (const permission of ["Database", "Migrations", "Connection pooling"]) {
-            expect(access.values.get("4")?.notes).toContain(`\n   - ${permission}: Read only\n`);
+            const entry = `\n   - ${permission}: Read only\n`;
+            expect(access.values.get("4")?.notes).not.toContain(entry);
+            expect(databaseAdministrationNote).toContain(entry);
         }
-        expect(access.values.get("4")?.notes).toContain("separate database administrator password");
+        expect(databaseAdministrationNote).toContain("separate database administrator password");
         expect(access.values.get("4")?.notes).toContain("Used for production.");
         access.put.mockClear();
         expect(await updateSupabaseInstructions(access, "vault")).toBe(0);
