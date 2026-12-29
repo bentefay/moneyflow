@@ -267,7 +267,7 @@ export function ImportPanel({
             onImportComplete();
             reset();
         } catch {
-            setFailure("Import failed. Review your settings and try again.");
+            console.error("Import failed");
         } finally {
             setIsImporting(false);
         }

@@ -108,7 +108,7 @@ test.describe("Onboarding", () => {
         expect(retainedIdentityState).toEqual({ signingSession: null, activeVault: null });
 
         await page.goto("/settings");
-        await expect(page).toHaveURL(/\/unlock$/);
+        await expect(page).toHaveURL((url) => url.pathname === "/unlock");
     });
 
     test("account creation submits the recovery credential so a manager can offer to save it", async ({
@@ -267,7 +267,7 @@ test.describe("Currency Detection", () => {
                 expect(await readDefaultCurrency(page)).toBe("JPY");
             });
 
-            await test.step("the change survives a reload, so it is not silently relocked", async () => {
+            await test.step("the change survives a reload and recovery phrase unlock", async () => {
                 await reloadPage(page);
                 expect(await readDefaultCurrency(page)).toBe("JPY");
             });

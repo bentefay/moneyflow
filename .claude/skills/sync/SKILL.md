@@ -14,6 +14,15 @@ description:
 3. **Shallow snapshots for fast start** - performance only, not compaction
 4. **Encryption at rest** - server sees encrypted blobs + plaintext version metadata
 
+## Rotation
+
+- Carry the vault key version on writes. Version one also covers pre-rotation local rows.
+- Load the authenticated key history before replaying immutable ciphertext. Never replay a stale
+  pending row to the server under its original key. Re-encrypt it in a local transaction while
+  preserving the Loro change identity.
+- Lock waits for durable storage. When only memory holds edits, keep the document mounted behind the
+  lock screen until a retry saves them.
+
 ## Persistence Flow
 
 | Event            | IndexedDB              | Server              |

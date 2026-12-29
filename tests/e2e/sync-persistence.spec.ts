@@ -52,14 +52,7 @@ test.describe("Sync Persistence", () => {
             });
 
             await test.step("verify tag still exists after reload", async () => {
-                // After reload, session should persist via IndexedDB
-                // Wait for either tags page to load or auth redirect
-                await page.waitForLoadState("domcontentloaded");
-
-                // If session expired and we're on unlock page, fail with clear message
-                // This indicates a bug in session persistence, not expected behavior
-                expect(page.url(), "Session should persist after reload").not.toContain("/unlock");
-
+                // The re-unlocked document must still have the original encrypted tag.
                 await goToTags(page);
 
                 // Look for the tag we created - wait for it to load from IndexedDB

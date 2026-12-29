@@ -10,18 +10,30 @@
  * recovery material appears in this file.
  */
 
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
     members: vi.fn(),
     people: vi.fn(),
+    forceSync: vi.fn(),
+    remove: vi.fn(),
+    forget: vi.fn(),
+    prepare: vi.fn(),
+    session: { pubkeyHash: "3f2a9b1c4d".padEnd(64, "5"), encPublicKey: "public" },
     sessionPubkeyHash: vi.fn()
 }));
+
+vi.mock("@/hooks/use-sync-status", () => ({
+    useSyncStatus: () => ({ forceSync: mocks.forceSync, isConnected: true })
+}));
+vi.mock("@/lib/crypto/rekey", () => ({ prepareMemberRemoval: mocks.prepare }));
 
 vi.mock("@/lib/trpc/client", () => ({
     trpc: {
         useUtils: () => ({
+            client: { membership: { list: { query: async () => ({ members: mocks.members() }) } } },
+            vault: { list: { invalidate: vi.fn() }, get: { invalidate: vi.fn() } },
             membership: { list: { invalidate: vi.fn() } },
             invite: { list: { invalidate: vi.fn() } }
         }),
@@ -33,7 +45,7 @@ vi.mock("@/lib/trpc/client", () => ({
                     isError: false
                 })
             },
-            remove: { useMutation: () => ({ mutate: vi.fn(), isPending: false }) }
+            remove: { useMutation: () => ({ mutateAsync: mocks.remove }) }
         },
         invite: {
             list: { useQuery: () => ({ data: [], isLoading: false, isError: false }) },
@@ -47,7 +59,8 @@ vi.mock("@/hooks/use-vault-access", () => ({
         vaultId: "vault-1",
         role: "owner",
         isOwner: true,
-        vaultKey: undefined,
+        vaultKey: new Uint8Array(32),
+        keyVersion: 3,
         encSecretKey: undefined,
         isLoading: false
     })
@@ -61,6 +74,8 @@ vi.mock("@/lib/crdt/context", () => ({
 }));
 
 vi.mock("@/lib/crypto/session", () => ({
+    getSession: () => mocks.session,
+    forgetDelegation: mocks.forget,
     getSessionPubkeyHash: () => mocks.sessionPubkeyHash()
 }));
 
@@ -95,6 +110,33 @@ function renderRoster(
 }
 
 describe("AccessMembersSection member identification", () => {
+    it("requires confirmation and durable edits before submitting a version-bound rotation", async () => {
+        const rotation = { memberKeys: [], encryptedPreviousVaultKey: "wrapped" };
+        mocks.prepare.mockResolvedValue(rotation);
+        mocks.forceSync
+            .mockRejectedValueOnce(new Error("pending edits"))
+            .mockResolvedValue(undefined);
+        renderRoster(vaultWithOwner(), [
+            { pubkeyHash: OWNER_HASH, role: "owner" },
+            { pubkeyHash: MEMBER_HASH, role: "member" }
+        ]);
+        fireEvent.click(screen.getByRole("button", { name: /remove member/i }));
+        expect(screen.getByRole("alertdialog")).toBeVisible();
+        expect(mocks.forceSync).not.toHaveBeenCalled();
+        const confirm = screen.getByRole("button", { name: "Remove member" });
+        fireEvent.click(confirm);
+        await screen.findByRole("alert");
+        expect(mocks.remove).not.toHaveBeenCalled();
+        expect(mocks.forget).not.toHaveBeenCalled();
+        fireEvent.click(confirm);
+        await waitFor(() => expect(mocks.forget).toHaveBeenCalledOnce());
+        expect(mocks.remove).toHaveBeenCalledWith({
+            vaultId: "vault-1",
+            pubkeyHash: MEMBER_HASH,
+            expectedKeyVersion: 3,
+            ...rotation
+        });
+    });
     it("labels the OWNER by their name, not by a truncated pubkeyHash", () => {
         renderRoster(vaultWithOwner(), [{ pubkeyHash: OWNER_HASH, role: "owner" }]);
 

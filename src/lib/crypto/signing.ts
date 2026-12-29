@@ -10,7 +10,7 @@ import { Temporal } from "temporal-polyfill";
 import { z } from "zod";
 
 import { initCrypto } from "./keypair";
-import { getSession } from "./session";
+import { getSession, type SessionData } from "./session";
 
 /**
  * Headers required for signed requests.
@@ -94,11 +94,11 @@ function hashRequestBody(body: unknown): string {
 export async function signRequest(
     method: string,
     path: string,
-    body?: unknown
+    body?: unknown,
+    session: SessionData | null = getSession()
 ): Promise<SignedRequestHeaders> {
     await initCrypto();
 
-    const session = getSession();
     if (!session) {
         throw new Error("No session - user must be unlocked");
     }

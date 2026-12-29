@@ -62,6 +62,17 @@ The historical path loads `legacy-upgrade-fixture.sql` after 005, then runs the 
 rotation, append-only operations, passkey tables and the indexed Realtime policy. These audits write
 synthetic rows inside test transactions; never run them on production.
 
+After checking 001, the script applies the later migrations in filename order to the same disposable
+database. `session-access.sql` checks default privileges, delegation scope and expiry, channel
+permissions, grant removal, transactional rotation, encrypted history and stale writes.
+`invite-access.sql` checks invitation authority. Keep historical assertions pinned to the schema
+they exercise. Add current access assertions to the post-migration checks.
+
+The function default migration revokes global PUBLIC execution for future routines created by
+`postgres`. Per-schema default privileges are additive. If a deployment uses a different migration
+role, review its defaults separately. Explicitly grant each routine to the intended callers and
+rerun the synthetic default-privilege test after migration changes.
+
 ## Existing databases
 
 The hosted project `jyzsetsvvhawrbmhzyas` recorded only 005 at handoff. The production coordinator

@@ -6,6 +6,7 @@ copied, and the shared postgres database is never reset. PostgreSQL's own dump/r
 the SQL; the restore list excludes only MoneyFlow's two Realtime policies until migrations add them.
 """
 
+from concurrent.futures import ThreadPoolExecutor
 import difflib
 from pathlib import Path
 import re
@@ -49,6 +50,39 @@ def assert_tap(database, filename):
     if not passed:
         raise RuntimeError(f"{filename} produced no test results")
     print(f"{filename}: {passed} assertions passed")
+
+
+def assert_single_invite_winner(database):
+    """Race two distinct identities on a fresh synthetic vault in the disposable database."""
+    vault_id = uuid.UUID(sql(database, """
+        SELECT public.create_vault_for_owner(repeat('1',64),'d3JhcHBlZA==','cHVibGlj');
+    """).strip())
+    invite_id = uuid.UUID(sql(database, f"""
+        SELECT id FROM public.create_vault_invite(
+            '{vault_id}',repeat('1',64),'race',repeat('a',44),'d3JhcHBlZA==','member',48,false,1);
+    """).strip())
+
+    def redeem(actor):
+        # Keep the winning row locked long enough for the other connection to contend.
+        return int(sql(database, f"""
+            BEGIN;
+            SET LOCAL ROLE service_role;
+            SELECT count(*) FROM public.accept_vault_invite(
+                '{invite_id}','{vault_id}','member','race',repeat('a',44),repeat('{actor}',64),
+                'd3JhcHBlZA==','cHVibGlj');
+            SELECT pg_sleep(0.25);
+            COMMIT;
+        """).splitlines()[2])
+
+    with ThreadPoolExecutor(max_workers=2) as connections:
+        counts = sorted(connections.map(redeem, ["2", "3"]))
+    actual = sql(database, f"""
+        SELECT count(*) FROM public.vault_memberships WHERE vault_id='{vault_id}' AND role='member';
+        SELECT count(*) FROM public.vault_invites WHERE id='{invite_id}';
+    """).splitlines()
+    if counts != [0, 1] or actual != ["1", "0"]:
+        raise RuntimeError("A single invite must admit exactly one member and be consumed")
+    print("Concurrent invite redemption: one member admitted, no residual invite")
 
 
 def normalized_schema(database):
@@ -139,6 +173,13 @@ def main():
                 raise RuntimeError("Realtime publication membership differs")
             print("Old chain and fresh baseline: identical public/Realtime schema and publication")
             assert_tap(fresh, "rls-audit.sql")
+            # Preserve the historical baseline comparison before testing the upgraded schema.
+            for migration in sorted(baseline.parent.glob("*.sql")):
+                if migration != baseline:
+                    sql(fresh, "BEGIN;\n" + migration.read_text() + "\nCOMMIT;")
+            assert_tap(fresh, "session-access.sql")
+            assert_tap(fresh, "invite-access.sql")
+            assert_single_invite_winner(fresh)
     finally:
         for database in reversed(created):
             command("docker", "exec", CONTAINER, "dropdb", "-w", "-U", "postgres", database)

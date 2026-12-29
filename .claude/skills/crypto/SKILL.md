@@ -14,6 +14,19 @@ description: Client-side cryptography with libsodium. Use when working on files 
 - Vault data and wrapped keys encrypted with XSalsa20-Poly1305 (`crypto_secretbox` / `crypto_box`)
 - Presence payloads encrypted with XChaCha20-Poly1305 (`crypto_aead_xchacha20poly1305_ietf`)
 
+## Session and vault keys
+
+- Keep the full unlock in document memory. Only a temporary signing and encryption pair for a single
+  delegated vault may enter sessionStorage after explicit opt-in. Discard legacy identity records.
+  The database holds the session-specific wrapped vault key and enforces expiry.
+- A passkey needs online assertion verification. Never cache the PRF result or the server's wrapped
+  identity locally. Lock preserves encrypted IndexedDB history and pending edits.
+- Every authorized member can recover the same symmetric vault key. On removal the owner generates a
+  fresh key, seals it separately to each remaining recipient and wraps the previous key with the new
+  one. Server-side removal and key-version advancement must be atomic.
+- Invite lookup and redemption use separate key material. Sign the canonical invitation statement on
+  the joining client. Keep the invitation secret in the URL fragment.
+
 ## Critical Rules
 
 1. **Never log keys or sensitive data** - not even in development

@@ -4,7 +4,7 @@
  * Handles vault CRUD operations and membership management.
  *
  * Zero-Knowledge Design:
- * - Vaults table only has id and created_at (no user-identifiable data)
+ * - Vault metadata includes an encrypted key history for replaying older operations.
  * - Ownership is tracked via 'owner' role in vault_memberships
  * - Vault names and other metadata are stored encrypted in CRDT snapshots/updates
  */
@@ -15,6 +15,7 @@ import { createSupabaseClient } from "@/lib/supabase/server";
 
 import {
     membershipVaultSchema,
+    keyHistorySchema,
     vaultCreateInput,
     vaultDeleteInput,
     vaultGetInput,
@@ -34,7 +35,7 @@ export const vaultRouter = router({
         const supabase = await createSupabaseClient();
 
         // Get all vault memberships for this user
-        const { data: memberships, error: memberError } = await supabase
+        const query = supabase
             .from("vault_memberships")
             .select(
                 `
@@ -43,12 +44,16 @@ export const vaultRouter = router({
         created_at,
         vaults:vault_id (
           id,
+          key_version,
           created_at
         )
       `
             )
             .eq("pubkey_hash", ctx.pubkeyHash);
 
+        const { data: memberships, error: memberError } = await (ctx.delegation
+            ? query.eq("vault_id", ctx.delegation.vault_id)
+            : query);
         if (memberError) {
             throw new TRPCError({
                 code: "INTERNAL_SERVER_ERROR",
@@ -66,8 +71,9 @@ export const vaultRouter = router({
             return [
                 {
                     id: vault.data.id,
+                    keyVersion: vault.data.key_version,
                     role: role.data,
-                    encryptedVaultKey: m.encrypted_vault_key,
+                    encryptedVaultKey: ctx.delegation?.encrypted_vault_key ?? m.encrypted_vault_key,
                     createdAt: vault.data.created_at ?? m.created_at
                 }
             ];
@@ -118,6 +124,8 @@ export const vaultRouter = router({
           encrypted_vault_key,
           vaults:vault_id (
             id,
+            key_version,
+            key_history,
             created_at
           )
         `
@@ -133,10 +141,19 @@ export const vaultRouter = router({
             });
         }
 
+        const history = keyHistorySchema.safeParse(membership.vaults?.key_history);
+        if (!history.success || !membership.vaults) {
+            throw new TRPCError({
+                code: "INTERNAL_SERVER_ERROR",
+                message: "Unable to load vault keys"
+            });
+        }
         return {
-            vault: membership.vaults,
+            vault: { id: membership.vaults.id, created_at: membership.vaults.created_at },
+            keyVersion: membership.vaults.key_version,
+            keyHistory: history.data,
             role: membership.role,
-            encryptedVaultKey: membership.encrypted_vault_key
+            encryptedVaultKey: ctx.delegation?.encrypted_vault_key ?? membership.encrypted_vault_key
         };
     }),
 

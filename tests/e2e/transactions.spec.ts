@@ -28,6 +28,7 @@ import {
     stableTransactionRow,
     transactionGridCell
 } from "./helpers";
+import { unlockFixture } from "./helpers/auth";
 import { E2E_BASE_URL } from "./helpers/base-url";
 import { addEmptyTransaction, newlyAddedRow, readSelectedRowIds } from "./helpers/settlement";
 
@@ -997,6 +998,7 @@ test.describe("Transactions", () => {
             window.open(window.location.href, "_blank");
         });
         const duplicate = await duplicatePagePromise;
+        await unlockFixture(duplicate, page);
 
         try {
             await expect(duplicate.getByTestId("transaction-row")).toHaveCount(1);
@@ -1241,6 +1243,7 @@ test.describe("Transactions", () => {
                 duplicateWarnings.push(`pageerror: ${error.message}`)
             );
 
+            await unlockFixture(duplicatePage, page);
             await expect(duplicatePage.getByText("500 transactions", { exact: true })).toBeVisible({
                 timeout: 15_000
             });

@@ -15,15 +15,26 @@
  */
 
 import { Loader2, Users, X } from "lucide-react";
-import { useCallback } from "react";
+import { useCallback, useState } from "react";
 import { Temporal } from "temporal-polyfill";
 
 import { InviteLinkGenerator } from "@/components/features/people";
+import {
+    AlertDialog,
+    AlertDialogContent,
+    AlertDialogHeader,
+    AlertDialogTitle,
+    AlertDialogDescription,
+    AlertDialogFooter,
+    AlertDialogCancel
+} from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
+import { useSyncStatus } from "@/hooks/use-sync-status";
 import { useVaultAccess } from "@/hooks/use-vault-access";
 import { usePeople } from "@/lib/crdt/context";
 import { memberDisplayLabel, resolveMemberDisplayName } from "@/lib/crdt/person";
-import { getSessionPubkeyHash } from "@/lib/crypto/session";
+import { prepareMemberRemoval } from "@/lib/crypto/rekey";
+import { getSessionPubkeyHash, getSession, forgetDelegation } from "@/lib/crypto/session";
 import { trpc } from "@/lib/trpc/client";
 
 /** Format an ISO instant as a human-friendly local date-time. */
@@ -43,7 +54,13 @@ export interface AccessMembersSectionProps {
  * Members and invites management section for the Vault Settings page.
  */
 export function AccessMembersSection({ className }: AccessMembersSectionProps) {
-    const { vaultId, isOwner, vaultKey, encSecretKey, isLoading } = useVaultAccess();
+    const { vaultId, keyVersion, isOwner, vaultKey, encSecretKey, isLoading } = useVaultAccess();
+    const { forceSync, isConnected } = useSyncStatus();
+    const [removal, setRemoval] = useState<{ vaultId: string; hash: string; name: string } | null>(
+        null
+    );
+    const [removing, setRemoving] = useState(false);
+    const [removalError, setRemovalError] = useState<string | null>(null);
     const currentUserPubkeyHash = getSessionPubkeyHash();
     // Members are identified by name, never by their pubkeyHash (UR-006). Membership is
     // server-authorized identity and the people map is encrypted vault state, so the roster and
@@ -62,11 +79,54 @@ export function AccessMembersSection({ className }: AccessMembersSectionProps) {
         { enabled: vaultId != null && isOwner }
     );
 
-    const removeMutation = trpc.membership.remove.useMutation({
-        onSuccess: () => {
-            if (vaultId != null) void utils.membership.list.invalidate({ vaultId });
+    const removeMutation = trpc.membership.remove.useMutation();
+    async function confirmRemoval() {
+        if (
+            !removal ||
+            vaultId !== removal.vaultId ||
+            !isOwner ||
+            !vaultKey ||
+            !keyVersion ||
+            removing
+        )
+            return;
+        if (!navigator.onLine || !isConnected) {
+            setRemovalError("Reconnect to the internet before removing a member.");
+            return;
         }
-    });
+        const session = getSession();
+        if (!session || session.delegationId || session.pubkeyHash !== currentUserPubkeyHash)
+            return;
+        setRemoving(true);
+        setRemovalError(null);
+        try {
+            await forceSync();
+            const { members } = await utils.client.membership.list.query({ vaultId });
+            const rotation = await prepareMemberRemoval(members, removal.hash, session, vaultKey);
+            if (getSession() !== session || !navigator.onLine) throw new Error("Session changed");
+            await removeMutation.mutateAsync({
+                vaultId,
+                pubkeyHash: removal.hash,
+                expectedKeyVersion: keyVersion,
+                ...rotation
+            });
+            if (getSession() !== session) return;
+            forgetDelegation();
+            setRemoval(null);
+            await Promise.all([
+                utils.vault.list.invalidate(),
+                utils.vault.get.invalidate({ vaultId }),
+                utils.membership.list.invalidate({ vaultId }),
+                utils.invite.list.invalidate({ vaultId })
+            ]);
+        } catch {
+            setRemovalError(
+                "Could not confirm removal. Check your connection and refresh the member list before trying again."
+            );
+        } finally {
+            setRemoving(false);
+        }
+    }
     const revokeMutation = trpc.invite.revoke.useMutation({
         onSuccess: () => {
             if (vaultId != null) void utils.invite.list.invalidate({ vaultId });
@@ -89,9 +149,11 @@ export function AccessMembersSection({ className }: AccessMembersSectionProps) {
             </div>
 
             {/* Invite generation (owners only). InviteLinkGenerator self-guards on isOwner. */}
-            {isOwner && vaultKey && encSecretKey && (
+            {isOwner && vaultKey && encSecretKey && keyVersion != null && (
                 <div className="mb-6 max-w-md">
                     <InviteLinkGenerator
+                        key={vaultId + keyVersion}
+                        keyVersion={keyVersion}
                         vaultId={vaultId}
                         vaultKey={vaultKey}
                         encSecretKey={encSecretKey}
@@ -106,8 +168,8 @@ export function AccessMembersSection({ className }: AccessMembersSectionProps) {
                 <h3 className="mb-2 text-sm font-medium">Members</h3>
                 {isOwner && (
                     <p className="text-muted-foreground mb-2 text-xs">
-                        Removing a member stops syncing changes to them. They keep the vault key and
-                        can still read any data they’ve downloaded.
+                        Removing a member changes the vault key. They can still read data they
+                        already downloaded.
                     </p>
                 )}
                 {isLoading || membersQuery.isLoading ? (
@@ -148,14 +210,15 @@ export function AccessMembersSection({ className }: AccessMembersSectionProps) {
                                         <Button
                                             variant="ghost"
                                             size="sm"
-                                            className="size-[44px]"
-                                            disabled={removeMutation.isPending}
-                                            onClick={() =>
-                                                removeMutation.mutate({
+                                            disabled={removing || !vaultKey || !keyVersion}
+                                            onClick={() => {
+                                                setRemovalError(null);
+                                                setRemoval({
                                                     vaultId,
-                                                    pubkeyHash: member.pubkeyHash
-                                                })
-                                            }
+                                                    hash: member.pubkeyHash,
+                                                    name: memberLabel
+                                                });
+                                            }}
                                             aria-label={`Remove member ${memberLabel}`}
                                         >
                                             <X className="h-4 w-4" />
@@ -167,6 +230,39 @@ export function AccessMembersSection({ className }: AccessMembersSectionProps) {
                     </ul>
                 )}
             </div>
+
+            <AlertDialog
+                open={isOwner && removal?.vaultId === vaultId}
+                onOpenChange={(open) => {
+                    if (!open && !removing) setRemoval(null);
+                }}
+            >
+                <AlertDialogContent>
+                    <AlertDialogHeader>
+                        <AlertDialogTitle>Remove {removal?.name}?</AlertDialogTitle>
+                        <AlertDialogDescription>
+                            This changes the vault key, cancels all pending invitations and ends
+                            existing vault sessions. Other devices will need to reconnect and unlock
+                            again. Previously downloaded data stays readable.
+                        </AlertDialogDescription>
+                    </AlertDialogHeader>
+                    {removalError && (
+                        <p role="alert" className="text-destructive text-sm">
+                            {removalError}
+                        </p>
+                    )}
+                    <AlertDialogFooter>
+                        <AlertDialogCancel disabled={removing}>Cancel</AlertDialogCancel>
+                        <Button
+                            variant="destructive"
+                            disabled={removing || !vaultKey || !keyVersion}
+                            onClick={() => void confirmRemoval()}
+                        >
+                            {removing ? "Removing…" : "Remove member"}
+                        </Button>
+                    </AlertDialogFooter>
+                </AlertDialogContent>
+            </AlertDialog>
 
             {/* Pending invites (owners only) */}
             {isOwner && (

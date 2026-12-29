@@ -14,6 +14,7 @@
  * 5. Provide CRDT state to children
  */
 
+import sodium from "libsodium-wrappers";
 import { LoroDoc } from "loro-crdt";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
@@ -21,7 +22,7 @@ import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "
 import { VaultLoading } from "@/components/features/vault/VaultLoading";
 import { useUnlockTransition } from "@/components/providers/unlock-transition";
 import { useActiveVault } from "@/hooks/use-active-vault";
-import { useIdentity } from "@/hooks/use-identity";
+import { LOCK_EVENT } from "@/hooks/use-session-lock";
 import { useSyncStatusManager } from "@/hooks/use-sync-status";
 import { useAuthGuard } from "@/lib/auth";
 import { VaultProvider as BaseVaultProvider } from "@/lib/crdt/context";
@@ -29,7 +30,8 @@ import { getDefaultVaultState } from "@/lib/crdt/defaults";
 import { ensureMemberPersonLinked, repairHydratedVaultDocument } from "@/lib/crdt/mirror";
 import { VaultUndoCoordinator, VaultUndoProvider } from "@/lib/crdt/undo";
 import { base64ToPrivateKey, initCrypto } from "@/lib/crypto";
-import { unwrapKeyFromBase64 } from "@/lib/crypto/keywrap";
+import { startDelegation } from "@/lib/crypto/delegation";
+import { unwrapMembershipKey, unwrapKeyHistory } from "@/lib/crypto/rekey";
 import { getSession } from "@/lib/crypto/session";
 import { createSyncManager, type SyncManager } from "@/lib/sync";
 import { installLocalPersistenceSeam } from "@/lib/sync/local-persistence-seam";
@@ -42,6 +44,47 @@ interface VaultProviderProps {
 }
 
 const subscribeToHydration = () => () => {};
+
+function requestLock() {
+    window.dispatchEvent(new Event(LOCK_EVENT));
+}
+
+/** Retain a failed manager across envelope changes until its encrypted edits are durable. */
+export function createVaultManagerSlot<
+    Manager extends Pick<SyncManager, "retryDurableEdits" | "disconnect">
+>() {
+    let current: Manager | null = null;
+    let releasing: Promise<void> | null = null;
+    let locking = false;
+    function release(): Promise<void> {
+        if (releasing) return releasing;
+        if (!current) return Promise.resolve();
+        const manager = current;
+        releasing = manager
+            .retryDurableEdits()
+            .then(() => manager.disconnect())
+            .then(() => {
+                current = null;
+            })
+            .finally(() => {
+                releasing = null;
+            });
+        return releasing;
+    }
+    return {
+        current: () => current,
+        locking: () => locking,
+        attach(manager: Manager) {
+            if (current || locking) throw new Error("Vault manager still in use");
+            current = manager;
+        },
+        release,
+        lock() {
+            locking = true;
+            return release();
+        }
+    };
+}
 
 /** Hydrate, repair, and durably flush before the provider exposes this document. */
 export async function hydrateAndRepairVaultDocument(
@@ -69,6 +112,7 @@ export function VaultProvider({ children, registerDisconnect }: VaultProviderPro
     );
     const [initializedVault, setInitializedVault] = useState<{
         vaultId: string;
+        encryptedVaultKey: string;
         doc: LoroDoc;
         undoCoordinator: VaultUndoCoordinator;
     } | null>(null);
@@ -88,15 +132,21 @@ export function VaultProvider({ children, registerDisconnect }: VaultProviderPro
     // This lets us recover from stale identity-scoped browser state.
     const vaultListQuery = trpc.vault.list.useQuery();
 
-    // Create stable LoroDoc instance
-    const syncManagerRef = useRef<SyncManager | null>(null);
+    const [slot] = useState(() => createVaultManagerSlot<SyncManager>());
+    useEffect(() => registerDisconnect?.(slot.lock), [registerDisconnect, slot]);
+    useEffect(
+        () => () => {
+            void slot.release().catch(requestLock);
+        },
+        [slot]
+    );
 
     // Publish the durability barrier for the E2E harness; a no-op in production builds. Declared
     // ahead of the initialization effect below so a live manager always implies a live seam. The
     // harness requires the seam on every route this provider serves and fails loudly without it
     // (`tests/e2e/helpers/persistence.ts`), so deleting this line breaks E2E rather than silently
     // reopening the lost-write class it closes.
-    useEffect(() => installLocalPersistenceSeam(() => syncManagerRef.current), []);
+    useEffect(() => installLocalPersistenceSeam(slot.current), [slot]);
 
     // Get tRPC utils for sync manager
     const trpcUtils = trpc.useUtils();
@@ -119,13 +169,18 @@ export function VaultProvider({ children, registerDisconnect }: VaultProviderPro
     const pushOps = useCallback(
         (input: {
             vaultId: string;
+            keyVersion: number;
             ops: Array<{ id: string; encryptedData: string; versionVector: string }>;
         }) => trpcUtilsRef.current.client.sync.pushOps.mutate(input),
         []
     );
     const pushSnapshot = useCallback(
-        (input: { vaultId: string; encryptedData: string; versionVector: string }) =>
-            trpcUtilsRef.current.client.sync.pushSnapshot.mutate(input),
+        (input: {
+            vaultId: string;
+            keyVersion: number;
+            encryptedData: string;
+            versionVector: string;
+        }) => trpcUtilsRef.current.client.sync.pushSnapshot.mutate(input),
         []
     );
 
@@ -153,17 +208,30 @@ export function VaultProvider({ children, registerDisconnect }: VaultProviderPro
 
     // Initialize SyncManager when we have vault info
     useEffect(() => {
-        if (!isClient || !vaultId || !encryptedVaultKey || !pubkeyHash) return;
+        // Drain even if access was removed and there is no replacement envelope.
+        const released = slot.release();
+        if (!isClient || !vaultId || !encryptedVaultKey || !pubkeyHash) {
+            void released.catch(requestLock);
+            return;
+        }
         const initializingVaultId = vaultId;
-        const initializingEncryptedVaultKey = encryptedVaultKey;
+        const selectedEnvelope = encryptedVaultKey;
+
         const initializingPubkeyHash = pubkeyHash;
 
         let cancelled = false;
         let effectManager: SyncManager | null = null;
         let effectUndoCoordinator: VaultUndoCoordinator | null = null;
-        let unregisterDisconnect: (() => void) | null = null;
+        const stopped = () => cancelled || slot.locking();
 
         async function initialize() {
+            try {
+                await released;
+            } catch {
+                requestLock();
+                return;
+            }
+            if (stopped()) return;
             try {
                 await initCrypto();
                 const session = getSession();
@@ -174,14 +242,31 @@ export function VaultProvider({ children, registerDisconnect }: VaultProviderPro
                     throw new Error("Authenticated identity changed during vault initialization");
                 }
 
-                // Decrypt vault key - convert session's base64 secret to Uint8Array
+                const details = await trpcUtilsRef.current.client.vault.get.query({
+                    vaultId: initializingVaultId
+                });
+                if (stopped()) return;
                 const encSecretKeyBytes = base64ToPrivateKey(session.encSecretKey);
-                const vaultKey = await unwrapKeyFromBase64(
-                    initializingEncryptedVaultKey,
-                    session.encPublicKey, // Sender was self (own public key)
+                const vaultKey = await unwrapMembershipKey(
+                    details.encryptedVaultKey,
+                    session.encPublicKey,
                     encSecretKeyBytes
+                ).finally(() => sodium.memzero(encSecretKeyBytes));
+                if (stopped()) return;
+
+                const previousKeys = await unwrapKeyHistory(
+                    vaultKey,
+                    details.keyVersion,
+                    details.keyHistory
                 );
-                if (cancelled) return;
+                await startDelegation(
+                    session,
+                    initializingVaultId,
+                    details.keyVersion,
+                    vaultKey,
+                    stopped
+                );
+                if (stopped()) return;
 
                 // Create LoroDoc
                 const doc = new LoroDoc();
@@ -191,6 +276,12 @@ export function VaultProvider({ children, registerDisconnect }: VaultProviderPro
                     vaultId: initializingVaultId,
                     pubkeyHash: initializingPubkeyHash,
                     vaultKey,
+                    keyVersion: details.keyVersion,
+                    previousKeys,
+                    onKeyVersionConflict: () => {
+                        if (stopped()) return;
+                        requestLock();
+                    },
                     doc,
                     trpc: {
                         sync: {
@@ -211,17 +302,17 @@ export function VaultProvider({ children, registerDisconnect }: VaultProviderPro
                     onSyncStateChange: (state) => {
                         setSyncState(state);
                     },
-                    onError: (error) => {
-                        console.error("SyncManager error:", error);
+                    onError: () => {
+                        console.error("SyncManager error");
                     }
                 });
 
                 effectManager = manager;
-                syncManagerRef.current = manager;
-                unregisterDisconnect = registerDisconnect?.(() => manager.disconnect()) ?? null;
+                slot.attach(manager);
 
                 // Load durable state, repair it under system origin, and flush before first read.
                 await hydrateAndRepairVaultDocument(doc, manager);
+                if (stopped()) return;
 
                 // A member who just accepted an invite has no seeded Person (the
                 // owner's is seeded at vault creation). Materialize it when the
@@ -247,15 +338,13 @@ export function VaultProvider({ children, registerDisconnect }: VaultProviderPro
                     clearPendingPersonLink(initializingVaultId);
                 }
 
-                if (cancelled) {
-                    await manager.disconnect();
-                    return;
-                }
+                if (stopped()) return;
 
                 const undoCoordinator = new VaultUndoCoordinator(doc);
                 effectUndoCoordinator = undoCoordinator;
                 setInitializedVault({
                     vaultId: initializingVaultId,
+                    encryptedVaultKey: selectedEnvelope,
                     doc,
                     undoCoordinator
                 });
@@ -265,16 +354,16 @@ export function VaultProvider({ children, registerDisconnect }: VaultProviderPro
                 // Register force sync handler
                 registerForceSync(async () => {
                     await manager.forceSync();
+                    await manager.awaitDurableEdits();
                 });
             } catch (error) {
-                unregisterDisconnect?.();
-                unregisterDisconnect = null;
-                if (syncManagerRef.current === effectManager) syncManagerRef.current = null;
                 effectUndoCoordinator?.dispose();
                 effectUndoCoordinator = null;
-                await effectManager?.disconnect().catch(() => undefined);
-                if (!cancelled) {
-                    console.error("Failed to initialize vault:", error);
+                if (effectManager && slot.current() === effectManager) {
+                    await slot.release().catch(requestLock);
+                }
+                if (!stopped()) {
+                    console.error("Failed to initialize vault");
                     setInitializedVault(null);
                     setInitFailure({
                         vaultId: initializingVaultId,
@@ -289,14 +378,8 @@ export function VaultProvider({ children, registerDisconnect }: VaultProviderPro
 
         return () => {
             cancelled = true;
-            unregisterDisconnect?.();
-            unregisterDisconnect = null;
-            if (effectManager && syncManagerRef.current === effectManager) {
-                syncManagerRef.current = null;
-            }
             effectUndoCoordinator?.dispose();
             effectUndoCoordinator = null;
-            void effectManager?.disconnect();
             setIsConnected(false);
         };
     }, [
@@ -311,7 +394,7 @@ export function VaultProvider({ children, registerDisconnect }: VaultProviderPro
         setSyncState,
         setIsConnected,
         registerForceSync,
-        registerDisconnect
+        slot
     ]);
 
     // Loading state
@@ -328,8 +411,9 @@ export function VaultProvider({ children, registerDisconnect }: VaultProviderPro
         return (
             <div className="flex h-screen flex-col items-center justify-center gap-4">
                 <p className="text-destructive">Failed to load vaults</p>
-                <UnlockResult failed />
-                <p className="text-muted-foreground text-sm">{vaultListQuery.error.message}</p>
+                <button type="button" className="underline" onClick={requestLock}>
+                    Unlock again
+                </button>
             </div>
         );
     }
@@ -360,15 +444,19 @@ export function VaultProvider({ children, registerDisconnect }: VaultProviderPro
         return (
             <div className="flex h-screen flex-col items-center justify-center gap-4">
                 <p className="text-destructive">Failed to load vault</p>
-                <UnlockResult failed />
-                <p className="text-muted-foreground text-sm">{initError}</p>
+                <button type="button" className="underline" onClick={requestLock}>
+                    Unlock again
+                </button>
             </div>
         );
     }
 
     // Waiting for initialization
     const activeInitializedVault =
-        initializedVault?.vaultId === activeVault.id ? initializedVault : null;
+        initializedVault?.vaultId === activeVault.id &&
+        initializedVault.encryptedVaultKey === encryptedVaultKey
+            ? initializedVault
+            : null;
     if (!activeInitializedVault) {
         return <VaultLoading />;
     }

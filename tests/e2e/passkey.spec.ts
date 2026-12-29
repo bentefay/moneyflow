@@ -12,6 +12,10 @@
 
 import { expect, type Page, test } from "@playwright/test";
 
+import { computePubkeyHash } from "@/lib/crypto/identity";
+import { base64ToPublicKey, deriveKeysFromSeed, initCrypto } from "@/lib/crypto/keypair";
+import { mnemonicToMasterSeed } from "@/lib/crypto/seed";
+
 import {
     awaitVaultPersistence,
     confirmRecoveryPhrase,
@@ -69,14 +73,6 @@ async function createAccountWithPasskey(page: Page): Promise<string[]> {
 
 /** Unlock an existing identity with a registered passkey. */
 async function unlockWithPasskey(page: Page): Promise<void> {
-    // All four callers reach this line on /settings, but only some have a live vault at that
-    // instant — both instrumented samples of this line were mixed (§6 of
-    // specs/007-human-scratch-completion/reviews/P20B-review-11.md; §4.4 of
-    // reviews/P20B-review-10.md, before the barrier existed), and the same predicate measured at
-    // other lines in this file moved between those runs. The barrier is in the helper so the live
-    // case is covered on all four; where the seam reports no active vault it resolves as a no-op,
-    // but an absent seam on an (app) route is not a no-op — it retries until the seam appears or
-    // the page leaves those routes, which is why that branch stays.
     await awaitVaultPersistence(page);
     await page.goto("/unlock");
     await page.getByTestId("passkey-unlock-button").click();
@@ -93,9 +89,7 @@ async function addPasskeyFromSettings(
     seedWords: string[],
     expectedCount: number
 ): Promise<void> {
-    // Callers arrive here straight from account creation, whose vault writes may still be queued.
-    await awaitVaultPersistence(page);
-    await page.goto("/settings");
+    await expect(page).toHaveURL(/\/settings$/);
     await page.getByTestId("add-passkey-button").click();
     await expect(page.getByTestId("recovery-phrase-credential")).toBeFocused();
     await page.getByTestId("recovery-phrase-credential").fill(seedWords.join(" "));
@@ -105,12 +99,16 @@ async function addPasskeyFromSettings(
     });
 }
 
+// Observe only the public signing header of the current document. A delegated
+// request has a temporary signer and is never proof of the permanent identity.
+const publicKeys = new WeakMap<Page, string>();
+
 async function readSessionPubkeyHash(page: Page): Promise<string> {
-    return page.evaluate(() => {
-        const raw = sessionStorage.getItem("moneyflow_session");
-        if (!raw) throw new Error("No session was installed");
-        return (JSON.parse(raw) as { pubkeyHash: string }).pubkeyHash;
-    });
+    await expect.poll(() => publicKeys.has(page)).toBe(true);
+    const publicKey = publicKeys.get(page);
+    if (!publicKey) throw new Error("No identity-signed request");
+    await initCrypto();
+    return computePubkeyHash(base64ToPublicKey(publicKey));
 }
 
 test.describe("Passkey", () => {
@@ -118,6 +116,19 @@ test.describe("Passkey", () => {
 
     test.beforeEach(async ({ page }) => {
         authenticator = await addVirtualAuthenticator(page);
+        page.on("request", (request) => {
+            if (request.isNavigationRequest() && request.frame() === page.mainFrame()) {
+                publicKeys.delete(page);
+            }
+            const headers = request.headers();
+            if (
+                request.url().includes("/api/trpc/") &&
+                headers["x-pubkey"] &&
+                !headers["x-delegation-id"]
+            ) {
+                publicKeys.set(page, headers["x-pubkey"]);
+            }
+        });
         await page.goto("/");
         await page.evaluate(() => {
             sessionStorage.clear();
@@ -163,10 +174,17 @@ test.describe("Passkey", () => {
             expect(createdHash).toMatch(/^[0-9a-f]{64}$/);
         });
 
-        await test.step("sign out and unlock again with the passkey", async () => {
-            await page.evaluate(() => sessionStorage.clear());
-            await unlockWithPasskey(page);
-            await page.waitForURL("**/transactions", { timeout: 20000 });
+        await test.step("a refresh locks the vault until the passkey is verified again", async () => {
+            await expect(page.getByTestId("passkey-credential-row")).toHaveCount(1);
+            expect(
+                await page.evaluate(() => sessionStorage.getItem("moneyflow_session") === null)
+            ).toBe(true);
+            await awaitVaultPersistence(page);
+            await page.reload();
+            await expect(page.getByTestId("passkey-unlock-button")).toBeVisible();
+            await page.getByTestId("passkey-unlock-button").click();
+            await page.waitForURL("**/settings", { timeout: 20000 });
+            await expect(page.getByTestId("passkey-credential-row")).toHaveCount(1);
         });
 
         await test.step("the unlocked identity is byte-identical to the created one", async () => {
@@ -257,14 +275,12 @@ test.describe("Passkey", () => {
         });
 
         await test.step("unlocking by passkey yields the identity created by the phrase", async () => {
-            await page.evaluate(() => sessionStorage.clear());
             await unlockWithPasskey(page);
             await page.waitForURL("**/transactions", { timeout: 20000 });
             expect(await readSessionPubkeyHash(page)).toBe(recoveryHash);
         });
 
         await test.step("the recovery phrase still unlocks the same identity too", async () => {
-            await page.evaluate(() => sessionStorage.clear());
             await awaitVaultPersistence(page);
             await page.goto("/unlock");
             await fillRecoveryPhraseCredential(page, seedWords.join(" "));
@@ -300,7 +316,6 @@ test.describe("Passkey", () => {
                 timeout: 20000
             });
 
-            await page.evaluate(() => sessionStorage.clear());
             await unlockWithPasskey(page);
             await page.waitForURL("**/transactions", { timeout: 20000 });
             expect(await readSessionPubkeyHash(page)).toBe(originalHash);
@@ -319,8 +334,6 @@ test.describe("Passkey", () => {
         });
 
         await test.step("passkey unlock fails visibly rather than hanging or half-signing-in", async () => {
-            // Sign out first, or the unlock page redirects the still-live session away.
-            await page.evaluate(() => sessionStorage.clear());
             await awaitVaultPersistence(page);
             await page.goto("/unlock");
             await page.getByTestId("passkey-unlock-button").click();
@@ -343,43 +356,46 @@ test.describe("Passkey", () => {
         const consoleMessages: string[] = [];
         page.on("console", (message) => consoleMessages.push(message.text()));
 
-        await createAccountWithPasskey(page);
-        await page.evaluate(() => sessionStorage.clear());
+        const words = await createAccountWithPasskey(page);
         await unlockWithPasskey(page);
         await page.waitForURL("**/transactions", { timeout: 20000 });
 
-        await test.step("the prf extension result is never present in any request body", () => {
-            for (const trace of transmitted) {
-                expect(trace).not.toContain('"prf"');
-                expect(trace).not.toContain("prf.results");
-            }
-        });
-
-        await test.step("the session signing key never appears in a request, URL or console", async () => {
-            const secretKey = await page.evaluate(() => {
-                const raw = sessionStorage.getItem("moneyflow_session");
-                return raw ? (JSON.parse(raw) as { secretKey: string }).secretKey : "";
-            });
-            expect(secretKey).not.toBe("");
-
-            for (const trace of transmitted) {
-                expect(trace).not.toContain(secretKey);
-            }
-            for (const message of consoleMessages) {
-                expect(message).not.toContain(secretKey);
-            }
-            expect(page.url()).not.toContain(secretKey);
-            expect(new URL(page.url()).search).toBe("");
-        });
-
-        await test.step("no unwrapped secret is persisted to local storage", async () => {
+        await test.step("no private identity material appears in traffic, logs or browser storage", async () => {
             const persisted = await page.evaluate(() =>
-                Object.keys(localStorage)
-                    .map((key) => `${key}=${localStorage.getItem(key) ?? ""}`)
-                    .join("\n")
+                [localStorage, sessionStorage].flatMap((storage) =>
+                    Object.keys(storage).map((key) => storage.getItem(key) ?? "")
+                )
             );
-            expect(persisted).not.toContain("wrappedSecret");
-            expect(persisted).not.toContain("masterSeed");
+            await initCrypto();
+            const phrase = words.join(" ");
+            const seed = await mnemonicToMasterSeed(phrase);
+            const keys = deriveKeysFromSeed(seed);
+            try {
+                const privateValues = [
+                    phrase,
+                    ...[seed, keys.signing.privateKey, keys.encryption.privateKey].map((value) =>
+                        Buffer.from(value).toString("base64")
+                    )
+                ];
+                // Compare inside the runner so a failed assertion cannot print private material.
+                const exposed = [...transmitted, ...consoleMessages, ...persisted, page.url()].some(
+                    (trace) => privateValues.some((value) => trace.includes(value))
+                );
+                expect(exposed).toBe(false);
+                expect(
+                    transmitted.some(
+                        (trace) => trace.includes('"prf"') || trace.includes("prf.results")
+                    )
+                ).toBe(false);
+                expect(persisted.some((value) => /wrappedSecret|masterSeed/.test(value))).toBe(
+                    false
+                );
+                expect(new URL(page.url()).search).toBe("");
+            } finally {
+                seed.fill(0);
+                keys.signing.privateKey.fill(0);
+                keys.encryption.privateKey.fill(0);
+            }
         });
     });
 
@@ -412,24 +428,12 @@ test.describe("Passkey", () => {
     }) => {
         await page.goto("/new-user");
 
-        // The ceremony needs a signed session, so the attempt installs one before prompting. That
-        // is the identity whose server footprint must stay empty, and capturing it is what makes
-        // this assertion exact rather than a global row count racing the parallel suite.
-        const attemptedHash = page.waitForFunction(
-            () => {
-                const raw = sessionStorage.getItem("moneyflow_session");
-                return raw ? (JSON.parse(raw) as { pubkeyHash: string }).pubkeyHash : null;
-            },
-            undefined,
-            { timeout: 20000 }
-        );
-
         // A cancelled ceremony is what the browser reports when the user dismisses the
         // system prompt. It must surface as a recoverable error, not a stuck spinner.
         await removeVirtualAuthenticator(authenticator);
         await page.getByTestId("passkey-create-button").click();
 
-        const pubkeyHash = String(await (await attemptedHash).jsonValue());
+        const pubkeyHash = await readSessionPubkeyHash(page);
 
         await test.step("the failure is surfaced and both controls become usable again", async () => {
             await expect(page.getByTestId("passkey-error")).toBeVisible({ timeout: 20000 });
@@ -495,7 +499,7 @@ test.describe("Passkey", () => {
         });
 
         await test.step("that phrase unlocks the identity the passkey created", async () => {
-            await page.evaluate(() => sessionStorage.clear());
+            await awaitVaultPersistence(page);
             await page.goto("/unlock");
             // This step flaked ~1 in 8 full-suite --retries=0 runs under parallel load and was
             // moved to the per-word grid, which fixed it. The mechanism was NOT identified at the
@@ -521,7 +525,7 @@ test.describe("Passkey", () => {
 
         // Account creation's vault writes may still be queued for encryption.
         await awaitVaultPersistence(page);
-        await page.goto("/settings");
+        await expect(page).toHaveURL(/\/settings$/);
         await expect(page.getByTestId("passkey-credential-row")).toHaveCount(1, { timeout: 20000 });
         await page.getByTestId("revoke-passkey-button").click();
 
@@ -557,8 +561,7 @@ test.describe("Passkey", () => {
     test("passkey unlock is fully operable by keyboard alone", async ({ page }) => {
         await createAccountWithPasskey(page);
         const createdHash = await readSessionPubkeyHash(page);
-        await page.evaluate(() => sessionStorage.clear());
-
+        await awaitVaultPersistence(page);
         await page.goto("/unlock");
 
         const passkeyButton = page.getByTestId("passkey-unlock-button");

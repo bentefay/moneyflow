@@ -14,8 +14,9 @@
 import { TRPCError } from "@trpc/server";
 import { Temporal } from "temporal-polyfill";
 
+import { verifyStringSignature } from "@/lib/crypto/signing";
 import { createSupabaseClient } from "@/lib/supabase/server";
-import type { VaultRole } from "@/lib/supabase/types";
+import { invitationStatement } from "@/lib/vault/invite-proof";
 
 import {
     inviteAcceptInput,
@@ -40,43 +41,19 @@ export const inviteRouter = router({
     create: protectedProcedure.input(inviteCreateInput).mutation(async ({ ctx, input }) => {
         const supabase = await createSupabaseClient();
 
-        // Verify user is vault owner via membership
-        const { data: membership, error: memberError } = await supabase
-            .from("vault_memberships")
-            .select("role")
-            .eq("vault_id", input.vaultId)
-            .eq("pubkey_hash", ctx.pubkeyHash)
-            .single();
-
-        if (memberError || !membership) {
-            throw new TRPCError({
-                code: "NOT_FOUND",
-                message: "Vault not found or access denied"
-            });
-        }
-
-        if (membership.role !== "owner") {
-            throw new TRPCError({
-                code: "FORBIDDEN",
-                message: "Only the owner can create invites"
-            });
-        }
-
-        const expiresAt = Temporal.Now.instant().add({ hours: input.expiresInHours }).toString();
-
-        // Create invite with ephemeral pubkey
         const { data: invite, error: insertError } = await supabase
-            .from("vault_invites")
-            .insert({
-                vault_id: input.vaultId,
-                invite_pubkey: input.invitePubkey,
-                encrypted_vault_key: input.encryptedVaultKey,
-                role: input.role as VaultRole,
-                created_by: ctx.pubkeyHash,
-                expires_at: expiresAt
+            .rpc("create_vault_invite", {
+                p_vault_id: input.vaultId,
+                p_owner_pubkey_hash: ctx.pubkeyHash,
+                p_invite_pubkey: input.invitePubkey,
+                p_redemption_pubkey: input.redemptionPubkey,
+                p_encrypted_vault_key: input.encryptedVaultKey,
+                p_role: input.role,
+                p_expiry_hours: input.expiresInHours,
+                p_confirm_owner: input.confirmOwner,
+                p_key_version: input.keyVersion
             })
-            .select("id, expires_at")
-            .single();
+            .maybeSingle();
 
         if (insertError) {
             // Duplicate pubkey means duplicate invite secret (very unlikely)
@@ -92,6 +69,12 @@ export const inviteRouter = router({
             });
         }
 
+        if (!invite) {
+            throw new TRPCError({
+                code: "FORBIDDEN",
+                message: "Unable to create invite for this vault"
+            });
+        }
         return {
             inviteId: invite.id,
             expiresAt: invite.expires_at
@@ -107,44 +90,22 @@ export const inviteRouter = router({
     getByPubkey: publicProcedure
         .input(inviteGetByPubkeyInput)
         .output(inviteGetByPubkeyOutput)
-        .query(async ({ input }) => {
+        // POST on both hops keeps the lookup key out of request URLs.
+        .mutation(async ({ input }) => {
             const supabase = await createSupabaseClient();
-
             const { data: invite, error } = await supabase
-                .from("vault_invites")
-                .select("id, vault_id, encrypted_vault_key, role, expires_at, created_by")
-                .eq("invite_pubkey", input.invitePubkey)
-                .single();
-
-            if (error) {
-                if (error.code === "PGRST116") {
-                    throw new TRPCError({
-                        code: "NOT_FOUND",
-                        message: "Invalid invite"
-                    });
-                }
+                .rpc("lookup_vault_invite", {
+                    p_invite_pubkey: input.invitePubkey
+                })
+                .maybeSingle();
+            if (error && error.code !== "PGRST116") {
                 throw new TRPCError({
                     code: "INTERNAL_SERVER_ERROR",
                     message: "Unable to load invite"
                 });
             }
-
-            // Resolve the owner's X25519 public key that authenticated the envelope.
-            // The recipient needs it as the `crypto_box` sender key to unwrap the
-            // real vault key (authenticated, sender-bound — not a sealed box).
-            const { data: ownerMembership, error: ownerError } = await supabase
-                .from("vault_memberships")
-                .select("enc_public_key")
-                .eq("vault_id", invite.vault_id)
-                .eq("pubkey_hash", invite.created_by)
-                .single();
-
-            if (ownerError || ownerMembership?.enc_public_key == null) {
-                // Without the sender key the envelope cannot be authenticated/unwrapped.
-                throw new TRPCError({
-                    code: "NOT_FOUND",
-                    message: "Invalid invite"
-                });
+            if (error || !invite?.sender_key) {
+                throw new TRPCError({ code: "NOT_FOUND", message: "Invalid invite" });
             }
 
             // Check if expired
@@ -173,7 +134,7 @@ export const inviteRouter = router({
                 inviteId: invite.id,
                 vaultId: invite.vault_id,
                 encryptedVaultKey: invite.encrypted_vault_key,
-                senderEncPublicKey: ownerMembership.enc_public_key,
+                senderEncPublicKey: invite.sender_key,
                 role: role.data,
                 expiresAt: invite.expires_at
             };
@@ -186,9 +147,20 @@ export const inviteRouter = router({
      * Also provides their enc_public_key for future vault re-keying operations.
      */
     accept: protectedProcedure.input(inviteAcceptInput).mutation(async ({ ctx, input }) => {
+        const verified = await verifyStringSignature(
+            invitationStatement(input, ctx.pubkeyHash),
+            input.proof,
+            input.redemptionPubkey
+        );
+        if (!verified) throw new TRPCError({ code: "NOT_FOUND", message: "Invalid invite" });
+
         const supabase = await createSupabaseClient();
         const { data: accepted, error: acceptError } = await supabase
             .rpc("accept_vault_invite", {
+                p_invite_id: input.inviteId,
+                p_vault_id: input.vaultId,
+                p_role: input.role,
+                p_redemption_pubkey: input.redemptionPubkey,
                 p_invite_pubkey: input.invitePubkey,
                 p_pubkey_hash: ctx.pubkeyHash,
                 p_encrypted_vault_key: input.encryptedVaultKey,
@@ -239,6 +211,7 @@ export const inviteRouter = router({
         const { data: invites, error: listError } = await supabase
             .from("vault_invites")
             .select("id, role, expires_at, created_at")
+            .not("redemption_pubkey", "is", null)
             .eq("vault_id", input.vaultId)
             .order("created_at", { ascending: false });
 
@@ -270,47 +243,15 @@ export const inviteRouter = router({
     revoke: protectedProcedure.input(inviteRevokeInput).mutation(async ({ ctx, input }) => {
         const supabase = await createSupabaseClient();
 
-        // Get invite to find vault
-        const { data: invite, error: inviteError } = await supabase
-            .from("vault_invites")
-            .select("vault_id")
-            .eq("id", input.inviteId)
-            .single();
-
-        if (inviteError || !invite) {
-            throw new TRPCError({
-                code: "NOT_FOUND",
-                message: "Invite not found"
-            });
-        }
-
-        // Verify ownership
-        const { data: membership, error: memberError } = await supabase
-            .from("vault_memberships")
-            .select("role")
-            .eq("vault_id", invite.vault_id)
-            .eq("pubkey_hash", ctx.pubkeyHash)
-            .single();
-
-        if (memberError || !membership || membership.role !== "owner") {
+        const { data, error } = await supabase.rpc("revoke_vault_invite", {
+            p_invite_id: input.inviteId,
+            p_owner_pubkey_hash: ctx.pubkeyHash
+        });
+        if (error || !data)
             throw new TRPCError({
                 code: "NOT_FOUND",
                 message: "Invite not found or access denied"
             });
-        }
-
-        const { error: deleteError } = await supabase
-            .from("vault_invites")
-            .delete()
-            .eq("id", input.inviteId);
-
-        if (deleteError) {
-            throw new TRPCError({
-                code: "INTERNAL_SERVER_ERROR",
-                message: "Unable to revoke invite"
-            });
-        }
-
         return { success: true };
     })
 });

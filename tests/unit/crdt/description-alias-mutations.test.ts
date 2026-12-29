@@ -2,6 +2,7 @@ import * as fc from "fast-check";
 import { Temporal } from "temporal-polyfill";
 import { describe, expect, it } from "vitest";
 
+import { repairDescriptionAliases } from "@/lib/crdt/description-alias-repair";
 import {
     assignDescriptionAlias,
     assignDescriptionAliasByExactName,
@@ -16,7 +17,6 @@ import {
     renameDescriptionAlias,
     updateDescriptionAliasedTransaction
 } from "@/lib/crdt/description-aliases";
-import { repairDescriptionAliases } from "@/lib/crdt/migration";
 import { createVaultMirror, type VaultMirror } from "@/lib/crdt/mirror";
 import {
     findTransactionInStore,
@@ -393,7 +393,7 @@ describe("atomic description alias mutations", () => {
 
             const immediateVersion = doc.version().encode();
             mirror.setState((draft: VaultState) => repairDescriptionAliases(draft), {
-                origin: "system:migration"
+                origin: "system:hydration"
             });
             expect(doc.version().encode()).toEqual(immediateVersion);
         }

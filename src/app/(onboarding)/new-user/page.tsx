@@ -7,6 +7,7 @@
 
 import { AlertTriangle, ArrowRight, CheckCircle2, KeyRound, Loader2, Sparkles } from "lucide-react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { type FormEvent, useCallback, useRef, useState } from "react";
 
 import {
@@ -46,6 +47,7 @@ type Step =
 // ============================================================================
 
 export default function NewUserPage() {
+    const router = useRouter();
     const { generateNew, registerIdentity, error } = useIdentity();
     const {
         capability,
@@ -132,28 +134,36 @@ export default function NewUserPage() {
         }
     }, [generateNew, registerIdentity, registerPasskey, revokeCredentialMutation]);
 
-    const handleVerified = async () => {
-        if (isRegistering) return;
-        if (step === "verify-phrase") {
-            if (!pendingIdentity.current) return;
+    // The phrase is held only for this step and never persisted; navigating away discards it.
+    const handlePasskeyPhraseAcknowledged = useCallback(() => {
+        setMnemonic(null);
+        router.replace("/settings");
+    }, [router]);
+
+    // -------------------------------------------------------------------------
+    // Complete registration (only after user consents)
+    // -------------------------------------------------------------------------
+
+    // Submitting the credential form is what lets a password manager recognise the generated
+    // phrase as a credential worth saving, so registration runs from the submit event.
+    const handleComplete = useCallback(
+        async (event: FormEvent<HTMLFormElement>) => {
+            event.preventDefault();
+            if (!pendingIdentity.current || !isConfirmed || isRegistering) return;
+
             setIsRegistering(true);
             try {
                 await registerIdentity(pendingIdentity.current);
+                setStep("complete");
+                router.replace("/settings");
             } catch {
                 // Keep the same pending identity for a retry. The hook supplies the error.
                 setIsRegistering(false);
                 return;
             }
-        } else if (step !== "verify-passkey") {
-            return;
-        }
-
-        pendingIdentity.current = null;
-        setMnemonic(null);
-        setStep("complete");
-        // eslint-disable-next-line @next/next/no-location-assign-relative-destination -- a full document navigation clears the previous identity's in-memory state and React Query cache.
-        window.location.assign("/settings");
-    };
+        },
+        [registerIdentity, isConfirmed, isRegistering, router]
+    );
 
     // -------------------------------------------------------------------------
     // Render step content

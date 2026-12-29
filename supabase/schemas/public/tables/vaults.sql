@@ -2,6 +2,8 @@ CREATE TABLE "public"."vaults" (
   "id"         uuid                     NOT NULL DEFAULT extensions.uuid_generate_v4(),
   "created_at" timestamp with time zone DEFAULT now(),
   "deleted_at" timestamp with time zone,
+  "key_version" integer NOT NULL DEFAULT 1,
+  "key_history" jsonb NOT NULL DEFAULT '[]'::jsonb,
   CONSTRAINT "vaults_pkey" PRIMARY KEY (id)
 );
 

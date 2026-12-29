@@ -80,8 +80,8 @@ export function SeedPhraseDisplay({
         try {
             await navigator.clipboard.writeText(mnemonic);
             markCopied();
-        } catch (err) {
-            console.error("Failed to copy:", err);
+        } catch {
+            console.error("Failed to copy");
         }
     }, [markCopied, mnemonic]);
 

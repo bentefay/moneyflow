@@ -74,7 +74,12 @@ export function deriveKeysFromSeed(masterSeed: Uint8Array): DerivedKeys {
     );
 
     // Generate Ed25519 keypair from seed
-    const signingKeypairRaw = sodium.crypto_sign_seed_keypair(signingSeed);
+    let signingKeypairRaw;
+    try {
+        signingKeypairRaw = sodium.crypto_sign_seed_keypair(signingSeed);
+    } finally {
+        signingSeed.fill(0);
+    }
 
     // Derive X25519 encryption seed (32 bytes) using HKDF
     const encryptionSeed = hkdf(
@@ -86,7 +91,12 @@ export function deriveKeysFromSeed(masterSeed: Uint8Array): DerivedKeys {
     );
 
     // Generate X25519 keypair from seed
-    const encryptionKeypairRaw = sodium.crypto_box_seed_keypair(encryptionSeed);
+    let encryptionKeypairRaw;
+    try {
+        encryptionKeypairRaw = sodium.crypto_box_seed_keypair(encryptionSeed);
+    } finally {
+        encryptionSeed.fill(0);
+    }
 
     return {
         signing: {

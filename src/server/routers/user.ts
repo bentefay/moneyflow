@@ -210,7 +210,7 @@ export const userRouter = router({
             }
         })();
 
-        const { data, error } = await supabase
+        const query = supabase
             .from("vault_memberships")
             .select(
                 `
@@ -219,16 +219,26 @@ export const userRouter = router({
         encrypted_vault_key,
         vaults:vault_id (
           id,
+          key_version,
           created_at
         )
       `
             )
             .eq("pubkey_hash", ctx.pubkeyHash);
 
+        const delegation = ctx.delegation;
+        const { data, error } = await (delegation
+            ? query.eq("vault_id", delegation.vault_id)
+            : query);
         if (error) {
             handleDatabaseError(error, "user.myVaults:query");
         }
 
-        return data ?? [];
+        return delegation
+            ? (data ?? []).map((row) => ({
+                  ...row,
+                  encrypted_vault_key: delegation.encrypted_vault_key
+              }))
+            : (data ?? []);
     })
 });

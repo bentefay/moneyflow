@@ -66,6 +66,7 @@ export interface EnsureDefaultVaultOptions {
     /** API methods for vault operations */
     api: VaultApiMethods;
     /** Force creation even if user has vaults (for testing) */
+    preferredVaultId?: string;
     force?: boolean;
     /** Optional initial contents, applied only to a newly created vault before encryption. */
     initialize?: (state: VaultState) => void;
@@ -117,7 +118,7 @@ export async function ensureDefaultVault(
         if (vaults.length > 0) {
             // User already has vaults, return the first one
             return {
-                vaultId: vaults[0].id,
+                vaultId: vaults.find((v) => v.id === options.preferredVaultId)?.id ?? vaults[0].id,
                 name: DEFAULT_VAULT_NAME, // We don't have the name from server
                 created: false
             };

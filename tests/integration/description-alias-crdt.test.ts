@@ -2,6 +2,7 @@ import * as fc from "fast-check";
 import { Temporal } from "temporal-polyfill";
 import { describe, expect, it } from "vitest";
 
+import { repairDescriptionAliases } from "@/lib/crdt/description-alias-repair";
 import {
     assignDescriptionAlias,
     changeAllDescriptionAliases,
@@ -12,7 +13,6 @@ import {
     removeOneDescriptionAlias,
     renameDescriptionAlias
 } from "@/lib/crdt/description-aliases";
-import { migrateVaultSentinels, repairDescriptionAliases } from "@/lib/crdt/migration";
 import { createVaultMirror, createVaultMirrorFromSnapshot } from "@/lib/crdt/mirror";
 import { findTransactionInStore, insertTransaction } from "@/lib/crdt/mutations";
 import type { VaultState } from "@/lib/crdt/schema";
@@ -53,17 +53,17 @@ function repairAndConverge(
 ): void {
     const peerOneBeforeRepair = peerOne.doc.version();
     peerOne.mirror.setState((state: VaultState) => repairDescriptionAliases(state), {
-        origin: "system:migration"
+        origin: "system:hydration"
     });
     peerTwo.doc.import(peerOne.doc.export({ mode: "update", from: peerOneBeforeRepair }));
 
     const peerTwoBeforeRepair = peerTwo.doc.version();
     peerTwo.mirror.setState((state: VaultState) => repairDescriptionAliases(state), {
-        origin: "system:migration"
+        origin: "system:hydration"
     });
     peerOne.doc.import(peerTwo.doc.export({ mode: "update", from: peerTwoBeforeRepair }));
     peerOne.mirror.setState((state: VaultState) => repairDescriptionAliases(state), {
-        origin: "system:migration"
+        origin: "system:hydration"
     });
 }
 
@@ -145,7 +145,7 @@ function applyConcurrentPlan(
     });
 }
 
-describe("description alias migration and CRDT behavior", () => {
+describe("description alias repair and CRDT behavior", () => {
     it("repairs partial maps, chains, cycles, stale references, and deleted targets idempotently", () => {
         const { doc, mirror } = createVaultMirror();
         mirror.setState((state: VaultState) => {
@@ -173,12 +173,12 @@ describe("description alias migration and CRDT behavior", () => {
         });
 
         mirror.setState((state: VaultState) => repairDescriptionAliases(state), {
-            origin: "system:migration"
+            origin: "system:hydration"
         });
         const firstGraph = aliasGraph(mirror.getState());
         const firstVersion = doc.version().encode();
         mirror.setState((state: VaultState) => repairDescriptionAliases(state), {
-            origin: "system:migration"
+            origin: "system:hydration"
         });
 
         expect(aliasGraph(mirror.getState())).toEqual(firstGraph);
@@ -229,10 +229,10 @@ describe("description alias migration and CRDT behavior", () => {
         peerOne.doc.import(updateTwo);
         peerTwo.doc.import(updateOne);
         peerOne.mirror.setState((state: VaultState) => repairDescriptionAliases(state), {
-            origin: "system:migration"
+            origin: "system:hydration"
         });
         peerTwo.mirror.setState((state: VaultState) => repairDescriptionAliases(state), {
-            origin: "system:migration"
+            origin: "system:hydration"
         });
 
         const graphOne = aliasGraph(peerOne.mirror.getState());
@@ -241,7 +241,7 @@ describe("description alias migration and CRDT behavior", () => {
         expect(graphOne.b).toMatchObject({ kind: "symlink", targetAliasId: "a" });
     });
 
-    it("commits change-all as one real Mirror/Loro undo step and excludes migration", () => {
+    it("commits change-all as one real Mirror/Loro undo step and excludes repair", () => {
         const { doc, mirror } = createVaultMirror();
         mirror.setState((state: VaultState) => {
             createDescriptionAlias(state, { aliasId: "source", name: "Source" });
@@ -279,7 +279,7 @@ describe("description alias migration and CRDT behavior", () => {
             { origin: "system:maintenance" }
         );
         coordinator.clear();
-        migrateVaultSentinels(mirror);
+        mirror.setState(repairDescriptionAliases, { origin: "system:hydration" });
         expect(coordinator.getSnapshot().canUndo).toBe(false);
         coordinator.dispose();
     });
@@ -318,21 +318,21 @@ describe("description alias migration and CRDT behavior", () => {
                     const mergedOne = peerOne.doc.version();
                     peerOne.mirror.setState(
                         (state: VaultState) => repairDescriptionAliases(state),
-                        { origin: "system:migration" }
+                        { origin: "system:hydration" }
                     );
                     peerTwo.doc.import(peerOne.doc.export({ mode: "update", from: mergedOne }));
 
                     const afterFirstRepair = peerTwo.doc.version();
                     peerTwo.mirror.setState(
                         (state: VaultState) => repairDescriptionAliases(state),
-                        { origin: "system:migration" }
+                        { origin: "system:hydration" }
                     );
                     peerOne.doc.import(
                         peerTwo.doc.export({ mode: "update", from: afterFirstRepair })
                     );
                     peerOne.mirror.setState(
                         (state: VaultState) => repairDescriptionAliases(state),
-                        { origin: "system:migration" }
+                        { origin: "system:hydration" }
                     );
 
                     const reopenedOne = createVaultMirrorFromSnapshot(
@@ -514,7 +514,7 @@ describe("description alias migration and CRDT behavior", () => {
             };
             const repairPeerTwo = () => {
                 peerTwo.mirror.setState((state: VaultState) => repairDescriptionAliases(state), {
-                    origin: "system:migration"
+                    origin: "system:hydration"
                 });
             };
             const peerOneBeforeHistory = peerOne.doc.version();

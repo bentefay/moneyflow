@@ -47,18 +47,22 @@ export async function deriveInviteKeypairFromFragment(
     await initCrypto();
 
     const inviteSecret = sodium.from_base64(fragmentSecret, sodium.base64_variants.URLSAFE);
-    if (inviteSecret.length !== INVITE_SECRET_BYTES) {
-        throw new Error("Invite secret must be 32 bytes");
-    }
+    try {
+        if (inviteSecret.length !== INVITE_SECRET_BYTES) {
+            throw new Error("Invite secret must be 32 bytes");
+        }
 
-    const inviteKeypair = sodium.crypto_box_seed_keypair(inviteSecret);
-    return {
-        invitePubkeyBase64: sodium.to_base64(
-            inviteKeypair.publicKey,
-            sodium.base64_variants.ORIGINAL
-        ),
-        inviteSecretKey: inviteKeypair.privateKey
-    };
+        const inviteKeypair = sodium.crypto_box_seed_keypair(inviteSecret);
+        return {
+            invitePubkeyBase64: sodium.to_base64(
+                inviteKeypair.publicKey,
+                sodium.base64_variants.ORIGINAL
+            ),
+            inviteSecretKey: inviteKeypair.privateKey
+        };
+    } finally {
+        sodium.memzero(inviteSecret);
+    }
 }
 
 export interface RedeemVaultKeyInput {

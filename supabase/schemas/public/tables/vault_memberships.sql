@@ -39,3 +39,7 @@ REVOKE ALL ON TABLE "public"."vault_memberships" FROM "service_role";
 GRANT DELETE, INSERT, SELECT, UPDATE ON TABLE "public"."vault_memberships" TO "service_role";
 
 REVOKE ALL ON TABLE "public"."vault_memberships" FROM "anon", "authenticated";
+
+CREATE TRIGGER invalidate_membership_sessions
+  AFTER DELETE OR UPDATE OF encrypted_vault_key, role, enc_public_key ON public.vault_memberships
+  FOR EACH ROW EXECUTE FUNCTION public.invalidate_membership_sessions();

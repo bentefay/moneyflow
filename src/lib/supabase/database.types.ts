@@ -108,6 +108,7 @@ export type Database = {
             realtime_grants: {
                 Row: {
                     created_at: string;
+                    delegation_id: string | null;
                     expires_at: string;
                     id: string;
                     pubkey_hash: string;
@@ -119,6 +120,7 @@ export type Database = {
                 ComputedFields: never;
                 Insert: {
                     created_at?: string;
+                    delegation_id?: string | null;
                     expires_at: string;
                     id: string;
                     pubkey_hash: string;
@@ -129,6 +131,7 @@ export type Database = {
                 };
                 Update: {
                     created_at?: string;
+                    delegation_id?: string | null;
                     expires_at?: string;
                     id?: string;
                     pubkey_hash?: string;
@@ -138,6 +141,13 @@ export type Database = {
                     vault_role?: string;
                 };
                 Relationships: [
+                    {
+                        foreignKeyName: "realtime_grants_delegation_fkey";
+                        columns: ["delegation_id"];
+                        isOneToOne: false;
+                        referencedRelation: "session_delegations";
+                        referencedColumns: ["id"];
+                    },
                     {
                         foreignKeyName: "realtime_grants_vault_id_fkey";
                         columns: ["vault_id"];
@@ -169,6 +179,42 @@ export type Database = {
                 };
                 Relationships: [];
             };
+            session_delegations: {
+                Row: {
+                    encrypted_vault_key: string;
+                    expires_at: string;
+                    id: string;
+                    pubkey_hash: string;
+                    session_pubkey_hash: string;
+                    vault_id: string;
+                };
+                ComputedFields: never;
+                Insert: {
+                    encrypted_vault_key: string;
+                    expires_at?: string;
+                    id?: string;
+                    pubkey_hash: string;
+                    session_pubkey_hash: string;
+                    vault_id: string;
+                };
+                Update: {
+                    encrypted_vault_key?: string;
+                    expires_at?: string;
+                    id?: string;
+                    pubkey_hash?: string;
+                    session_pubkey_hash?: string;
+                    vault_id?: string;
+                };
+                Relationships: [
+                    {
+                        foreignKeyName: "session_delegations_membership_fkey";
+                        columns: ["vault_id", "pubkey_hash"];
+                        isOneToOne: false;
+                        referencedRelation: "vault_memberships";
+                        referencedColumns: ["vault_id", "pubkey_hash"];
+                    }
+                ];
+            };
             user_data: {
                 Row: {
                     pubkey_hash: string;
@@ -194,6 +240,7 @@ export type Database = {
                     expires_at: string;
                     id: string;
                     invite_pubkey: string;
+                    redemption_pubkey: string | null;
                     role: string;
                     vault_id: string;
                 };
@@ -206,6 +253,7 @@ export type Database = {
                     expires_at: string;
                     id?: string;
                     invite_pubkey: string;
+                    redemption_pubkey?: string | null;
                     role: string;
                     vault_id: string;
                 };
@@ -217,6 +265,7 @@ export type Database = {
                     expires_at?: string;
                     id?: string;
                     invite_pubkey?: string;
+                    redemption_pubkey?: string | null;
                     role?: string;
                     vault_id?: string;
                 };
@@ -400,17 +449,23 @@ export type Database = {
                     created_at: string | null;
                     deleted_at: string | null;
                     id: string;
+                    key_version: number;
+                    key_history: Json;
                 };
                 ComputedFields: never;
                 Insert: {
                     created_at?: string | null;
                     deleted_at?: string | null;
                     id?: string;
+                    key_version?: number;
+                    key_history?: Json;
                 };
                 Update: {
                     created_at?: string | null;
                     deleted_at?: string | null;
                     id?: string;
+                    key_version?: number;
+                    key_history?: Json;
                 };
                 Relationships: [];
             };
@@ -461,7 +516,11 @@ export type Database = {
                 Args: {
                     p_enc_public_key: string;
                     p_encrypted_vault_key: string;
+                    p_invite_id: string;
                     p_invite_pubkey: string;
+                    p_redemption_pubkey: string;
+                    p_vault_id: string;
+                    p_role: string;
                     p_pubkey_hash: string;
                 };
                 Returns: {
@@ -470,7 +529,13 @@ export type Database = {
                 }[];
             };
             append_vault_ops: {
-                Args: { p_author_pubkey_hash: string; p_ops: Json; p_vault_id: string };
+                Args: {
+                    p_key_version?: number;
+                    p_delegation_id?: string;
+                    p_author_pubkey_hash: string;
+                    p_ops: Json;
+                    p_vault_id: string;
+                };
                 Returns: string[];
             };
             claim_passkey_challenge: {
@@ -496,6 +561,45 @@ export type Database = {
                     challenge: string;
                     challenge_id: string;
                 }[];
+            };
+            create_session_delegation: {
+                Args: {
+                    p_encrypted_vault_key: string;
+                    p_pubkey_hash: string;
+                    p_session_pubkey_hash: string;
+                    p_key_version?: number;
+                    p_vault_id: string;
+                };
+                Returns: { delegation_id: string; expires_at: string }[];
+            };
+            create_vault_invite: {
+                Args: {
+                    p_confirm_owner: boolean;
+                    p_encrypted_vault_key: string;
+                    p_expiry_hours: number;
+                    p_invite_pubkey: string;
+                    p_key_version: number;
+                    p_owner_pubkey_hash: string;
+                    p_redemption_pubkey: string;
+                    p_role: string;
+                    p_vault_id: string;
+                };
+                Returns: { id: string; expires_at: string }[];
+            };
+            lookup_vault_invite: {
+                Args: { p_invite_pubkey: string };
+                Returns: {
+                    id: string;
+                    vault_id: string;
+                    role: string;
+                    expires_at: string;
+                    encrypted_vault_key: string;
+                    sender_key: string;
+                }[];
+            };
+            revoke_vault_invite: {
+                Args: { p_invite_id: string; p_owner_pubkey_hash: string };
+                Returns: boolean;
             };
             create_vault_for_owner: {
                 Args: {
@@ -538,8 +642,42 @@ export type Database = {
                 };
                 Returns: boolean;
             };
+            lock_vault_write: {
+                Args: {
+                    p_delegation_id: string;
+                    p_vault_id: string;
+                    p_key_version: number;
+                    p_pubkey_hash: string;
+                };
+                Returns: boolean;
+            };
             rekey_vault_members: {
                 Args: { p_member_keys: Json; p_owner_pubkey_hash: string; p_vault_id: string };
+                Returns: boolean;
+            };
+            remove_vault_member: {
+                Args: {
+                    p_vault_id: string;
+                    p_owner_pubkey_hash: string;
+                    p_target_pubkey_hash: string;
+                    p_expected_key_version: number;
+                    p_encrypted_previous_vault_key: string;
+                    p_member_keys: Json;
+                };
+                Returns: number;
+            };
+            resolve_session_delegation: {
+                Args: { p_delegation_id: string; p_session_pubkey_hash: string };
+                Returns: { encrypted_vault_key: string; pubkey_hash: string; vault_id: string }[];
+            };
+            revoke_delegated_realtime_grant: {
+                Args: {
+                    p_delegation_id: string;
+                    p_grant_id: string;
+                    p_pubkey_hash: string;
+                    p_purpose: string;
+                    p_vault_id: string;
+                };
                 Returns: boolean;
             };
             revoke_passkey_credential: {
@@ -555,6 +693,21 @@ export type Database = {
                 };
                 Returns: boolean;
             };
+            revoke_session_delegation: {
+                Args: { p_delegation_id: string; p_pubkey_hash: string };
+                Returns: boolean;
+            };
+            rotate_delegated_realtime_grant: {
+                Args: {
+                    p_delegation_id: string;
+                    p_previous_grant_id: string;
+                    p_pubkey_hash: string;
+                    p_purpose: string;
+                    p_ttl_seconds: number;
+                    p_vault_id: string;
+                };
+                Returns: { expires_at: string; grant_id: string; vault_role: string }[];
+            };
             rotate_realtime_grant: {
                 Args: {
                     p_previous_grant_id: string;
@@ -568,6 +721,19 @@ export type Database = {
                     grant_id: string;
                     vault_role: string;
                 }[];
+            };
+            save_vault_snapshot: {
+                Args: {
+                    p_vault_id: string;
+                    p_pubkey_hash: string;
+                    p_encrypted_data: string;
+                    p_version_vector: string;
+                    p_version: number;
+                    p_hlc_timestamp: string;
+                    p_delegation_id?: string;
+                    p_key_version?: number;
+                };
+                Returns: string;
             };
             soft_delete_vault: {
                 Args: { p_owner_pubkey_hash: string; p_vault_id: string };

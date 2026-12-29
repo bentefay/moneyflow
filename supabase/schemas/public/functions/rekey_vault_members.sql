@@ -56,10 +56,9 @@ BEGIN
 END;
 $function$;
 
-GRANT EXECUTE ON FUNCTION "public"."rekey_vault_members"(uuid, text, jsonb) TO "service_role";
 
 REVOKE ALL ON FUNCTION "public"."rekey_vault_members"(uuid, text, jsonb) FROM "postgres";
 
 GRANT EXECUTE ON FUNCTION "public"."rekey_vault_members"(uuid, text, jsonb) TO "postgres";
 
-REVOKE ALL ON FUNCTION "public"."rekey_vault_members"(uuid, text, jsonb) FROM PUBLIC, "anon", "authenticated";
+REVOKE ALL ON FUNCTION "public"."rekey_vault_members"(uuid, text, jsonb) FROM PUBLIC, "service_role", "anon", "authenticated";

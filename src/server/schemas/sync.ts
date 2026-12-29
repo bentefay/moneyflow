@@ -11,6 +11,8 @@
 
 import { z } from "zod";
 
+import { keyVersionSchema } from "./vault";
+
 // ============================================================================
 // Base Schemas (reusable primitives)
 // ============================================================================
@@ -93,6 +95,7 @@ export type GetSnapshotOutput = z.infer<typeof getSnapshotOutput>;
 // ============================================================================
 
 export const pushSnapshotInput = z.object({
+    keyVersion: keyVersionSchema.default(1),
     vaultId: vaultIdSchema,
     encryptedData: encryptedDataSchema,
     versionVector: versionVectorSchema
@@ -111,6 +114,7 @@ export type PushSnapshotOutput = z.infer<typeof pushSnapshotOutput>;
 // ============================================================================
 
 export const saveSnapshotInput = z.object({
+    keyVersion: keyVersionSchema.default(1),
     vaultId: vaultIdSchema,
     encryptedData: encryptedDataSchema,
     version: z.number().int().positive(),
@@ -143,17 +147,15 @@ export type GetUpdatesInput = z.infer<typeof getUpdatesInput>;
 /** Response when server returns ops */
 export const opsResponseSchema = z.object({
     type: z.literal("ops"),
-    ops: z
-        .array(
-            z.object({
-                id: z.string().uuid(),
-                encryptedData: encryptedDataSchema,
-                versionVector: versionVectorSchema,
-                authorPubkeyHash: z.string(),
-                createdAt: z.string()
-            })
-        )
-        .max(1000, "Too many operations in one batch")
+    ops: z.array(
+        z.object({
+            id: z.string().uuid(),
+            encryptedData: encryptedDataSchema,
+            versionVector: versionVectorSchema,
+            authorPubkeyHash: z.string(),
+            createdAt: z.string()
+        })
+    )
 });
 
 /** Response when server tells client to use snapshot instead */
@@ -174,6 +176,7 @@ export type GetUpdatesOutput = z.infer<typeof getUpdatesOutput>;
 // ============================================================================
 
 export const pushOpsInput = z.object({
+    keyVersion: keyVersionSchema.default(1),
     vaultId: vaultIdSchema,
     ops: z.array(
         z.object({
@@ -192,25 +195,6 @@ export const pushOpsOutput = z.object({
 });
 
 export type PushOpsOutput = z.infer<typeof pushOpsOutput>;
-
-// ============================================================================
-// Push Update (DEPRECATED - use pushOps for batch insert)
-// ============================================================================
-
-export const pushUpdateInput = z.object({
-    vaultId: vaultIdSchema,
-    encryptedData: encryptedDataSchema,
-    baseSnapshotVersion: versionSchema,
-    hlcTimestamp: hlcTimestampSchema
-});
-
-export type PushUpdateInput = z.infer<typeof pushUpdateInput>;
-
-export const pushUpdateOutput = z.object({
-    updateId: z.string().uuid()
-});
-
-export type PushUpdateOutput = z.infer<typeof pushUpdateOutput>;
 
 // ============================================================================
 // Sync Status (Updated for new architecture)

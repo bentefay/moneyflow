@@ -90,14 +90,19 @@ beforeEach(() => {
     });
 });
 
+const removal = {
+    vaultId,
+    pubkeyHash: targetHash,
+    expectedKeyVersion: 1,
+    encryptedPreviousVaultKey: "d3JhcHBlZA==",
+    memberKeys: [{ pubkeyHash: callerHash, encryptedVaultKey: "d3JhcHBlZA==" }]
+};
 describe("membership.remove authorization", () => {
     it("rejects a non-owner member with FORBIDDEN", async () => {
         mocks.createSupabaseClient.mockResolvedValue(createSupabaseMock("member"));
 
         await expect(
-            membershipRouter
-                .createCaller(createContext())
-                .remove({ vaultId, pubkeyHash: targetHash })
+            membershipRouter.createCaller(createContext()).remove(removal)
         ).rejects.toMatchObject({ code: "FORBIDDEN" });
     });
 
@@ -105,9 +110,7 @@ describe("membership.remove authorization", () => {
         mocks.createSupabaseClient.mockResolvedValue(createSupabaseMock(null));
 
         await expect(
-            membershipRouter
-                .createCaller(createContext())
-                .remove({ vaultId, pubkeyHash: targetHash })
+            membershipRouter.createCaller(createContext()).remove(removal)
         ).rejects.toMatchObject({ code: "NOT_FOUND" });
     });
 });

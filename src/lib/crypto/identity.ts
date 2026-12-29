@@ -76,7 +76,12 @@ export async function createIdentity(): Promise<NewIdentity> {
     const masterSeed = await mnemonicToMasterSeed(mnemonic);
 
     // 3. Derive domain-separated keys
-    const keys = deriveKeysFromSeed(masterSeed);
+    let keys;
+    try {
+        keys = deriveKeysFromSeed(masterSeed);
+    } finally {
+        masterSeed.fill(0);
+    }
 
     // 4. Compute pubkeyHash
     const pubkeyHash = computePubkeyHash(keys.signing.publicKey);
@@ -134,7 +139,12 @@ export async function unlockWithSeed(mnemonic: string): Promise<UnlockedIdentity
     const masterSeed = await mnemonicToMasterSeed(normalized);
 
     // Derive domain-separated keys
-    const keys = deriveKeysFromSeed(masterSeed);
+    let keys;
+    try {
+        keys = deriveKeysFromSeed(masterSeed);
+    } finally {
+        masterSeed.fill(0);
+    }
 
     // Compute pubkeyHash
     const pubkeyHash = computePubkeyHash(keys.signing.publicKey);

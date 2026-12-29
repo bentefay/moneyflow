@@ -89,6 +89,21 @@ beforeEach(() => {
 
 afterEach(() => {
     vi.useRealTimers();
+    vi.restoreAllMocks();
+});
+
+describe("passkey unlock when offline", () => {
+    it("asks the user to reconnect before requesting a server challenge or prompting", async () => {
+        vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
+        const { result } = renderHook(() => usePasskey());
+        await act(async () => {
+            await expect(result.current.unlockWithPasskey()).rejects.toThrow(/reconnect/i);
+        });
+        expect(result.current.error?.message).toMatch(/reconnect/i);
+        expect(result.current.isBusy).toBe(false);
+        expect(mocks.startAuthenticationMutation).not.toHaveBeenCalled();
+        expect(mocks.startAuthentication).not.toHaveBeenCalled();
+    });
 });
 
 describe("usePasskey ceremony deadline", () => {

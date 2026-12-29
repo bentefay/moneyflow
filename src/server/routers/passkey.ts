@@ -432,14 +432,20 @@ export const passkeyRouter = router({
                 rejectCeremony();
             }
 
-            const { error: recordError } = await supabase.rpc("record_passkey_authentication", {
-                p_credential_id: stored.credential_id,
-                p_counter: verification.authenticationInfo.newCounter
-            });
+            const { data: recorded, error: recordError } = await supabase.rpc(
+                "record_passkey_authentication",
+                {
+                    p_credential_id: stored.credential_id,
+                    p_counter: verification.authenticationInfo.newCounter
+                }
+            );
 
             if (recordError) {
                 handleDatabaseError("passkey.finishAuthentication:record");
             }
+
+            // Revocation can win the race between credential lookup and assertion verification.
+            if (recorded !== true) rejectCeremony();
 
             return {
                 wrappedSecret: stored.wrapped_secret,

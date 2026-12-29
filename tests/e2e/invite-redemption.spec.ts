@@ -7,6 +7,7 @@ import {
     goToSettings,
     readBrowserIdentity
 } from "./helpers";
+import { unlockFixture } from "./helpers/auth";
 import { E2E_BASE_URL } from "./helpers/base-url";
 import { memberHoldsSameVaultKeyAsOwner } from "./helpers/invite";
 import { readActiveVaultId } from "./helpers/realtime";
@@ -26,6 +27,7 @@ import { readActiveVaultId } from "./helpers/realtime";
  * The recovered key is compared in memory by the helper and never surfaced.
  */
 test("a second user redeems an invite and recovers the real vault key", async ({ browser }) => {
+    test.setTimeout(90000);
     const ownerContext = await browser.newContext({ baseURL: E2E_BASE_URL });
     const memberContext = await browser.newContext({ baseURL: E2E_BASE_URL });
     const owner = await ownerContext.newPage();
@@ -40,13 +42,27 @@ test("a second user redeems an invite and recovers the real vault key", async ({
         await goToSettings(owner);
         const generateButton = owner.getByTestId("generate-invite-button");
         await generateButton.waitFor({ state: "visible", timeout: 15000 });
+        await test.step("owner invitations require explicit confirmation for each link", async () => {
+            const role = owner.getByRole("combobox", { name: "Role", exact: true });
+            await role.click();
+            await owner.getByRole("option", { name: "Owner", exact: true }).click();
+            await expect(generateButton).toBeDisabled();
+            const confirmation = owner.getByRole("checkbox", {
+                name: /whoever redeems this link/i
+            });
+            await confirmation.check();
+            await expect(generateButton).toBeEnabled();
+            await role.click();
+            await owner.getByRole("option", { name: "Member", exact: true }).click();
+            await expect(confirmation).toHaveCount(0);
+            await expect(generateButton).toBeEnabled();
+        });
         await generateButton.click();
 
         const inviteUrlInput = owner.getByTestId("invite-url-input");
         await inviteUrlInput.waitFor({ state: "visible", timeout: 15000 });
         const inviteUrl = await inviteUrlInput.inputValue();
-        expect(inviteUrl).toContain("/invite/");
-        expect(inviteUrl).toContain("#");
+        expect(inviteUrl.includes("/invite/") && inviteUrl.includes("#")).toBe(true);
 
         const sharedVaultId = await readActiveVaultId(owner);
 
@@ -54,6 +70,7 @@ test("a second user redeems an invite and recovers the real vault key", async ({
         // for encryption in the document this navigation tears down.
         await awaitVaultPersistence(member);
         await member.goto(inviteUrl);
+        await unlockFixture(member);
         const acceptButton = member.getByRole("button", { name: /accept invitation/i });
         await acceptButton.waitFor({ state: "visible", timeout: 15000 });
         await acceptButton.click();
@@ -65,6 +82,26 @@ test("a second user redeems an invite and recovers the real vault key", async ({
         // The decisive check: the member's membership row decrypts to the owner's
         // real vault key. A placeholder key would not.
         expect(await memberHoldsSameVaultKeyAsOwner(owner, member, sharedVaultId)).toBe(true);
+        await test.step("removal rotates the owner's key and keeps history readable", async () => {
+            await awaitVaultPersistence(member);
+            await awaitVaultPersistence(owner);
+            await owner.reload();
+            await unlockFixture(owner);
+            await goToSettings(owner);
+            const remove = owner.getByRole("button", { name: /^Remove member / });
+            await remove.click();
+            const dialog = owner.getByRole("alertdialog");
+            await expect(dialog).toContainText("changes the vault key");
+            await dialog.getByRole("button", { name: "Remove member", exact: true }).click();
+            await expect(dialog).toBeHidden();
+            await expect(remove).toHaveCount(0);
+            await expect(generateButton).toBeEnabled();
+            await awaitVaultPersistence(owner);
+            await owner.reload();
+            await unlockFixture(owner);
+            await expect(generateButton).toBeEnabled();
+            await expect(remove).toHaveCount(0);
+        });
     } finally {
         await ownerContext.close();
         await memberContext.close();
@@ -86,6 +123,7 @@ test("a second user redeems an invite and recovers the real vault key", async ({
  *     freshly materialized Person op syncs back (bidirectional).
  */
 test("accepting an invite opens the shared vault and links both members", async ({ browser }) => {
+    test.setTimeout(90000);
     const ownerContext = await browser.newContext({ baseURL: E2E_BASE_URL });
     const memberContext = await browser.newContext({ baseURL: E2E_BASE_URL });
     const owner = await ownerContext.newPage();
@@ -108,10 +146,15 @@ test("accepting an invite opens the shared vault and links both members", async 
         const sharedVaultId = await readActiveVaultId(owner);
         const ownerHash = (await readBrowserIdentity(owner)).pubkeyHash;
 
-        // Member accepts. As above, the member's own vault writes must be durable before this
-        // document is torn down.
+        // A restored session cannot redeem or wrap the new vault key. Verify that the
+        // fragment survives a fresh identity unlock even when the old vault was remembered.
+        await goToSettings(member);
+        const remember = member.getByRole("checkbox", { name: "Keep me unlocked when I refresh" });
+        await remember.check();
+        await expect(remember).toBeChecked();
         await awaitVaultPersistence(member);
         await member.goto(inviteUrl);
+        await unlockFixture(member);
         const acceptButton = member.getByRole("button", { name: /accept invitation/i });
         await acceptButton.waitFor({ state: "visible", timeout: 15000 });
         await acceptButton.click();

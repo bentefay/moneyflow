@@ -221,6 +221,14 @@ export function usePasskey(): UsePasskeyReturn {
     );
 
     const unlockWithPasskey = useCallback(async (): Promise<{ pubkeyHash: string }> => {
+        // Releasing the identity wrapper requires a fresh server check. A local copy would
+        // let a revoked passkey restore the signing identity without that check.
+        if (navigator.onLine === false) {
+            const message =
+                "Reconnect to the internet to unlock with your passkey. Your encrypted data stays on this device.";
+            setError({ message });
+            throw new Error(message);
+        }
         setIsBusy(true);
         setError(null);
         let prfOutput: Uint8Array | null = null;

@@ -379,3 +379,141 @@ describe("SyncManager browser reconnect", () => {
         expect(realtime.unsubscribe).toHaveBeenCalledTimes(1);
     });
 });
+
+describe("SyncManager after a vault key rotation", () => {
+    it("recovers historical snapshots and sends old pending edits only as stable new ciphertext", async () => {
+        const { createEncryptedSnapshot, createEncryptedUpdate } =
+            await import("@/lib/crdt/snapshot");
+        const { saveLocalSnapshot } = await import("@/lib/sync/persistence");
+        const oldKey = new Uint8Array(32).fill(1);
+        const current = new Uint8Array(32).fill(2);
+        const vaultId = uniqueVaultId();
+        const offline = new LoroDoc();
+        offline.getMap("edits").set("old", 1);
+        offline.commit();
+        const snapshot = await createEncryptedSnapshot(offline, oldKey, 1);
+        await saveLocalSnapshot({
+            vault_id: vaultId,
+            encrypted_data: snapshot.encryptedData,
+            version_vector: snapshot.metadata.versionVector
+        });
+        const version = offline.oplogVersion();
+        offline.getMap("edits").set("pending", 2);
+        offline.commit();
+        const update = await createEncryptedUpdate(offline, oldKey, 1, version);
+        await appendOp({
+            id: "old",
+            vault_id: vaultId,
+            encrypted_data: update.encryptedData,
+            version_vector: "pending-vector"
+        });
+        const pushOps = vi
+            .fn<NonNullable<SyncManagerOptions["trpc"]>["sync"]["pushOps"]["mutate"]>()
+            .mockRejectedValueOnce(new Error("lost acknowledgement"))
+            .mockResolvedValue({ insertedIds: [] });
+        const doc = new LoroDoc();
+        const manager = new SyncManager({
+            vaultId,
+            pubkeyHash: "remaining",
+            doc,
+            vaultKey: current,
+            keyVersion: 2,
+            previousKeys: [oldKey],
+            trpc: createTrpc({ mutate: pushOps })
+        });
+        vi.spyOn(console, "error").mockImplementation(() => undefined);
+        try {
+            await manager.initialize();
+            expect(doc.getMap("edits").toJSON()).toEqual({ old: 1, pending: 2 });
+            const first = pushOps.mock.calls[0][0];
+            expect(first.keyVersion).toBe(2);
+            const migrated = first.ops[0];
+            expect(migrated.id).not.toBe("old");
+            expect(migrated.versionVector).toEqual("pending-vector");
+            expect(await decryptUpdate(migrated, current)).toEqual(
+                await decryptUpdate(update, oldKey)
+            );
+            await expect(decryptUpdate(migrated, oldKey)).rejects.toThrow();
+            expect(await getUnpushedOps(vaultId)).toMatchObject([
+                { id: migrated.id, encrypted_data: migrated.encryptedData, key_version: 2 }
+            ]);
+            await manager.forceSync();
+            expect(pushOps.mock.calls[1][0]).toEqual(first);
+            expect(await getUnpushedOps(vaultId)).toEqual([]);
+        } finally {
+            await manager.disconnect();
+        }
+    });
+
+    it("keeps queued local edits after a stale-version rejection and requests a fresh unlock", async () => {
+        const vaultId = uniqueVaultId();
+        const onKeyVersionConflict = vi.fn();
+        const doc = new LoroDoc();
+        const denied = Object.assign(new Error("test value excluded from logging"), {
+            data: { code: "CONFLICT" }
+        });
+        const errorLog = vi.spyOn(console, "error").mockImplementation(() => undefined);
+        const manager = new SyncManager({
+            vaultId,
+            pubkeyHash: "stale",
+            doc,
+            vaultKey: new Uint8Array(32),
+            onKeyVersionConflict,
+            trpc: createTrpc({ mutate: vi.fn().mockRejectedValue(denied) })
+        });
+        try {
+            await manager.initialize();
+            doc.getMap("edits").set("offline", 1);
+            doc.commit();
+            await manager.pushChanges();
+            expect(onKeyVersionConflict).toHaveBeenCalledOnce();
+            expect(await getUnpushedOps(vaultId)).toHaveLength(1);
+            expect(errorLog.mock.calls.flat()).not.toContain(denied);
+            await manager.awaitDurableEdits();
+        } finally {
+            await manager.disconnect();
+        }
+    });
+});
+
+describe("SyncManager durable lock barrier", () => {
+    it("keeps memory-only edits retryable when storage and transport both fail", async () => {
+        const storage = await import("@/lib/sync/persistence");
+        const write = vi
+            .spyOn(storage, "appendOp")
+            .mockRejectedValueOnce(new Error("blocked"))
+            .mockRejectedValueOnce(new Error("still blocked"));
+        vi.spyOn(console, "error").mockImplementation(() => undefined);
+        vi.spyOn(console, "warn").mockImplementation(() => undefined);
+        const vaultId = uniqueVaultId();
+        const doc = new LoroDoc();
+        const key = new Uint8Array(32).fill(9);
+        const manager = new SyncManager({
+            doc,
+            vaultId,
+            pubkeyHash: "fixture",
+            vaultKey: key,
+            trpc: createTrpc({ mutate: vi.fn().mockRejectedValue(new Error("offline")) })
+        });
+        try {
+            await manager.initialize();
+            doc.getMap("edits").set("unsent", "survives");
+            doc.commit();
+            await expect(manager.awaitDurableEdits()).rejects.toThrow();
+            await expect(manager.retryDurableEdits()).rejects.toThrow();
+            expect(await manager.hasUnsavedChanges()).toBe(true);
+            await manager.retryDurableEdits();
+            await manager.awaitDurableEdits();
+            expect(write).toHaveBeenCalledTimes(3);
+            const pending = await getUnpushedOps(vaultId);
+            expect(pending).toHaveLength(1);
+            const recovered = new LoroDoc();
+            recovered.import(
+                await decryptUpdate({ encryptedData: pending[0].encrypted_data }, key)
+            );
+            expect(recovered.getMap("edits").get("unsent")).toBe("survives");
+        } finally {
+            await manager.disconnect();
+        }
+    });
+});

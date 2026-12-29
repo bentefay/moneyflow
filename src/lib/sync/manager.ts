@@ -34,6 +34,8 @@ import {
     hasUnpushedOps,
     loadLocalSnapshot,
     markOpsPushed,
+    type LocalOp,
+    replacePendingCiphertext,
     saveLocalSnapshot
 } from "./persistence";
 
@@ -45,6 +47,8 @@ const SNAPSHOT_BYTE_THRESHOLD = 5 * 1024 * 1024;
 const SERVER_SYNC_THROTTLE_MS = 2000;
 const LOCAL_CACHE_GRACE_MS = 250;
 const BASE64_BYTE_CHUNK_SIZE = 0x8000;
+
+class UnreadableVaultData extends Error {}
 
 function encodeBytesAsBase64(bytes: Uint8Array): string {
     const chunks: string[] = [];
@@ -94,6 +98,10 @@ export interface SyncManagerOptions {
     pubkeyHash: string;
     /** The vault encryption key */
     vaultKey: Uint8Array;
+    /** New writes always use this version. Retired keys are newest first and read only. */
+    keyVersion?: number;
+    previousKeys?: readonly Uint8Array[];
+    onKeyVersionConflict?: () => void;
     /** The Loro document to sync */
     doc: LoroDoc;
     /** tRPC client for server communication */
@@ -122,12 +130,14 @@ export interface SyncManagerOptions {
             pushOps: {
                 mutate: (input: {
                     vaultId: string;
+                    keyVersion: number;
                     ops: Array<{ id: string; encryptedData: string; versionVector: string }>;
                 }) => Promise<{ insertedIds: string[] }>;
             };
             pushSnapshot: {
                 mutate: (input: {
                     vaultId: string;
+                    keyVersion: number;
                     encryptedData: string;
                     versionVector: string;
                 }) => Promise<{ success: boolean }>;
@@ -166,6 +176,9 @@ interface EnqueuedLocalUpdate {
 export class SyncManager {
     private vaultId: string;
     private vaultKey: Uint8Array;
+    private readonly keyVersion: number;
+    private readonly previousKeys: readonly Uint8Array[];
+    private readonly onKeyVersionConflict?: () => void;
     private doc: LoroDoc;
     private trpc: SyncManagerOptions["trpc"];
     private realtime: VaultRealtimeSync | null = null;
@@ -205,6 +218,11 @@ export class SyncManager {
     constructor(options: SyncManagerOptions) {
         this.vaultId = options.vaultId;
         this.vaultKey = options.vaultKey;
+        this.keyVersion = options.keyVersion ?? 1;
+        this.previousKeys = options.previousKeys ?? [];
+        if (this.previousKeys.length + 1 !== this.keyVersion)
+            throw new Error("Incomplete vault key history");
+        this.onKeyVersionConflict = options.onKeyVersionConflict;
         this.doc = options.doc;
         this.trpc = options.trpc;
         this.onRemoteUpdate = options.onRemoteUpdate;
@@ -320,6 +338,7 @@ export class SyncManager {
                             id: pending.id,
                             vault_id: this.vaultId,
                             encrypted_data: encryptedData,
+                            key_version: this.keyVersion,
                             version_vector: pending.versionVector,
                             pushed: false
                         });
@@ -351,7 +370,7 @@ export class SyncManager {
                 const failure = error instanceof Error ? error : new Error(String(error));
                 pending.failure = failure;
                 this.setSyncState("error");
-                console.error("Failed to save local update:", failure);
+                console.error("Failed to save local update");
                 this.onError?.(failure);
                 throw failure;
             } finally {
@@ -371,6 +390,46 @@ export class SyncManager {
         if (failed?.failure) throw failed.failure;
         if (this.pendingLocalUpdates.size > 0) {
             throw new Error("Local updates remain unacknowledged by encrypted persistence");
+        }
+    }
+
+    /** Disconnect only once every local edit is durable, even with IndexedDB unavailable. */
+    async awaitDurableEdits(): Promise<void> {
+        await this.awaitLocalPersistence();
+        if (this.memoryOps.size > 0) throw new Error("Unsynced edits are still in memory");
+    }
+
+    /** Retry failed local encryption and, when IndexedDB is blocked, server delivery. */
+    async retryDurableEdits(): Promise<void> {
+        await this.retryPendingLocalUpdates();
+        if (this.memoryOps.size > 0) await this.pushToServer();
+        // Rotation can invalidate the server session while IndexedDB is temporarily blocked.
+        // A retry may now persist locally for the next authenticated manager to re-encrypt.
+        for (const op of [...this.memoryOps.values()]) {
+            await appendOp({
+                vault_id: this.vaultId,
+                id: op.id,
+                encrypted_data: op.encryptedData,
+                version_vector: op.versionVector,
+                key_version: this.keyVersion
+            });
+            this.memoryOps.delete(op.id);
+            this.durableUnpushedOps = true;
+            this.localPersistenceAvailable = true;
+        }
+        await this.awaitDurableEdits();
+    }
+
+    private checkAuthorization(error: unknown): void {
+        if (this.disconnectRequested || !(error instanceof Error) || !("data" in error)) return;
+        const data = error.data;
+        if (
+            data &&
+            typeof data === "object" &&
+            "code" in data &&
+            (data.code === "CONFLICT" || data.code === "FORBIDDEN" || data.code === "UNAUTHORIZED")
+        ) {
+            this.onKeyVersionConflict?.();
         }
     }
 
@@ -424,6 +483,9 @@ export class SyncManager {
             if (this.disconnectRequested) return;
             this.throttledServerSync?.cancel();
             void this.retryLocalPersistenceAndPush();
+            // A revoked socket may never rejoin. Also check the read grant on a
+            // quiet device that has no queued writes to expose a stale session.
+            void this.enqueueRemoteOperation(() => this.catchUpFromServer());
         };
         window.addEventListener("online", this.onlineHandler);
 
@@ -621,9 +683,8 @@ export class SyncManager {
             this.autoSyncEnabled = false;
             try {
                 for (const op of sortedOps) {
-                    const decryptedUpdate = await decryptUpdate(
-                        { encryptedData: op.encrypted_data },
-                        this.vaultKey
+                    const decryptedUpdate = await this.readWithHistory((key) =>
+                        decryptUpdate({ encryptedData: op.encrypted_data }, key)
                     );
                     this.doc.import(decryptedUpdate);
                 }
@@ -690,7 +751,9 @@ export class SyncManager {
 
             console.log("SyncManager: Initial state loaded successfully");
         } catch (error) {
-            console.error("Failed to load initial state from server:", error);
+            this.checkAuthorization(error);
+            if (error instanceof UnreadableVaultData) throw error;
+            console.error("Failed to load initial state from server");
             // Continue with local state if available
             if (!hasLocal) {
                 throw error;
@@ -698,18 +761,59 @@ export class SyncManager {
         }
     }
 
-    /**
-     * Apply an encrypted snapshot to the document.
-     */
+    /** Existing snapshots and immutable ops predate key-version metadata. */
+    private async readWithHistory<T>(read: (key: Uint8Array) => Promise<T>): Promise<T> {
+        for (const key of [this.vaultKey, ...this.previousKeys]) {
+            try {
+                return await read(key);
+            } catch (error) {
+                if (!(error instanceof Error) || !error.message.startsWith("Decryption failed"))
+                    throw error;
+            }
+        }
+        throw new UnreadableVaultData("Vault data could not be authenticated");
+    }
+
+    private async migratePendingOps(ops: LocalOp[]): Promise<LocalOp[]> {
+        const current: LocalOp[] = [];
+        for (const op of ops) {
+            const version = op.key_version ?? 1;
+            if (version === this.keyVersion) {
+                current.push(op);
+                continue;
+            }
+            const oldKey = this.previousKeys[this.keyVersion - version - 1];
+            if (!oldKey) {
+                this.onKeyVersionConflict?.();
+                throw new Error("Vault key changed on another device");
+            }
+            const plaintext = await decryptUpdate({ encryptedData: op.encrypted_data }, oldKey);
+            try {
+                const replacement = await replacePendingCiphertext(
+                    op,
+                    await this.encryptUpdate(plaintext),
+                    this.keyVersion
+                );
+                if (replacement) current.push(replacement);
+            } finally {
+                plaintext.fill(0);
+            }
+        }
+        return current;
+    }
+
+    /** Apply an encrypted snapshot to the document. */
     private async applySnapshot(encryptedData: string): Promise<void> {
         this.autoSyncEnabled = false;
         try {
-            const decryptedDoc = await loadEncryptedSnapshot(
-                {
-                    encryptedData,
-                    metadata: { version: 0, versionVector: "", createdAt: 0 }
-                },
-                this.vaultKey
+            const decryptedDoc = await this.readWithHistory((key) =>
+                loadEncryptedSnapshot(
+                    {
+                        encryptedData,
+                        metadata: { version: 0, versionVector: "", createdAt: 0 }
+                    },
+                    key
+                )
             );
             const snapshotBytes = decryptedDoc.export({ mode: "snapshot" });
             this.doc.import(snapshotBytes);
@@ -741,7 +845,9 @@ export class SyncManager {
     private async applyRemoteUpdate(encryptedData: string): Promise<void> {
         if (this.disconnectRequested) return;
         try {
-            const decryptedUpdate = await decryptUpdate({ encryptedData }, this.vaultKey);
+            const decryptedUpdate = await this.readWithHistory((key) =>
+                decryptUpdate({ encryptedData }, key)
+            );
             if (this.disconnectRequested) return;
 
             // Merge and repair away from the subscribed application document. The single exported
@@ -776,7 +882,11 @@ export class SyncManager {
             this.autoSyncEnabled = true;
             this.remoteStagingDoc?.free();
             this.remoteStagingDoc = null;
-            console.error("Failed to apply remote update:", error);
+            if (error instanceof UnreadableVaultData) {
+                if (!this.isInitialized) throw error;
+                this.onKeyVersionConflict?.();
+            }
+            console.error("Failed to apply remote update");
             this.onError?.(error instanceof Error ? error : new Error(String(error)));
         }
     }
@@ -788,6 +898,7 @@ export class SyncManager {
             .then(async () => {
                 if (!this.disconnectRequested) await operation();
             });
+        void queued.catch((error) => this.checkAuthorization(error));
         this.remoteOperationQueue = queued;
         return queued;
     }
@@ -844,6 +955,7 @@ export class SyncManager {
                 }
             }
 
+            localOps = await this.migratePendingOps(localOps);
             const memoryOps = [...this.memoryOps.values()];
             const unpushedOps = [
                 ...localOps.map((op) => ({
@@ -863,6 +975,7 @@ export class SyncManager {
 
             // Push to server
             await this.trpc.sync.pushOps.mutate({
+                keyVersion: this.keyVersion,
                 vaultId: this.vaultId,
                 ops: unpushedOps
             });
@@ -891,8 +1004,9 @@ export class SyncManager {
         } catch (error) {
             this.setSyncState("error");
             this.onError?.(error instanceof Error ? error : new Error(String(error)));
+            this.checkAuthorization(error);
             // Keep durable operations unpushed. A later local change or browser online event retries.
-            console.error("Failed to push to server:", error);
+            console.error("Failed to push to server");
             return false;
         } finally {
             this.isSyncing = false;
@@ -947,6 +1061,7 @@ export class SyncManager {
 
             // Push to server
             await this.trpc.sync.pushSnapshot.mutate({
+                keyVersion: this.keyVersion,
                 vaultId: this.vaultId,
                 encryptedData: encryptedSnapshot.encryptedData,
                 versionVector
@@ -967,8 +1082,9 @@ export class SyncManager {
 
             console.log("SyncManager: Snapshot created and pushed");
         } catch (error) {
+            this.checkAuthorization(error);
             this.snapshotVersion--; // Rollback
-            console.error("Failed to create snapshot:", error);
+            console.error("Failed to create snapshot");
             // Don't throw - snapshots are optimization, not critical
         }
     }
@@ -1000,13 +1116,10 @@ export class SyncManager {
         await this.enqueueRemoteOperation(() => this.catchUpFromServer());
     }
 
-    private disableLocalPersistence(error: unknown): void {
+    private disableLocalPersistence(_error: unknown): void {
         if (!this.localPersistenceAvailable) return;
         this.localPersistenceAvailable = false;
-        console.warn(
-            "Local vault cache unavailable; continuing with direct server sync:",
-            error instanceof Error ? error.message : String(error)
-        );
+        console.warn("Local vault cache unavailable. Continuing with direct server sync.");
     }
 
     /**

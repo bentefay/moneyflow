@@ -116,10 +116,7 @@ export {
     applyFieldRulesToImport,
     applyFieldRulesToNewerTransactions,
     applyFieldRulesToTransaction,
-    AUTOMATION_RULES_MIGRATION_VERSION,
-    type AutomationMigrationSummary,
     type BulkFieldRuleEntry,
-    migrateVaultAutomationsToFieldRules,
     readActiveFieldRules
 } from "./field-rules";
 // Apply active field rules to a single transaction (HS-007 / P17C "apply to this transaction")

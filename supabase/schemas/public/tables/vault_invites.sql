@@ -2,6 +2,7 @@ CREATE TABLE "public"."vault_invites" (
   "id"                  uuid                     NOT NULL DEFAULT extensions.uuid_generate_v4(),
   "vault_id"            uuid                     NOT NULL,
   "invite_pubkey"       text                     NOT NULL,
+  "redemption_pubkey"   text,
   "encrypted_vault_key" text                     NOT NULL,
   "role"                text                     NOT NULL,
   "created_by"          text                     NOT NULL,
@@ -40,6 +41,6 @@ GRANT DELETE, INSERT, MAINTAIN, REFERENCES, SELECT, TRIGGER, TRUNCATE, UPDATE ON
 
 REVOKE ALL ON TABLE "public"."vault_invites" FROM "service_role";
 
-GRANT DELETE, INSERT, SELECT ON TABLE "public"."vault_invites" TO "service_role";
+GRANT SELECT ON TABLE "public"."vault_invites" TO "service_role";
 
 REVOKE ALL ON TABLE "public"."vault_invites" FROM "anon", "authenticated";

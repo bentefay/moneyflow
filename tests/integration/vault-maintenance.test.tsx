@@ -545,7 +545,7 @@ describe("vault background maintenance integration", () => {
         vault.mirror.dispose();
     });
 
-    it("sanitizes generic action and edit callbacks before cleanup without changing Undo", async () => {
+    it("sanitizes generic action and edit callbacks without changing Undo", async () => {
         const vault = createVaultMirror();
         vault.mirror.setState((state: VaultState) => {
             insertTransaction(state.transactions, {
@@ -676,10 +676,10 @@ describe("vault background maintenance integration", () => {
             expect(frames.runOne()).toBe(true);
             await Promise.resolve();
         });
-        expect(origins.filter((origin) => origin === "system:gc")).toHaveLength(1);
+        expect(origins.filter((origin) => origin === "system:gc")).toHaveLength(0);
         expect(
             vault.doc.getMap("transactions").get(LEGACY_MAINTENANCE_METADATA_ACCOUNT_KEY)
-        ).toBeUndefined();
+        ).toBeInstanceOf(LoroMap);
 
         await act(async () => {
             frames.runAll();
@@ -703,7 +703,7 @@ describe("vault background maintenance integration", () => {
         ).toBe(false);
         expect(
             vault.doc.getMap("transactions").get(LEGACY_MAINTENANCE_METADATA_ACCOUNT_KEY)
-        ).toBeUndefined();
+        ).toBeInstanceOf(LoroMap);
 
         stopOrigins();
         view.unmount();
@@ -1086,7 +1086,7 @@ describe("vault background maintenance integration", () => {
     );
 
     it.each(["marker-only", "marker-plus-domain"] as const)(
-        "cleans a late legacy metadata %s import before raw hooks can expose it",
+        "hides an imported reserved metadata %s from hooks without rewriting the document",
         async (delivery) => {
             const vault = createVaultMirror();
             vault.mirror.setState((state: VaultState) => {
@@ -1187,9 +1187,9 @@ describe("vault background maintenance integration", () => {
                 peer.doc.commit({ origin: "user:edit" });
             }
             installLegacyMetadata(peer.doc);
-            const cleanupUpdates: Uint8Array[] = [];
+            const localUpdates: Uint8Array[] = [];
             const stopUpdates = vault.doc.subscribeLocalUpdates((update) =>
-                cleanupUpdates.push(update)
+                localUpdates.push(update)
             );
 
             await act(async () => {
@@ -1228,8 +1228,8 @@ describe("vault background maintenance integration", () => {
             });
             expect(
                 vault.doc.getMap("transactions").get(LEGACY_MAINTENANCE_METADATA_ACCOUNT_KEY)
-            ).toBeUndefined();
-            expect(cleanupUpdates).toHaveLength(1);
+            ).toBeInstanceOf(LoroMap);
+            expect(localUpdates).toHaveLength(0);
             expect(
                 accountTransactions(vault.mirror.getState()).find(({ id }) => id === "visible")
                     ?.notes
@@ -1240,10 +1240,10 @@ describe("vault background maintenance integration", () => {
                 frames.runAll();
                 await Promise.resolve();
             });
-            expect(cleanupUpdates).toHaveLength(1);
+            expect(localUpdates).toHaveLength(0);
             expect(
                 vault.doc.getMap("transactions").get(LEGACY_MAINTENANCE_METADATA_ACCOUNT_KEY)
-            ).toBeUndefined();
+            ).toBeInstanceOf(LoroMap);
 
             stopUpdates();
             view.unmount();

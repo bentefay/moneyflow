@@ -12,8 +12,9 @@ import { createHash, createHmac, randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 
 import { resolveRealtimeJwtSecret } from "../../../cli/lib/realtimeJwtSecret";
+import { localDatabaseContainer } from "../../local-project";
 
-const DB_CONTAINER = "supabase_db_moneyflow";
+const DB_CONTAINER = localDatabaseContainer;
 const NO_PREVIOUS_GRANT_ID = "00000000-0000-0000-0000-000000000000";
 
 export interface RealtimeStack {

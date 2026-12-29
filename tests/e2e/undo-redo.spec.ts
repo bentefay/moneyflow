@@ -9,6 +9,7 @@ import {
     goToTxDescriptions,
     reloadPage
 } from "./helpers";
+import { unlockFixture } from "./helpers/auth";
 import { E2E_BASE_URL } from "./helpers/base-url";
 
 const IMPORT_CSV = `Date,Description,Amount
@@ -265,30 +266,12 @@ test("remote history stays excluded while local undo syncs to a second client", 
 }) => {
     test.setTimeout(60_000);
     await createNewIdentity(page);
-    const sessionState = await page.evaluate(() => ({
-        activeVault: localStorage.getItem("moneyflow_active_vault"),
-        session: sessionStorage.getItem("moneyflow_session")
-    }));
-    if (!sessionState.activeVault || !sessionState.session) {
-        throw new Error("Authenticated second-client fixture state is unavailable");
-    }
-    const authenticatedSessionState = {
-        origin: E2E_BASE_URL,
-        activeVault: sessionState.activeVault,
-        session: sessionState.session
-    };
     const secondContext = await browser.newContext({ baseURL: E2E_BASE_URL });
-    await secondContext.addInitScript(
-        (state: { activeVault: string; session: string; origin: string }) => {
-            if (location.origin !== state.origin) return;
-            localStorage.setItem("moneyflow_active_vault", state.activeVault);
-            sessionStorage.setItem("moneyflow_session", state.session);
-        },
-        authenticatedSessionState
-    );
     const secondPage = await secondContext.newPage();
 
     try {
+        await secondPage.goto("/unlock");
+        await unlockFixture(secondPage, page);
         await goToTxDescriptions(page);
         await goToTxDescriptions(secondPage);
         await expect(page.getByRole("button", { name: "Undo" })).toBeDisabled();
@@ -328,30 +311,12 @@ test("a failed offline undo push retries on browser reconnect without another mu
     await goToSettings(page);
     await expect(page.getByRole("button", { name: "Undo" })).toBeDisabled();
 
-    const sessionState = await page.evaluate(() => ({
-        activeVault: localStorage.getItem("moneyflow_active_vault"),
-        session: sessionStorage.getItem("moneyflow_session")
-    }));
-    if (!sessionState.activeVault || !sessionState.session) {
-        throw new Error("Authenticated offline peer fixture state is unavailable");
-    }
-    const authenticatedSessionState = {
-        origin: E2E_BASE_URL,
-        activeVault: sessionState.activeVault,
-        session: sessionState.session
-    };
     const peerContext = await browser.newContext({ baseURL: E2E_BASE_URL });
-    await peerContext.addInitScript(
-        (state: { activeVault: string; session: string; origin: string }) => {
-            if (location.origin !== state.origin) return;
-            localStorage.setItem("moneyflow_active_vault", state.activeVault);
-            sessionStorage.setItem("moneyflow_session", state.session);
-        },
-        authenticatedSessionState
-    );
     const peer = await peerContext.newPage();
 
     try {
+        await peer.goto("/unlock");
+        await unlockFixture(peer, page);
         await goToSettings(peer);
         await expect(peer.getByRole("button", { name: "Undo" })).toBeDisabled();
 

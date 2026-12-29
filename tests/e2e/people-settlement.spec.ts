@@ -31,6 +31,7 @@ import {
     goToTransactions,
     reloadPage
 } from "./helpers";
+import { unlockFixture } from "./helpers/auth";
 import {
     addAccount,
     addEmptyTransaction,
@@ -862,6 +863,7 @@ test.describe("View transaction deep link", () => {
         // behind have to be durable before it fires.
         await awaitVaultPersistence(page);
         await page.goto(`/transactions?transaction=${encodeURIComponent(transactionId)}`);
+        await unlockFixture(page);
         await expect(rowById(page, transactionId)).toHaveAttribute("aria-selected", "true");
     }
 

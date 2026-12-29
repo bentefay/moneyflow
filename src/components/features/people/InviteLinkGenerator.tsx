@@ -20,6 +20,7 @@ import { useCallback, useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
@@ -34,6 +35,7 @@ import { initCrypto } from "@/lib/crypto/keypair";
 import { wrapKey } from "@/lib/crypto/keywrap";
 import { trpc } from "@/lib/trpc/client";
 import { cn } from "@/lib/utils";
+import { redemptionPublicKey } from "@/lib/vault/invite-proof";
 
 /** How long the "Copied!" affordance stays visible. */
 const COPIED_FEEDBACK_MS = 2000;
@@ -41,6 +43,8 @@ const COPIED_FEEDBACK_MS = 2000;
 export interface InviteLinkGeneratorProps {
     /** Current vault ID */
     vaultId: string;
+    /** Key version the invite envelope was wrapped against. */
+    keyVersion: number;
     /** Vault key (unwrapped) for wrapping with invite pubkey */
     vaultKey: Uint8Array;
     /** User's X25519 secret key for key wrapping */
@@ -58,6 +62,7 @@ export interface InviteLinkGeneratorProps {
  */
 export function InviteLinkGenerator({
     vaultId,
+    keyVersion,
     vaultKey,
     encSecretKey,
     isOwner,
@@ -67,6 +72,7 @@ export function InviteLinkGenerator({
     const [inviteUrl, setInviteUrl] = useState<string | null>(null);
     const [expiresAt, setExpiresAt] = useState<string | null>(null);
     const [role, setRole] = useState<"member" | "owner">("member");
+    const [confirmOwner, setConfirmOwner] = useState(false);
     const [expiryHours, setExpiryHours] = useState<number>(48);
     const [isGenerating, setIsGenerating] = useState(false);
     const { isActive: isCopied, activate: markCopied } = useTransientFlag(COPIED_FEEDBACK_MS);
@@ -76,6 +82,7 @@ export function InviteLinkGenerator({
 
     // Generate a new invite link
     const handleGenerate = useCallback(async () => {
+        if (role === "owner" && !confirmOwner) return;
         if (!isOwner) {
             setError("Only vault owners can create invites");
             return;
@@ -85,15 +92,18 @@ export function InviteLinkGenerator({
         setError(null);
         setInviteUrl(null);
 
+        let inviteSecret: Uint8Array | undefined;
+        let privateKey: Uint8Array | undefined;
         try {
             await initCrypto();
 
             // 1. Generate random invite secret (32 bytes)
-            const inviteSecret = sodium.randombytes_buf(32);
+            inviteSecret = sodium.randombytes_buf(32);
 
             // 2. Derive X25519 keypair from invite secret
             // We use the secret as the seed for a keypair
             const inviteKeypair = sodium.crypto_box_seed_keypair(inviteSecret);
+            privateKey = inviteKeypair.privateKey;
 
             // 3. Wrap vault key with ephemeral public key
             const wrappedVaultKey = await wrapKey(vaultKey, inviteKeypair.publicKey, encSecretKey);
@@ -112,6 +122,9 @@ export function InviteLinkGenerator({
             const result = await createInviteMutation.mutateAsync({
                 vaultId,
                 invitePubkey: invitePubkeyBase64,
+                redemptionPubkey: await redemptionPublicKey(inviteSecret),
+                confirmOwner,
+                keyVersion,
                 encryptedVaultKey: wrappedVaultKeyBase64,
                 role,
                 expiresInHours: expiryHours
@@ -127,13 +140,18 @@ export function InviteLinkGenerator({
             setInviteUrl(url);
             setExpiresAt(result.expiresAt);
             onInviteCreated?.();
-        } catch (err) {
-            setError(err instanceof Error ? err.message : "Failed to create invite");
+        } catch {
+            setError("Failed to create invite. Refresh your vault and try again.");
         } finally {
+            if (inviteSecret) sodium.memzero(inviteSecret);
+            if (privateKey) sodium.memzero(privateKey);
+            setConfirmOwner(false);
             setIsGenerating(false);
         }
     }, [
         vaultId,
+        keyVersion,
+        confirmOwner,
         vaultKey,
         encSecretKey,
         role,
@@ -187,7 +205,13 @@ export function InviteLinkGenerator({
                         <Label htmlFor="role">Role</Label>
                         <Select
                             value={role}
-                            onValueChange={(v: string) => setRole(v as "member" | "owner")}
+                            disabled={isGenerating}
+                            onValueChange={(value) => {
+                                if (value !== "member" && value !== "owner") return;
+                                setRole(value);
+                                setInviteUrl(null);
+                                setConfirmOwner(false);
+                            }}
                         >
                             <SelectTrigger className="min-h-[44px] w-full" id="role">
                                 <SelectValue />
@@ -219,11 +243,25 @@ export function InviteLinkGenerator({
                     </div>
                 </div>
 
+                {role === "owner" && (
+                    <div className="flex items-start gap-2">
+                        <Checkbox
+                            id="confirm-owner"
+                            checked={confirmOwner}
+                            disabled={isGenerating}
+                            onCheckedChange={(checked) => setConfirmOwner(checked === true)}
+                        />
+                        <Label htmlFor="confirm-owner" className="leading-5">
+                            I confirm that whoever redeems this link can remove members, including
+                            me, and delete the vault.
+                        </Label>
+                    </div>
+                )}
                 {/* Generate button */}
                 <Button
                     onClick={handleGenerate}
-                    disabled={isGenerating}
-                    className="min-h-[44px] w-full sm:w-auto"
+                    disabled={isGenerating || (role === "owner" && !confirmOwner)}
+                    className="w-full sm:w-auto"
                     data-testid="generate-invite-button"
                 >
                     {isGenerating ? (

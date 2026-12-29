@@ -10,7 +10,7 @@
  * through React context.
  *
  * The vault key is unwrapped from the caller's own membership envelope
- * (sender == self), so it is only ever available to an authenticated, unlocked
+ * (self-wrapped at enrollment or sealed during rotation), so it is only ever available to an authenticated, unlocked
  * member of the vault.
  */
 
@@ -18,7 +18,7 @@ import { useEffect, useState } from "react";
 
 import { useActiveVault } from "@/hooks/use-active-vault";
 import { base64ToPrivateKey, initCrypto } from "@/lib/crypto";
-import { unwrapKeyFromBase64 } from "@/lib/crypto/keywrap";
+import { unwrapMembershipKey } from "@/lib/crypto/rekey";
 import { getSession, getSessionEncSecretKey } from "@/lib/crypto/session";
 import type { VaultRole } from "@/lib/supabase/types";
 import { trpc } from "@/lib/trpc";
@@ -32,6 +32,8 @@ export interface VaultAccess {
     isOwner: boolean;
     /** Unwrapped vault key, available once decrypted. */
     vaultKey: Uint8Array | undefined;
+    /** Version of this exact membership envelope. */
+    keyVersion: number | undefined;
     /** Caller's X25519 secret key bytes, for authenticated key wrapping. */
     encSecretKey: Uint8Array | undefined;
     /** True while the vault list / key material is still loading. */
@@ -57,31 +59,33 @@ export function useVaultAccess(): VaultAccess {
     const role = activeMembership?.role ?? null;
     const encryptedVaultKey = activeMembership?.encryptedVaultKey ?? null;
 
-    const [vaultKey, setVaultKey] = useState<Uint8Array | undefined>(undefined);
+    const [opened, setOpened] = useState<{ envelope: string; key: Uint8Array }>();
+    const vaultKey = opened && opened.envelope === encryptedVaultKey ? opened.key : undefined;
 
     useEffect(() => {
         let cancelled = false;
 
         async function unwrap() {
             if (encryptedVaultKey == null) {
-                setVaultKey(undefined);
+                setOpened(undefined);
                 return;
             }
             try {
                 await initCrypto();
                 const session = getSession();
                 if (session == null) {
-                    setVaultKey(undefined);
+                    setOpened(undefined);
                     return;
                 }
-                const key = await unwrapKeyFromBase64(
+                const key = await unwrapMembershipKey(
                     encryptedVaultKey,
-                    session.encPublicKey, // sender was self
+                    session.encPublicKey,
                     base64ToPrivateKey(session.encSecretKey)
                 );
-                if (!cancelled) setVaultKey(key);
+                if (!cancelled) setOpened({ envelope: encryptedVaultKey, key });
+                else key.fill(0);
             } catch {
-                if (!cancelled) setVaultKey(undefined);
+                if (!cancelled) setOpened(undefined);
             }
         }
 
@@ -94,7 +98,8 @@ export function useVaultAccess(): VaultAccess {
     return {
         vaultId,
         role,
-        isOwner: role === "owner",
+        isOwner: role === "owner" && !getSession()?.delegationId,
+        keyVersion: activeMembership?.keyVersion,
         vaultKey,
         encSecretKey: readEncSecretKey(),
         isLoading: vaultListQuery.isLoading

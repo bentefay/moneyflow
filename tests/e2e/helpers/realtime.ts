@@ -4,8 +4,19 @@ import { readFileSync } from "node:fs";
 import type { Page, Request, WebSocket } from "@playwright/test";
 import { createClient } from "@supabase/supabase-js";
 
-import { base64ToPrivateKey } from "@/lib/crypto/keypair";
+import { computePubkeyHash } from "@/lib/crypto/identity";
+import {
+    base64ToPrivateKey,
+    deriveKeysFromSeed,
+    initCrypto,
+    publicKeyToBase64
+} from "@/lib/crypto/keypair";
 import { unwrapKeyFromBase64, wrapKeyToBase64 } from "@/lib/crypto/keywrap";
+import { mnemonicToMasterSeed } from "@/lib/crypto/seed";
+
+import { localDatabaseContainer } from "../../local-project";
+import { fixturePhrase } from "./auth";
+import { reloadPage } from "./persistence";
 
 interface BrowserIdentitySession {
     pubkeyHash: string;
@@ -307,23 +318,6 @@ function isUnknownRecord(value: unknown): value is Record<string, unknown> {
     return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-function parseIdentitySession(value: string | null): BrowserIdentitySession {
-    const parsed: unknown = value ? JSON.parse(value) : null;
-    if (
-        !isUnknownRecord(parsed) ||
-        typeof parsed.pubkeyHash !== "string" ||
-        typeof parsed.encPublicKey !== "string" ||
-        typeof parsed.encSecretKey !== "string"
-    ) {
-        throw new Error("Browser identity session is unavailable");
-    }
-    return {
-        pubkeyHash: parsed.pubkeyHash,
-        encPublicKey: parsed.encPublicKey,
-        encSecretKey: parsed.encSecretKey
-    };
-}
-
 function localEnvironment(): Readonly<Record<string, string>> {
     const entries = readFileSync(".env.local", "utf8")
         .split(/\r?\n/)
@@ -346,9 +340,23 @@ export function createAdminClient() {
 }
 
 export async function readBrowserIdentity(page: Page): Promise<BrowserIdentitySession> {
-    return parseIdentitySession(
-        await page.evaluate(() => sessionStorage.getItem("moneyflow_session"))
-    );
+    await initCrypto();
+    const seed = await mnemonicToMasterSeed(fixturePhrase(page));
+    try {
+        const keys = deriveKeysFromSeed(seed);
+        try {
+            return {
+                pubkeyHash: computePubkeyHash(keys.signing.publicKey),
+                encPublicKey: publicKeyToBase64(keys.encryption.publicKey),
+                encSecretKey: Buffer.from(keys.encryption.privateKey).toString("base64")
+            };
+        } finally {
+            keys.signing.privateKey.fill(0);
+            keys.encryption.privateKey.fill(0);
+        }
+    } finally {
+        seed.fill(0);
+    }
 }
 
 export async function readActiveVaultId(page: Page): Promise<string> {
@@ -410,6 +418,9 @@ export async function shareActiveVaultWithMember(
             JSON.stringify({ id: selectedVaultId, name: "Shared Vault" })
         );
     }, vaultId);
+    await reloadPage(member);
+    if ((await readActiveVaultId(member)) !== vaultId)
+        throw new Error("Shared vault was not selected");
 
     return {
         vaultId,
@@ -461,7 +472,7 @@ export async function getRealtimeGrantAggregates(
             [
                 "exec",
                 "-i",
-                "supabase_db_moneyflow",
+                localDatabaseContainer,
                 "psql",
                 "-U",
                 "postgres",
@@ -534,7 +545,7 @@ export function getRealtimeSubscriptionCounts(vaultId: string): RealtimeSubscrip
             [
                 "exec",
                 "-i",
-                "supabase_db_moneyflow",
+                localDatabaseContainer,
                 "psql",
                 "-U",
                 "postgres",

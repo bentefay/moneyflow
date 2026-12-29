@@ -1,0 +1,236 @@
+import sodium from "libsodium-wrappers";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+import { computePubkeyHash } from "@/lib/crypto/identity";
+import { signRequest } from "@/lib/crypto/signing";
+import { appRouter } from "@/server/routers/_app";
+import { createContext } from "@/server/trpc";
+
+const { rpc, from } = vi.hoisted(() => ({ rpc: vi.fn(), from: vi.fn() }));
+vi.mock("@/lib/supabase/server", () => ({ createSupabaseClient: async () => ({ rpc, from }) }));
+
+const vaultId = "660e8400-e29b-41d4-a716-446655440111";
+const otherVault = "660e8400-e29b-41d4-a716-446655440112";
+const delegationId = "660e8400-e29b-41d4-a716-446655440113";
+const principal = "a".repeat(64);
+const wrapper = "d3JhcHBlZA==";
+const grant = { vault_id: vaultId, pubkey_hash: principal, encrypted_vault_key: wrapper };
+
+async function signedContext(path: string, input: unknown, delegated = true) {
+    const key = sodium.crypto_sign_keypair();
+    const signerHash = computePubkeyHash(key.publicKey);
+    const signer = {
+        publicKey: sodium.to_base64(key.publicKey, sodium.base64_variants.ORIGINAL),
+        secretKey: sodium.to_base64(key.privateKey, sodium.base64_variants.ORIGINAL),
+        encPublicKey: "unused",
+        encSecretKey: "unused",
+        pubkeyHash: signerHash
+    };
+    const body = [{ path, input: { json: input } }];
+    const signed = await signRequest(
+        "POST",
+        delegated ? "/api/trpc#" + delegationId : "/api/trpc",
+        body,
+        signer
+    );
+    const headers = new Headers({ ...signed });
+    if (delegated) headers.set("x-delegation-id", delegationId);
+    const context = await createContext({ headers, path: "/api/trpc", method: "POST", body });
+    return { context, signerHash, caller: appRouter.createCaller(context) };
+}
+
+beforeEach(() => {
+    from.mockReset();
+    rpc.mockReset().mockImplementation(async (name: string) => {
+        if (name === "resolve_session_delegation") return { data: [grant], error: null };
+        if (name === "create_session_delegation")
+            return {
+                data: [{ delegation_id: delegationId, expires_at: "2030-01-01T00:00:00Z" }],
+                error: null
+            };
+        if (name === "save_vault_snapshot") return { data: vaultId, error: null };
+        if (name === "claim_request_nonce" || name === "revoke_session_delegation")
+            return { data: true, error: null };
+        throw new Error("Unexpected RPC");
+    });
+});
+
+describe("signed vault delegations", () => {
+    it("uses the verified principal for issuance and binds the supplied version", async () => {
+        const input = {
+            vaultId,
+            keyVersion: 3,
+            sessionPubkeyHash: "b".repeat(64),
+            encryptedVaultKey: wrapper
+        };
+        const { caller, signerHash } = await signedContext("session.delegate", input, false);
+        await expect(caller.session.delegate(input)).resolves.toMatchObject({ delegationId });
+        expect(rpc).toHaveBeenCalledWith("create_session_delegation", {
+            p_pubkey_hash: signerHash,
+            p_vault_id: vaultId,
+            p_key_version: 3,
+            p_session_pubkey_hash: input.sessionPubkeyHash,
+            p_encrypted_vault_key: wrapper
+        });
+    });
+    it("binds signed requests to the exact delegation header", async () => {
+        const { context } = await signedContext("vault.get", { vaultId });
+        for (const id of [undefined, otherVault]) {
+            const caller = appRouter.createCaller({
+                ...context,
+                headers: { ...context.headers, "x-delegation-id": id }
+            });
+            await expect(caller.vault.get({ vaultId })).rejects.toMatchObject({
+                code: "UNAUTHORIZED"
+            });
+        }
+        expect(rpc).not.toHaveBeenCalled();
+    });
+    it("resolves by signer and supplies only the session wrapper and encrypted history", async () => {
+        const { caller, signerHash } = await signedContext("vault.get", { vaultId });
+        const history = [{ version: 2, encryptedPreviousVaultKey: wrapper }];
+        const query = {
+            select: () => query,
+            eq: vi.fn(() => query),
+            single: async () => ({
+                data: {
+                    role: "owner",
+                    encrypted_vault_key: "identity-wrapper",
+                    vaults: { id: vaultId, created_at: null, key_version: 2, key_history: history }
+                },
+                error: null
+            })
+        };
+        from.mockReturnValue(query);
+        const result = await caller.vault.get({ vaultId });
+        expect(result).toMatchObject({
+            encryptedVaultKey: wrapper,
+            keyVersion: 2,
+            keyHistory: history
+        });
+        expect(JSON.stringify(result)).not.toContain("identity-wrapper");
+        expect(query.eq).toHaveBeenCalledWith("pubkey_hash", principal);
+        expect(rpc).toHaveBeenCalledWith("resolve_session_delegation", {
+            p_delegation_id: delegationId,
+            p_session_pubkey_hash: signerHash
+        });
+    });
+    it("rejects a different vault before accessing any roster", async () => {
+        const input = { vaultId: otherVault };
+        const { caller } = await signedContext("membership.list", input);
+        await expect(caller.membership.list(input)).rejects.toMatchObject({ code: "FORBIDDEN" });
+        expect(from).not.toHaveBeenCalled();
+    });
+    it("does not promote a delegated signer to owner authority", async () => {
+        const { caller } = await signedContext("vault.delete", { vaultId });
+        await expect(caller.vault.delete({ vaultId })).rejects.toMatchObject({ code: "FORBIDDEN" });
+        expect(from).not.toHaveBeenCalled();
+    });
+    it("denies issuance by a delegated signer", async () => {
+        const input = { vaultId, sessionPubkeyHash: "b".repeat(64), encryptedVaultKey: wrapper };
+        const { caller } = await signedContext("session.delegate", input);
+        await expect(caller.session.delegate(input)).rejects.toMatchObject({ code: "FORBIDDEN" });
+    });
+    it("limits self-revocation to the current grant", async () => {
+        const { caller } = await signedContext("session.revoke", { delegationId });
+        await expect(caller.session.revoke({ delegationId })).resolves.toEqual({ revoked: true });
+        const other = await signedContext("session.revoke", { delegationId: otherVault });
+        await expect(
+            other.caller.session.revoke({ delegationId: otherVault })
+        ).rejects.toMatchObject({ code: "FORBIDDEN" });
+    });
+    it("denies a previously removed or expired session", async () => {
+        const { caller } = await signedContext("vault.list", null);
+        rpc.mockResolvedValueOnce({ data: true, error: null }).mockResolvedValueOnce({
+            data: [],
+            error: null
+        });
+        await expect(caller.vault.list()).rejects.toMatchObject({ code: "UNAUTHORIZED" });
+        expect(from).not.toHaveBeenCalled();
+    });
+    it("propagates delegation to the transactional snapshot guard", async () => {
+        const input = { vaultId, keyVersion: 3, encryptedData: wrapper, versionVector: "e30=" };
+        const { caller } = await signedContext("sync.pushSnapshot", input);
+        await expect(caller.sync.pushSnapshot(input)).resolves.toEqual({ success: true });
+        expect(rpc).toHaveBeenCalledWith(
+            "save_vault_snapshot",
+            expect.objectContaining({
+                p_key_version: 3,
+                p_pubkey_hash: principal,
+                p_vault_id: vaultId,
+                p_delegation_id: delegationId
+            })
+        );
+    });
+});
+
+describe("scoped sync pagination", () => {
+    function pages(cap: number, failAt: number | undefined = undefined) {
+        const rows = Array.from({ length: 2001 }, (_, index) => ({
+            id: String(index),
+            encrypted_data: "e30=",
+            created_at: "2026-01-01T00:00:00Z",
+            author_pubkey_hash: principal,
+            version_vector: "e30="
+        }));
+        const range = vi.fn(async (start: number, end: number) => ({
+            data: start === failAt ? null : rows.slice(start, Math.min(start + cap, end + 1)),
+            count: start === 0 ? rows.length : null,
+            error: start === failAt ? { code: "fixture" } : null
+        }));
+        from.mockImplementation((table: string) => {
+            const query = {
+                select: () => query,
+                eq: (column: string, value: string) => {
+                    if (column === "vault_id") expect(value).toBe(vaultId);
+                    return query;
+                },
+                order: () => query,
+                limit: () => query,
+                single: async () => ({ data: { vault_id: vaultId }, error: null }),
+                maybeSingle: async () => ({ data: null, error: null }),
+                range
+            };
+            expect(["vault_memberships", "vault_ops", "vault_snapshots"]).toContain(table);
+            return query;
+        });
+        return range;
+    }
+    it("merges every operation past the PostgREST cap when local edits are pending", async () => {
+        const range = pages(1000);
+        const input = { vaultId, versionVector: "e30=", hasUnpushed: true };
+        const { caller } = await signedContext("sync.getUpdates", input);
+        const result = await caller.sync.getUpdates(input);
+        expect(result.type).toBe("ops");
+        if (result.type === "ops") {
+            expect(result.ops).toHaveLength(2001);
+            expect(result.ops[2000]?.id).toBe("2000");
+        }
+        expect(range.mock.calls).toEqual([
+            [0, 999],
+            [1000, 1999],
+            [2000, 2000]
+        ]);
+    });
+    it("accumulates counts and bytes with a smaller response cap", async () => {
+        const range = pages(750);
+        const { caller } = await signedContext("sync.getSyncStatus", { vaultId });
+        await expect(caller.sync.getSyncStatus({ vaultId })).resolves.toMatchObject({
+            opsSinceSnapshot: 2001,
+            bytesSinceSnapshot: 8004,
+            pendingUpdateCount: 2001
+        });
+        expect(range.mock.calls).toEqual([
+            [0, 999],
+            [750, 1749],
+            [1500, 2000]
+        ]);
+    });
+    it("never reports partial success if a later page fails", async () => {
+        pages(1000, 1000);
+        const { caller } = await signedContext("sync.getSyncStatus", { vaultId });
+        await expect(caller.sync.getSyncStatus({ vaultId })).rejects.toMatchObject({
+            code: "INTERNAL_SERVER_ERROR"
+        });
+    });
+});

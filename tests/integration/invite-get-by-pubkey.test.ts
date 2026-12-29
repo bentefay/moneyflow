@@ -28,43 +28,22 @@ vi.mock("@/lib/supabase/server", () => ({
 import { inviteRouter } from "@/server/routers/invite";
 import type { TRPCContext } from "@/server/trpc";
 
-type SupabaseResponse = { data: unknown; error: unknown };
-
-/**
- * Minimal Supabase query-builder mock. Every terminal (`.single()`,
- * `.maybeSingle()`, or awaiting a chain) resolves the next queued response in
- * call order, which is deterministic for a given router procedure.
- */
-function createSupabaseMock(responses: SupabaseResponse[]) {
-    const queue = [...responses];
-    const next = (): SupabaseResponse => {
-        const value = queue.shift();
-        if (value == null) throw new Error("supabase mock: no queued response");
-        return value;
-    };
-    const makeBuilder = () => {
-        const builder = {
-            select: () => builder,
-            insert: () => builder,
-            delete: () => builder,
-            eq: () => builder,
-            order: () => builder,
-            single: () => Promise.resolve(next()),
-            maybeSingle: () => Promise.resolve(next()),
-            then: (resolve: (v: SupabaseResponse) => unknown, reject?: (e: unknown) => unknown) =>
-                Promise.resolve(next()).then(resolve, reject)
-        };
-        return builder;
-    };
-    return { from: () => makeBuilder(), rpc: () => makeBuilder() };
+function respond(response: { data: unknown; error: unknown }) {
+    mocks.createSupabaseClient.mockResolvedValue({
+        rpc: (name: string, args: unknown) => {
+            expect(name).toBe("lookup_vault_invite");
+            expect(args).toEqual({ p_invite_pubkey: INVITE_PUBKEY });
+            return { maybeSingle: async () => response };
+        }
+    });
 }
 
-function queueResponses(responses: SupabaseResponse[]): void {
-    mocks.createSupabaseClient.mockResolvedValue(createSupabaseMock(responses));
-}
-
-// getByPubkey is a public procedure; the context is unused by the resolver.
-const publicContext = {} as unknown as TRPCContext;
+const publicContext: TRPCContext = {
+    pubkeyHash: null,
+    publicKey: null,
+    headers: {},
+    req: { method: "POST", path: "/api/trpc" }
+};
 
 const INVITE_PUBKEY = btoa("invite-ephemeral-public-key-3232");
 const OWNER_SENDER_KEY = btoa("owner-x25519-public-key-32-bytes");
@@ -88,17 +67,12 @@ function inviteRow(overrides: Record<string, unknown> = {}) {
             encrypted_vault_key: WRAPPED_VAULT_KEY,
             role: "member",
             expires_at: futureExpiry(),
-            created_by: "owner-pubkey-hash",
+            sender_key: OWNER_SENDER_KEY,
             ...overrides
         },
         error: null
     };
 }
-
-const ownerMembershipRow: SupabaseResponse = {
-    data: { enc_public_key: OWNER_SENDER_KEY },
-    error: null
-};
 
 beforeEach(() => {
     vi.clearAllMocks();
@@ -110,7 +84,7 @@ afterEach(() => {
 
 describe("invite.getByPubkey", () => {
     it("returns the owner sender key resolved from vault_memberships", async () => {
-        queueResponses([inviteRow(), ownerMembershipRow]);
+        respond(inviteRow());
 
         const result = await inviteRouter
             .createCaller(publicContext)
@@ -123,7 +97,7 @@ describe("invite.getByPubkey", () => {
     });
 
     it("rejects when the invite pubkey does not exist", async () => {
-        queueResponses([{ data: null, error: { code: "PGRST116" } }]);
+        respond({ data: null, error: { code: "PGRST116" } });
 
         await expect(
             inviteRouter.createCaller(publicContext).getByPubkey({ invitePubkey: INVITE_PUBKEY })
@@ -133,7 +107,7 @@ describe("invite.getByPubkey", () => {
     it("rejects when the owner membership (sender key) cannot be resolved", async () => {
         // Without the owner's enc_public_key the envelope cannot be authenticated,
         // so redemption must not proceed with a partial result.
-        queueResponses([inviteRow(), { data: null, error: { code: "PGRST116" } }]);
+        respond({ data: null, error: null });
 
         await expect(
             inviteRouter.createCaller(publicContext).getByPubkey({ invitePubkey: INVITE_PUBKEY })
@@ -141,7 +115,7 @@ describe("invite.getByPubkey", () => {
     });
 
     it("rejects when the owner membership has a null sender key", async () => {
-        queueResponses([inviteRow(), { data: { enc_public_key: null }, error: null }]);
+        respond(inviteRow({ sender_key: null }));
 
         await expect(
             inviteRouter.createCaller(publicContext).getByPubkey({ invitePubkey: INVITE_PUBKEY })
@@ -149,7 +123,7 @@ describe("invite.getByPubkey", () => {
     });
 
     it("rejects an expired invite", async () => {
-        queueResponses([inviteRow({ expires_at: pastExpiry() }), ownerMembershipRow]);
+        respond(inviteRow({ expires_at: pastExpiry() }));
 
         await expect(
             inviteRouter.createCaller(publicContext).getByPubkey({ invitePubkey: INVITE_PUBKEY })
@@ -157,7 +131,7 @@ describe("invite.getByPubkey", () => {
     });
 
     it("treats an unrecognised persisted role as a boundary error, not a cast", async () => {
-        queueResponses([inviteRow({ role: "superuser" }), ownerMembershipRow]);
+        respond(inviteRow({ role: "superuser" }));
 
         await expect(
             inviteRouter.createCaller(publicContext).getByPubkey({ invitePubkey: INVITE_PUBKEY })

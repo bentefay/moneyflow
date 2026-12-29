@@ -6,8 +6,7 @@
  * and application (`applyFieldRules*`) seams. This module fills that gap ADDITIVELY: it is the thin
  * vault-write layer the shared editor needs, and nothing more.
  *
- * It REUSES the P17A engine end to end and never re-implements precedence, matching, application or
- * migration:
+ * It REUSES the P17A engine end to end and never re-implements precedence, matching or application.
  * - validation + the wire<->domain round-trip come from `decodeFieldRule` / `encodeFieldRule`,
  * - uniqueness comes from `ruleUniquenessKeys` (one key per output, on the frozen
  *   unscoped/amount/account/account+amount precedence lattice, per reach kind) and

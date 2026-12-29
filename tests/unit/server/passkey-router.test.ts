@@ -520,6 +520,32 @@ describe("authentication is public but fails closed", () => {
         expect(mocks.verifyAuthenticationResponse).not.toHaveBeenCalled();
     });
 
+    it("withholds the wrapper when revocation wins during verification", async () => {
+        mocks.maybeSingle.mockResolvedValue({
+            data: {
+                credential_id: credentialId,
+                public_key: storedPublicKey,
+                counter: 0,
+                transports: ["internal"],
+                wrapped_secret: WRAPPED_SECRET,
+                wrap_version: 1,
+                pubkey_hash: verifiedHash
+            },
+            error: null
+        });
+        mocks.rpc
+            .mockResolvedValueOnce({
+                data: [{ challenge: "Y2hhbGxlbmdlLWJ5dGVz", pubkey_hash: verifiedHash }],
+                error: null
+            })
+            .mockResolvedValueOnce({ data: false, error: null });
+        await expect(
+            passkeyRouter
+                .createCaller(createContext(false))
+                .finishAuthentication(authenticationInput())
+        ).rejects.toMatchObject({ code: "UNAUTHORIZED" });
+    });
+
     it("persists the advanced signature counter after success", async () => {
         mocks.maybeSingle.mockResolvedValue({
             data: {

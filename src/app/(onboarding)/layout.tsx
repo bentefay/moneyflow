@@ -6,8 +6,11 @@
  */
 
 import Link from "next/link";
+import { connection } from "next/server";
 
-export default function OnboardingLayout({ children }: { children: React.ReactNode }) {
+export default async function OnboardingLayout({ children }: { children: React.ReactNode }) {
+    // Framework scripts receive a fresh CSP nonce on each document request.
+    await connection();
     return (
         <div className="relative min-h-screen">
             {/* Minimal Header - Floating over content */}

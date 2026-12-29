@@ -41,6 +41,14 @@ export const encryptedVaultKeySchema = z
 /**
  * Vault role enum
  */
+export const keyVersionSchema = z.int().positive();
+export const keyHistorySchema = z.array(
+    z.object({
+        version: keyVersionSchema,
+        encryptedPreviousVaultKey: encryptedVaultKeySchema
+    })
+);
+
 export const vaultRoleSchema = z.enum(["owner", "member"]);
 
 export type VaultRole = z.infer<typeof vaultRoleSchema>;
@@ -54,7 +62,8 @@ export type VaultRole = z.infer<typeof vaultRoleSchema>;
 export const membershipVaultSchema = z
     .object({
         id: vaultIdSchema,
-        created_at: z.string().nullable()
+        created_at: z.string().nullable(),
+        key_version: keyVersionSchema
     })
     .nullable();
 
@@ -120,6 +129,8 @@ export const vaultGetInput = z.object({
 export type VaultGetInput = z.infer<typeof vaultGetInput>;
 
 export const vaultGetOutput = z.object({
+    keyVersion: keyVersionSchema,
+    keyHistory: keyHistorySchema,
     vault: z.object({
         id: vaultIdSchema,
         createdAt: z.string()
@@ -147,6 +158,7 @@ export const vaultListOutput = z.object({
         z.object({
             id: vaultIdSchema,
             role: vaultRoleSchema,
+            keyVersion: keyVersionSchema,
             encryptedVaultKey: encryptedVaultKeySchema,
             createdAt: z.string()
         })

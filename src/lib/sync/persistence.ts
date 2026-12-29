@@ -17,6 +17,8 @@ import { type DBSchema, type IDBPDatabase, openDB } from "idb";
 // ============================================
 
 export interface LocalOp {
+    /** Missing on devices predating rotation, which always wrote version one. */
+    key_version?: number;
     /** Unique ID (UUID) */
     id: string;
     /** Vault this op belongs to */
@@ -215,8 +217,40 @@ export async function getUnpushedOps(vaultId: string): Promise<LocalOp[]> {
 }
 
 /**
- * Check if vault has any unpushed ops
+ * Never resurrect a queue entry a concurrent tab has migrated or acknowledged.
+ * Use a fresh transport UUID for changed ciphertext in case a prior ACK was lost.
+ * The Loro update retains its own immutable CRDT identity.
  */
+export async function replacePendingCiphertext(
+    original: LocalOp,
+    encryptedData: string,
+    keyVersion: number
+): Promise<LocalOp | null> {
+    const db = await getDB();
+    const tx = db.transaction("ops", "readwrite");
+    const current = await tx.store.get(original.id);
+    if (
+        !current ||
+        current.pushed !== 0 ||
+        current.vault_id !== original.vault_id ||
+        current.encrypted_data !== original.encrypted_data
+    ) {
+        await tx.done;
+        return null;
+    }
+    const replacement = {
+        ...current,
+        id: crypto.randomUUID(),
+        encrypted_data: encryptedData,
+        key_version: keyVersion
+    };
+    await tx.store.add(replacement);
+    await tx.store.delete(current.id);
+    await tx.done;
+    return replacement;
+}
+
+/** Check if vault has any unpushed ops */
 export async function hasUnpushedOps(vaultId: string): Promise<boolean> {
     const db = await getDB();
     const count = await db.countFromIndex("ops", "by-vault-pushed", [vaultId, 0]);

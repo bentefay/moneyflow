@@ -85,13 +85,19 @@ export const realtimeRouter = router({
         .mutation(async ({ ctx, input }) => {
             requireRealtimeJwtSecret();
             const supabase = await createSupabaseClient();
-            const { data, error } = await supabase.rpc("rotate_realtime_grant", {
+            const args = {
                 p_pubkey_hash: ctx.pubkeyHash,
                 p_vault_id: input.vaultId,
                 p_purpose: input.purpose,
                 p_previous_grant_id: input.previousGrantId ?? NO_PREVIOUS_GRANT_ID,
                 p_ttl_seconds: REALTIME_TOKEN_TTL_SECONDS
-            });
+            };
+            const { data, error } = ctx.delegation
+                ? await supabase.rpc("rotate_delegated_realtime_grant", {
+                      ...args,
+                      p_delegation_id: ctx.delegation.id
+                  })
+                : await supabase.rpc("rotate_realtime_grant", args);
             const grant = realtimeGrantRowSchema.safeParse(data?.[0]);
 
             if (error || !grant.success) {
@@ -126,12 +132,18 @@ export const realtimeRouter = router({
         .output(realtimeRevokeOutput)
         .mutation(async ({ ctx, input }) => {
             const supabase = await createSupabaseClient();
-            const { data, error } = await supabase.rpc("revoke_realtime_grant", {
+            const args = {
                 p_pubkey_hash: ctx.pubkeyHash,
                 p_vault_id: input.vaultId,
                 p_purpose: input.purpose,
                 p_grant_id: input.grantId
-            });
+            };
+            const { data, error } = ctx.delegation
+                ? await supabase.rpc("revoke_delegated_realtime_grant", {
+                      ...args,
+                      p_delegation_id: ctx.delegation.id
+                  })
+                : await supabase.rpc("revoke_realtime_grant", args);
 
             if (error) {
                 throw new TRPCError({

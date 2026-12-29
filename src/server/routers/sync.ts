@@ -26,7 +26,7 @@ import {
     getUpdatesInput,
     pushOpsInput,
     pushSnapshotInput,
-    pushUpdateInput,
+    type SaveSnapshotInput,
     saveSnapshotInput,
     syncStatusInput
 } from "../schemas/sync";
@@ -47,6 +47,68 @@ const SERVER_BYTE_THRESHOLD = 5 * 1024 * 1024; // 5MB
  * op list.
  */
 const EMPTY_ENCODED_VERSION_VECTOR = "AA==";
+
+// PostgREST may cap a response below the requested range. Freeze the target count on
+// the first page and advance by actual rows so smaller configured caps also work.
+async function* readOpPages<Row>(
+    fetchPage: (
+        start: number,
+        end: number
+    ) => PromiseLike<{
+        data: Row[] | null;
+        count: number | null;
+        error: unknown;
+    }>
+) {
+    const pageSize = 1000;
+    let start = 0;
+    let total: number | undefined;
+    do {
+        const { data, count, error } = await fetchPage(
+            start,
+            Math.min(start + pageSize, total ?? Infinity) - 1
+        );
+        total ??= count ?? undefined;
+        if (error || !data || total == null || (data.length === 0 && start < total)) {
+            throw new TRPCError({
+                code: "INTERNAL_SERVER_ERROR",
+                message: "Unable to load synchronization data"
+            });
+        }
+        yield data;
+        start += data.length;
+    } while (start < total);
+}
+
+async function saveAuthorizedSnapshot(
+    pubkeyHash: string,
+    delegationId: string | undefined,
+    input: SaveSnapshotInput
+) {
+    const supabase = await createSupabaseClient();
+    const { data, error } = await supabase.rpc("save_vault_snapshot", {
+        p_pubkey_hash: pubkeyHash,
+        p_delegation_id: delegationId,
+        p_key_version: input.keyVersion,
+        p_vault_id: input.vaultId,
+        p_version: input.version,
+        p_version_vector: input.versionVector,
+        p_encrypted_data: input.encryptedData,
+        p_hlc_timestamp: input.hlcTimestamp
+    });
+    if (error?.code === "PT409")
+        throw new TRPCError({ code: "CONFLICT", message: "Vault key changed" });
+    if (error) {
+        throw new TRPCError({
+            code: "INTERNAL_SERVER_ERROR",
+            message: "Unable to save synchronization snapshot"
+        });
+    }
+    if (!data) {
+        throw new TRPCError({ code: "NOT_FOUND", message: "Vault not found or access denied" });
+    }
+    return data;
+}
 
 export const syncRouter = router({
     /**
@@ -134,18 +196,20 @@ export const syncRouter = router({
             });
         }
 
-        const { data: ops, error: opsError } = await supabase
-            .from("vault_ops")
-            .select("id, encrypted_data, version_vector, author_pubkey_hash, created_at")
-            .eq("vault_id", input.vaultId)
-            .order("created_at", { ascending: true });
-
-        if (opsError) {
-            throw new TRPCError({
-                code: "INTERNAL_SERVER_ERROR",
-                message: "Unable to load synchronization data"
-            });
-        }
+        const pages = readOpPages((start, end) =>
+            supabase
+                .from("vault_ops")
+                .select(
+                    "id, encrypted_data, version_vector, author_pubkey_hash, created_at",
+                    start === 0 ? { count: "exact" } : {}
+                )
+                .eq("vault_id", input.vaultId)
+                .order("created_at", { ascending: true })
+                .order("id", { ascending: true })
+                .range(start, end)
+        );
+        const ops = [];
+        for await (const page of pages) ops.push(...page);
 
         // Calculate total bytes. `vault_ops.encrypted_data` is NOT NULL in the schema, so this
         // matches the unguarded read in getSyncStatus below.
@@ -242,6 +306,8 @@ export const syncRouter = router({
         const { data: inserted, error: insertError } = await supabase.rpc("append_vault_ops", {
             p_vault_id: input.vaultId,
             p_author_pubkey_hash: ctx.pubkeyHash,
+            p_delegation_id: ctx.delegation?.id,
+            p_key_version: input.keyVersion,
             p_ops: input.ops.map((op) => ({
                 id: op.id,
                 encrypted_data: op.encryptedData,
@@ -249,6 +315,8 @@ export const syncRouter = router({
             }))
         });
 
+        if (insertError?.code === "PT409")
+            throw new TRPCError({ code: "CONFLICT", message: "Vault key changed" });
         if (insertError) {
             throw new TRPCError({
                 code: "INTERNAL_SERVER_ERROR",
@@ -267,43 +335,11 @@ export const syncRouter = router({
      * Uses UPSERT since there's only one snapshot per vault.
      */
     pushSnapshot: protectedProcedure.input(pushSnapshotInput).mutation(async ({ ctx, input }) => {
-        const supabase = await createSupabaseClient();
-
-        // Verify membership
-        const { data: membership, error: memberError } = await supabase
-            .from("vault_memberships")
-            .select("vault_id")
-            .eq("vault_id", input.vaultId)
-            .eq("pubkey_hash", ctx.pubkeyHash)
-            .single();
-
-        if (memberError || !membership) {
-            throw new TRPCError({
-                code: "NOT_FOUND",
-                message: "Vault not found or access denied"
-            });
-        }
-
-        const now = new Date().toISOString();
-        const { error: upsertError } = await supabase.from("vault_snapshots").upsert(
-            {
-                vault_id: input.vaultId,
-                encrypted_data: input.encryptedData,
-                version_vector: input.versionVector,
-                updated_at: now,
-                version: 1,
-                hlc_timestamp: now
-            },
-            { onConflict: "vault_id" }
-        );
-
-        if (upsertError) {
-            throw new TRPCError({
-                code: "INTERNAL_SERVER_ERROR",
-                message: "Unable to save synchronization snapshot"
-            });
-        }
-
+        await saveAuthorizedSnapshot(ctx.pubkeyHash, ctx.delegation?.id, {
+            ...input,
+            version: 1,
+            hlcTimestamp: new Date().toISOString()
+        });
         return { success: true };
     }),
 
@@ -341,23 +377,21 @@ export const syncRouter = router({
 
         const snapshot = snapshotRaw;
 
-        const { data: ops, error: opsError } = await supabase
-            .from("vault_ops")
-            .select("encrypted_data")
-            .eq("vault_id", input.vaultId);
-
-        if (opsError) {
-            throw new TRPCError({
-                code: "INTERNAL_SERVER_ERROR",
-                message: "Unable to load synchronization status"
-            });
-        }
-
-        const opsSinceSnapshot = (ops ?? []).length;
-        const bytesSinceSnapshot = (ops ?? []).reduce(
-            (sum, op) => sum + op.encrypted_data.length,
-            0
+        const pages = readOpPages((start, end) =>
+            supabase
+                .from("vault_ops")
+                .select("encrypted_data", start === 0 ? { count: "exact" } : {})
+                .eq("vault_id", input.vaultId)
+                .order("created_at", { ascending: true })
+                .order("id", { ascending: true })
+                .range(start, end)
         );
+        let opsSinceSnapshot = 0;
+        let bytesSinceSnapshot = 0;
+        for await (const page of pages) {
+            opsSinceSnapshot += page.length;
+            bytesSinceSnapshot += page.reduce((sum, op) => sum + op.encrypted_data.length, 0);
+        }
 
         return {
             hasSnapshot: !!snapshot,
@@ -383,145 +417,8 @@ export const syncRouter = router({
      * Save a new snapshot (legacy version-based)
      */
     saveSnapshot: protectedProcedure.input(saveSnapshotInput).mutation(async ({ ctx, input }) => {
-        const supabase = await createSupabaseClient();
-
-        // Verify membership
-        const { data: membership, error: memberError } = await supabase
-            .from("vault_memberships")
-            .select("vault_id")
-            .eq("vault_id", input.vaultId)
-            .eq("pubkey_hash", ctx.pubkeyHash)
-            .single();
-
-        if (memberError || !membership) {
-            throw new TRPCError({
-                code: "NOT_FOUND",
-                message: "Vault not found or access denied"
-            });
-        }
-
-        const now = new Date().toISOString();
-        const { data: snapshot, error: insertError } = await supabase
-            .from("vault_snapshots")
-            .upsert(
-                {
-                    vault_id: input.vaultId,
-                    encrypted_data: input.encryptedData,
-                    version: input.version,
-                    hlc_timestamp: input.hlcTimestamp,
-                    version_vector: input.versionVector,
-                    updated_at: now
-                },
-                { onConflict: "vault_id" }
-            )
-            .select("id")
-            .single();
-
-        if (insertError) {
-            throw new TRPCError({
-                code: "INTERNAL_SERVER_ERROR",
-                message: "Unable to save synchronization snapshot"
-            });
-        }
-
-        return { snapshotId: snapshot.id };
-    }),
-
-    /**
-     * @deprecated Use pushOps for new code
-     * Push single update (legacy version-based)
-     */
-    pushUpdate: protectedProcedure.input(pushUpdateInput).mutation(async ({ ctx, input }) => {
-        const supabase = await createSupabaseClient();
-
-        // Verify membership
-        const { data: membership, error: memberError } = await supabase
-            .from("vault_memberships")
-            .select("vault_id")
-            .eq("vault_id", input.vaultId)
-            .eq("pubkey_hash", ctx.pubkeyHash)
-            .single();
-
-        if (memberError || !membership) {
-            throw new TRPCError({
-                code: "NOT_FOUND",
-                message: "Vault not found or access denied"
-            });
-        }
-
-        const updateId = crypto.randomUUID();
-        const { error: insertError } = await supabase.rpc("append_vault_ops", {
-            p_vault_id: input.vaultId,
-            p_author_pubkey_hash: ctx.pubkeyHash,
-            p_ops: [
-                {
-                    id: updateId,
-                    encrypted_data: input.encryptedData,
-                    version_vector: input.hlcTimestamp
-                }
-            ]
-        });
-
-        if (insertError) {
-            throw new TRPCError({
-                code: "INTERNAL_SERVER_ERROR",
-                message: "Unable to save synchronization operation"
-            });
-        }
-
-        return { updateId };
-    }),
-
-    /**
-     * @deprecated Use getSyncStatus for new code
-     * Legacy status endpoint
-     */
-    status: protectedProcedure.input(syncStatusInput).query(async ({ ctx, input }) => {
-        const supabase = await createSupabaseClient();
-
-        // Verify membership
-        const { data: membership, error: memberError } = await supabase
-            .from("vault_memberships")
-            .select("vault_id")
-            .eq("vault_id", input.vaultId)
-            .eq("pubkey_hash", ctx.pubkeyHash)
-            .single();
-
-        if (memberError || !membership) {
-            throw new TRPCError({
-                code: "NOT_FOUND",
-                message: "Vault not found or access denied"
-            });
-        }
-
-        // Get latest snapshot info
-        const { data: snapshot } = await supabase
-            .from("vault_snapshots")
-            .select("id, version, hlc_timestamp, created_at")
-            .eq("vault_id", input.vaultId)
-            .order("version", { ascending: false })
-            .limit(1)
-            .single();
-
-        const { count: updateCount, error: countError } = await supabase
-            .from("vault_ops")
-            .select("*", { count: "exact", head: true })
-            .eq("vault_id", input.vaultId);
-
-        if (countError) {
-            throw new TRPCError({
-                code: "INTERNAL_SERVER_ERROR",
-                message: "Unable to load synchronization status"
-            });
-        }
-
         return {
-            hasSnapshot: !!snapshot,
-            latestSnapshotId: snapshot?.id ?? null,
-            latestSnapshotVersion: snapshot?.version ?? null,
-            latestSnapshotHlc: snapshot?.hlc_timestamp ?? null,
-            latestSnapshotAt: snapshot?.created_at ?? null,
-            pendingUpdateCount: updateCount ?? 0
+            snapshotId: await saveAuthorizedSnapshot(ctx.pubkeyHash, ctx.delegation?.id, input)
         };
     })
 });

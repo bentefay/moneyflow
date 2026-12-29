@@ -16,16 +16,18 @@
 import sodium from "libsodium-wrappers";
 import { CheckCircle2, Loader2, Users, XCircle } from "lucide-react";
 import { useParams, useRouter } from "next/navigation";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 import { setActiveVaultStorage } from "@/components/providers/active-vault-provider";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { useIdentity } from "@/hooks";
+import { lockSession } from "@/lib/crypto/delegation";
 import { base64ToPrivateKey, initCrypto } from "@/lib/crypto/keypair";
 import { getSessionEncPublicKey, getSessionEncSecretKey } from "@/lib/crypto/session";
 import { trpc } from "@/lib/trpc/client";
+import { proveInviteRedemption } from "@/lib/vault/invite-proof";
 import {
     deriveInviteKeypairFromFragment,
     redeemRealVaultKey,
@@ -45,10 +47,11 @@ type RedeemState =
 
 export default function InvitePage() {
     const router = useRouter();
-    const params = useParams();
-    const inviteId = params.token as string;
+    const { token: inviteId } = useParams<{ token: string }>();
 
-    const { status: authStatus } = useIdentity();
+    const { status: authStatus, pubkeyHash, session } = useIdentity();
+    const delegated = session?.delegationId != null;
+    const accepting = useRef(false);
 
     const [state, setState] = useState<RedeemState>("checking-auth");
     const [error, setError] = useState<string | null>(null);
@@ -65,22 +68,26 @@ export default function InvitePage() {
     const acceptMutation = trpc.invite.accept.useMutation();
     const utils = trpc.useUtils();
 
-    // Check authentication
+    // Admission wraps the vault key to the permanent identity. A restored session can only
+    // access its previous vault and must first yield to a fresh unlock in this tab.
     useEffect(() => {
-        if (authStatus === "loading") {
-            return; // Still checking session
+        if (authStatus !== "locked" && !delegated) return;
+        let cancelled = false;
+        async function unlock() {
+            if (delegated) await lockSession();
+            if (cancelled) return;
+            const returnUrl = encodeURIComponent(`/invite/${inviteId}`);
+            router.replace(`/unlock?returnTo=${returnUrl}${window.location.hash}`);
         }
-
-        if (authStatus === "locked") {
-            // User needs to unlock first - redirect to unlock with return URL
-            const returnUrl = encodeURIComponent(`/invite/${inviteId}${window.location.hash}`);
-            router.replace(`/unlock?returnTo=${returnUrl}`);
-        }
-    }, [authStatus, inviteId, router]);
+        void unlock();
+        return () => {
+            cancelled = true;
+        };
+    }, [authStatus, delegated, inviteId, router]);
 
     // Process the invite once authentication is available.
     useEffect(() => {
-        if (authStatus !== "unlocked" || state !== "checking-auth") return;
+        if (authStatus !== "unlocked" || delegated || state !== "checking-auth") return;
 
         async function processInvite() {
             try {
@@ -94,30 +101,17 @@ export default function InvitePage() {
                     return;
                 }
 
-                // Decode the secret (URL-safe base64)
-                let inviteSecret: Uint8Array;
+                const lookup = await deriveInviteKeypairFromFragment(fragment);
+                sodium.memzero(lookup.inviteSecretKey);
                 try {
-                    inviteSecret = sodium.from_base64(fragment, sodium.base64_variants.URLSAFE);
-                } catch {
-                    setState("invalid");
-                    setError("Invite secret is invalid. Please request a new invite.");
-                    return;
-                }
-
-                // Derive ephemeral keypair from invite secret
-                const inviteKeypair = sodium.crypto_box_seed_keypair(inviteSecret);
-                const invitePubkeyBase64 = sodium.to_base64(
-                    inviteKeypair.publicKey,
-                    sodium.base64_variants.ORIGINAL
-                );
-
-                // Look up invite by pubkey - we need to make a direct API call
-                // since the useQuery pattern doesn't work well for this flow
-                try {
-                    const result = await utils.invite.getByPubkey.fetch({
-                        invitePubkey: invitePubkeyBase64
+                    const result = await utils.client.invite.getByPubkey.mutate({
+                        invitePubkey: lookup.invitePubkeyBase64
                     });
-
+                    if (result.inviteId !== inviteId) {
+                        setState("invalid");
+                        setError("Invalid invitation. Please request a new link.");
+                        return;
+                    }
                     // Store invite info for display and redemption. The envelope
                     // and sender key are needed to unwrap the REAL vault key.
                     setInviteInfo({
@@ -150,11 +144,12 @@ export default function InvitePage() {
         }
 
         processInvite();
-    }, [authStatus, state, utils]);
+    }, [authStatus, delegated, state, utils, inviteId]);
 
     // Handle accept invite
     const handleAccept = useCallback(async () => {
-        if (!inviteInfo) return;
+        if (!inviteInfo || !pubkeyHash || delegated || accepting.current) return;
+        accepting.current = true;
 
         setState("accepting");
         setError(null);
@@ -162,38 +157,47 @@ export default function InvitePage() {
         try {
             await initCrypto();
 
-            // Re-derive the ephemeral invite keypair from the URL fragment secret.
             const fragment = window.location.hash.slice(1);
-            const invite = await deriveInviteKeypairFromFragment(fragment);
-
-            // Get user's keys
             const userEncPublicKeyBase64 = getSessionEncPublicKey();
             const userEncSecretKeyBase64 = getSessionEncSecretKey();
-
             if (!userEncPublicKeyBase64 || !userEncSecretKeyBase64) {
                 throw new Error("Session keys not available");
             }
-
-            // Unwrap the REAL vault key from the owner's authenticated envelope,
-            // then re-wrap it for our own membership row (sender == self), exactly
-            // as vault creation does so `VaultProvider` can open the same vault.
-            const realVaultKey = await redeemRealVaultKey({
-                encryptedVaultKey: inviteInfo.encryptedVaultKey,
-                senderEncPublicKey: inviteInfo.senderEncPublicKey,
-                inviteSecretKey: invite.inviteSecretKey
-            });
-            const membershipKey = await selfWrapVaultKey({
-                vaultKey: realVaultKey,
-                ownEncPublicKey: userEncPublicKeyBase64,
-                ownEncSecretKey: base64ToPrivateKey(userEncSecretKeyBase64)
-            });
-
-            // Accept the invite
-            await acceptMutation.mutateAsync({
-                invitePubkey: invite.invitePubkeyBase64,
-                encryptedVaultKey: membershipKey,
-                encPublicKey: userEncPublicKeyBase64
-            });
+            const invite = await deriveInviteKeypairFromFragment(fragment);
+            let realVaultKey: Uint8Array | undefined;
+            let ownKey: Uint8Array | undefined;
+            try {
+                ownKey = base64ToPrivateKey(userEncSecretKeyBase64);
+                realVaultKey = await redeemRealVaultKey({
+                    encryptedVaultKey: inviteInfo.encryptedVaultKey,
+                    senderEncPublicKey: inviteInfo.senderEncPublicKey,
+                    inviteSecretKey: invite.inviteSecretKey
+                });
+                const membershipKey = await selfWrapVaultKey({
+                    vaultKey: realVaultKey,
+                    ownEncPublicKey: userEncPublicKeyBase64,
+                    ownEncSecretKey: ownKey
+                });
+                await acceptMutation.mutateAsync(
+                    await proveInviteRedemption(
+                        fragment,
+                        {
+                            inviteId,
+                            vaultId: inviteInfo.vaultId,
+                            role: inviteInfo.role,
+                            invitePubkey: invite.invitePubkeyBase64,
+                            encryptedVaultKey: membershipKey,
+                            encPublicKey: userEncPublicKeyBase64
+                        },
+                        pubkeyHash
+                    )
+                );
+            } finally {
+                sodium.memzero(invite.inviteSecretKey);
+                if (realVaultKey) sodium.memzero(realVaultKey);
+                if (ownKey) sodium.memzero(ownKey);
+            }
+            await utils.vault.list.invalidate();
 
             // Deliver the member INTO the shared vault: the first open there
             // materializes their linked Person (HS-012). The marker survives the
@@ -205,12 +209,12 @@ export default function InvitePage() {
 
             setState("success");
 
-            router.push("/transactions");
+            router.replace("/transactions");
         } catch (err) {
             setState("error");
             setError(err instanceof Error ? err.message : "Failed to accept invite");
         }
-    }, [inviteInfo, acceptMutation, router]);
+    }, [inviteInfo, acceptMutation, router, inviteId, pubkeyHash, utils, delegated]);
 
     // Render based on state
     return (
@@ -227,7 +231,7 @@ export default function InvitePage() {
                 </CardHeader>
                 <CardContent className="space-y-4">
                     {/* Checking auth state */}
-                    {state === "checking-auth" && authStatus !== "unlocked" && (
+                    {state === "checking-auth" && (authStatus !== "unlocked" || delegated) && (
                         <div className="flex items-center justify-center py-8">
                             <Loader2 className="text-muted-foreground h-8 w-8 animate-spin" />
                         </div>

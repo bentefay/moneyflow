@@ -1,6 +1,6 @@
 "use client";
 
-import { Loader2 } from "lucide-react";
+import { useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 
@@ -17,10 +17,31 @@ import { usePasskey } from "@/hooks/use-passkey";
 // Component
 // ============================================================================
 
+function unlockDestination() {
+    const fallback = "/transactions";
+    const path = new URLSearchParams(window.location.search).get("returnTo");
+    if (!path || !/^\/(?![/\\])/.test(path)) return fallback;
+    const destination = new URL(path, window.location.origin);
+    if (
+        destination.origin !== window.location.origin ||
+        destination.pathname.startsWith("//") ||
+        destination.pathname === "/unlock"
+    )
+        return fallback;
+    const fragment = destination.pathname.startsWith("/invite/") ? window.location.hash : "";
+    return destination.pathname + destination.search + fragment;
+}
+
 export default function UnlockPage() {
     const router = useRouter();
-    const { status, unlock, lock, error, clearError } = useIdentity();
-    const { capability, error: passkeyError, unlockWithPasskey } = usePasskey();
+    const queryClient = useQueryClient();
+    const { status, unlock, error, clearError } = useIdentity();
+    const {
+        capability,
+        isBusy: isPasskeyBusy,
+        error: passkeyError,
+        unlockWithPasskey
+    } = usePasskey();
 
     const [unlocking, setUnlocking] = useState<"phrase" | "passkey" | null>(null);
     const { phase, setPhase } = useUnlockTransition();
@@ -31,9 +52,8 @@ export default function UnlockPage() {
 
     const restoringSession = status === "unlocked" && unlocking == null;
     useEffect(() => {
-        // An in-flight unlock owns its navigation.
-        if (restoringSession) {
-            router.replace("/transactions");
+        if (status === "unlocked" && !showAnimation) {
+            router.replace(unlockDestination());
         }
     }, [restoringSession, router]);
 
@@ -61,12 +81,25 @@ export default function UnlockPage() {
             // the passkey installs a different identity. Keep WebAuthn in the click task.
             lock();
             await unlockWithPasskey();
-            router.replace("/transactions");
+            queryClient.clear();
+            router.replace(unlockDestination());
         } catch {
             setPhase("closing");
             setUnlocking(null);
         }
-    }, [lock, router, setPhase, unlockWithPasskey]);
+    }, [unlockWithPasskey, queryClient, router]);
+
+    // -------------------------------------------------------------------------
+    // Handle animation complete
+    // -------------------------------------------------------------------------
+
+    const handleAnimationComplete = useCallback(() => {
+        router.replace(unlockDestination());
+    }, [router]);
+
+    // -------------------------------------------------------------------------
+    // Render
+    // -------------------------------------------------------------------------
 
     return (
         <AuroraBackground stars intensity={0.6}>

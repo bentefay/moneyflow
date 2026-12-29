@@ -1,110 +1,217 @@
-/**
- * Session Storage Helpers
- *
- * Manages keypair storage in sessionStorage for per-session authentication.
- * Keys are automatically cleared when the browser tab closes.
- */
-
+/** Full identity keys live only in this document. Only scoped temporary keys may cross a reload. */
 import { z } from "zod";
 
 const SESSION_KEY = "moneyflow_session";
+export const preferenceKey = (hash: string) => "moneyflow_remember:" + hash;
+export const LOCK_KEY = "moneyflow_lock";
 
-/**
- * Session data stored in sessionStorage.
- * Contains all keys needed for signing and encryption.
- *
- * sessionStorage is a boundary: a partially-written or version-skewed blob must be rejected here
- * rather than surfacing as an undefined key deep inside libsodium.
- */
-const sessionDataSchema = z.object({
-    /** Ed25519 signing public key, base64 */
+const keys = z.object({
     publicKey: z.string().min(1),
-    /** Ed25519 signing secret key, base64 */
     secretKey: z.string().min(1),
-    /** X25519 encryption public key, base64 */
     encPublicKey: z.string().min(1),
-    /** X25519 encryption secret key, base64 */
     encSecretKey: z.string().min(1),
-    /** BLAKE2b hash of signing publicKey, base64 */
     pubkeyHash: z.string().min(1)
 });
 
-export type SessionData = z.infer<typeof sessionDataSchema>;
+const delegated = keys
+    .extend({
+        delegationId: z.uuid(),
+        vaultId: z.uuid(),
+        keyVersion: z.number().int().positive(),
+        expiresAt: z.iso.datetime({ offset: true }),
+        pubkeyHash: z.string().regex(/^[a-f0-9]{64}$/),
+        publicKey: z.base64().length(44),
+        secretKey: z.base64().length(88),
+        encPublicKey: z.base64().length(44),
+        encSecretKey: z.base64().length(44)
+    })
+    .strict();
 
-/**
- * Checks if we're running in a browser environment with sessionStorage.
- */
-function isBrowser(): boolean {
-    return typeof window !== "undefined" && typeof sessionStorage !== "undefined";
+export type DelegatedSession = z.infer<typeof delegated>;
+export type SessionData = (z.infer<typeof keys> & { delegationId?: never }) | DelegatedSession;
+
+// This state must never be populated during server rendering.
+let identity: SessionData | null = null;
+let temporary: DelegatedSession | null = null;
+
+export function remembers(hash: string): boolean {
+    try {
+        return localStorage.getItem(preferenceKey(hash)) === "yes";
+    } catch {
+        return false;
+    }
 }
 
-/**
- * Stores session data in sessionStorage.
- * This data persists until the browser tab is closed.
- *
- * @param data - Session data to store
- */
-export function storeSession(data: SessionData): void {
-    // Server rendering has no sessionStorage. This is an expected branch, not an error worth
-    // emitting to the server console on every render.
-    if (!isBrowser()) {
-        return;
+export const idleKey = (hash: string) => "moneyflow_idle:" + hash;
+const lastActiveKey = "moneyflow_last_activity";
+const lockGeneration = "moneyflow_session_generation";
+
+export function idleMinutes(hash: string) {
+    try {
+        const value = Number(localStorage.getItem(idleKey(hash)));
+        return [5, 15, 60].includes(value) ? value : 0;
+    } catch {
+        return 0;
     }
-    sessionStorage.setItem(SESSION_KEY, JSON.stringify(data));
 }
 
-/**
- * Retrieves session data from sessionStorage.
- *
- * @returns Session data if present, null otherwise
- */
-export function getSession(): SessionData | null {
-    if (!isBrowser()) {
+export function recordActivity() {
+    try {
+        sessionStorage.setItem(lastActiveKey, String(Date.now()));
+    } catch {
+        /* Memory-only */
+    }
+}
+
+let generation: string | null = null;
+let locking = false;
+
+function currentGeneration() {
+    try {
+        return localStorage.getItem(LOCK_KEY);
+    } catch {
         return null;
     }
+}
 
-    const stored = sessionStorage.getItem(SESSION_KEY);
-    if (!stored) {
-        return null;
-    }
+export function missedLock() {
+    return generation !== currentGeneration();
+}
 
-    const parsed = ((): unknown => {
+export function beginLock(allTabs: boolean) {
+    locking = true;
+    removeSavedSession();
+    if (allTabs) {
         try {
-            return JSON.parse(stored);
+            localStorage.setItem(LOCK_KEY, crypto.randomUUID());
         } catch {
-            return undefined;
+            // This tab still locks if storage is unavailable.
         }
-    })();
+    }
+}
 
-    const session = sessionDataSchema.safeParse(parsed);
-    if (!session.success) {
-        // Unparseable, partial, or version-skewed data - clear it rather than hand back a
-        // half-populated session that fails later inside libsodium.
+function persist(grant: DelegatedSession) {
+    if (locking || missedLock()) throw new Error("Unlock again");
+    recordActivity();
+    sessionStorage.setItem(lockGeneration, generation ?? "");
+    sessionStorage.setItem(SESSION_KEY, JSON.stringify(grant));
+}
+
+function canRestore(grant: DelegatedSession) {
+    const idle = idleMinutes(grant.pubkeyHash);
+    const lastActive = Number(sessionStorage.getItem(lastActiveKey));
+    return (
+        remembers(grant.pubkeyHash) &&
+        Date.parse(grant.expiresAt) > Date.now() &&
+        sessionStorage.getItem(lockGeneration) === (localStorage.getItem(LOCK_KEY) ?? "") &&
+        (!idle || (lastActive <= Date.now() && Date.now() - lastActive < idle * 60000))
+    );
+}
+
+export function storeSession(data: SessionData): void {
+    if (typeof window === "undefined") return;
+    clearSession();
+    generation = currentGeneration();
+    locking = false;
+    identity = data;
+}
+
+export function getSession(): SessionData | null {
+    if (typeof window === "undefined") return null;
+    if (identity) {
+        if (!identity.delegationId || Date.parse(identity.expiresAt) > Date.now()) return identity;
         clearSession();
         return null;
     }
-
-    return session.data;
+    try {
+        const stored = sessionStorage.getItem(SESSION_KEY);
+        if (!stored) return null;
+        const result = delegated.safeParse(JSON.parse(stored));
+        if (result.success && canRestore(result.data)) {
+            generation = sessionStorage.getItem(lockGeneration) || null;
+            locking = false;
+            identity = result.data;
+            return identity;
+        }
+    } catch {
+        // Unavailable storage or malformed state must never restore authority.
+    }
+    clearSession();
+    return null;
 }
 
-/**
- * Checks if a valid session exists.
- *
- * @returns true if session data is present
- */
 export function hasSession(): boolean {
     return getSession() !== null;
 }
 
-/**
- * Clears session data (logout).
- * After calling this, the user must re-enter their seed phrase.
- */
-export function clearSession(): void {
-    if (!isBrowser()) {
+export function currentDelegation(): DelegatedSession | null {
+    const session = getSession();
+    if (session?.delegationId) return session;
+    return temporary && Date.parse(temporary.expiresAt) > Date.now() ? temporary : null;
+}
+
+export function installDelegation(owner: SessionData, grant: DelegatedSession): boolean {
+    if (
+        locking ||
+        missedLock() ||
+        getSession() !== owner ||
+        owner.delegationId ||
+        grant.pubkeyHash !== owner.pubkeyHash ||
+        grant.publicKey === owner.publicKey ||
+        grant.encPublicKey === owner.encPublicKey ||
+        Date.parse(grant.expiresAt) <= Date.now() ||
+        !delegated.safeParse(grant).success
+    )
+        return false;
+    temporary = grant;
+    if (remembers(owner.pubkeyHash)) {
+        try {
+            persist(grant);
+        } catch {
+            removeSavedSession();
+        }
+    }
+    return true;
+}
+
+export function setRemember(enabled: boolean): void {
+    const session = getSession();
+    if (!session) throw new Error("Unlock first");
+    const key = preferenceKey(session.pubkeyHash);
+    if (!enabled) {
+        removeSavedSession();
+        localStorage.removeItem(key);
         return;
     }
-    sessionStorage.removeItem(SESSION_KEY);
+    if (!temporary || session.delegationId || Date.parse(temporary.expiresAt) <= Date.now())
+        throw new Error("Unlock again to remember this vault");
+    localStorage.setItem(key, "yes");
+    try {
+        persist(temporary);
+    } catch (error) {
+        localStorage.removeItem(key);
+        throw error;
+    }
+}
+
+export function forgetDelegation(): void {
+    temporary = null;
+    removeSavedSession();
+}
+
+export function removeSavedSession() {
+    try {
+        sessionStorage.removeItem(SESSION_KEY);
+        sessionStorage.removeItem(lastActiveKey);
+        sessionStorage.removeItem(lockGeneration);
+    } catch {
+        /* Storage may be disabled. */
+    }
+}
+
+export function clearSession(): void {
+    identity = null;
+    forgetDelegation();
 }
 
 /**

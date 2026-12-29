@@ -1,27 +1,64 @@
-/**
- * Vault Re-keying
- *
- * Handles the process of generating a new vault key and re-encrypting
- * data when a member is removed from a vault.
- *
- * Re-keying Flow:
- * 1. Owner removes member via membership.remove API
- * 2. Client generates new vault key
- * 3. Client decrypts CRDT snapshot with old key
- * 4. Client re-encrypts CRDT snapshot with new key
- * 5. Client wraps new key for each remaining member using their enc_public_key
- * 6. Client calls membership.rekey with new wrapped keys
- * 7. Client pushes re-encrypted snapshot to server
- *
- * This ensures the removed member cannot access future vault updates
- * even if they have stored encrypted updates.
- */
-
+/** Key rotation preserves old ciphertext by wrapping each prior key with its successor. */
 import sodium from "libsodium-wrappers";
 
-import { decrypt, encrypt, generateVaultKey } from "./encryption";
+import {
+    decrypt,
+    decryptFromStorage,
+    encrypt,
+    encryptForStorage,
+    generateVaultKey,
+    KEY_BYTES
+} from "./encryption";
 import { initCrypto } from "./keypair";
-import { sealKeyToBase64 } from "./keywrap";
+import { sealKeyToBase64, unsealKeyFromBase64, unwrapKeyFromBase64 } from "./keywrap";
+
+/** Existing self-wrapped keys and rotated sealed boxes have distinct fixed lengths. */
+export async function unwrapMembershipKey(
+    encryptedVaultKey: string,
+    encPublicKey: string,
+    encSecretKey: Uint8Array
+): Promise<Uint8Array> {
+    await initCrypto();
+    const length = sodium.from_base64(encryptedVaultKey, sodium.base64_variants.ORIGINAL).length;
+    if (length === KEY_BYTES + sodium.crypto_box_SEALBYTES) {
+        return unsealKeyFromBase64(encryptedVaultKey, encPublicKey, encSecretKey);
+    }
+    if (length !== KEY_BYTES + sodium.crypto_box_NONCEBYTES + sodium.crypto_box_MACBYTES) {
+        throw new Error("Invalid vault key envelope");
+    }
+    return unwrapKeyFromBase64(encryptedVaultKey, encPublicKey, encSecretKey);
+}
+
+export async function unwrapKeyHistory(
+    currentKey: Uint8Array,
+    keyVersion: number,
+    history: readonly { version: number; encryptedPreviousVaultKey: string }[]
+): Promise<Uint8Array[]> {
+    await initCrypto();
+    if (keyVersion !== history.length + 1 || currentKey.length !== KEY_BYTES) {
+        throw new Error("Incomplete vault key history");
+    }
+    const prior: Uint8Array[] = [];
+    try {
+        for (const entry of history) {
+            if (entry.version !== keyVersion - prior.length)
+                throw new Error("Unexpected vault key version");
+            const key = await decryptFromStorage(
+                sodium.from_base64(
+                    entry.encryptedPreviousVaultKey,
+                    sodium.base64_variants.ORIGINAL
+                ),
+                prior.at(-1) ?? currentKey
+            );
+            prior.push(key);
+            if (key.length !== KEY_BYTES) throw new Error("Invalid historical vault key");
+        }
+        return prior;
+    } catch (error) {
+        for (const key of prior) sodium.memzero(key);
+        throw error;
+    }
+}
 
 export interface RemainingMember {
     pubkeyHash: string;
@@ -53,18 +90,18 @@ export async function rekeyVault(remainingMembers: RemainingMember[]): Promise<R
     // Generate new vault key
     const newVaultKey = await generateVaultKey();
 
-    // Wrap new key for each remaining member using sealed box
-    const memberKeys = await Promise.all(
-        remainingMembers.map(async (member) => ({
-            pubkeyHash: member.pubkeyHash,
-            encryptedVaultKey: await sealKeyToBase64(newVaultKey, member.encPublicKey)
-        }))
-    );
-
-    return {
-        newVaultKey,
-        memberKeys
-    };
+    try {
+        const memberKeys = await Promise.all(
+            remainingMembers.map(async (member) => ({
+                pubkeyHash: member.pubkeyHash,
+                encryptedVaultKey: await sealKeyToBase64(newVaultKey, member.encPublicKey)
+            }))
+        );
+        return { newVaultKey, memberKeys };
+    } catch (error) {
+        sodium.memzero(newVaultKey);
+        throw error;
+    }
 }
 
 /**
@@ -138,4 +175,39 @@ export async function performCompleteRekey(
         ...result,
         newEncryptedSnapshot
     };
+}
+
+/** Produce only ciphertext for the atomic owner-authorized removal. */
+export async function prepareMemberRemoval(
+    members: readonly { pubkeyHash: string; encPublicKey: string | null }[],
+    targetHash: string,
+    owner: { pubkeyHash: string; encPublicKey: string },
+    currentKey: Uint8Array
+) {
+    if (
+        targetHash === owner.pubkeyHash ||
+        !members.some((member) => member.pubkeyHash === targetHash) ||
+        !members.some(
+            (member) =>
+                member.pubkeyHash === owner.pubkeyHash && member.encPublicKey === owner.encPublicKey
+        )
+    ) {
+        throw new Error("Membership has changed");
+    }
+    const remaining = members
+        .filter((member) => member.pubkeyHash !== targetHash)
+        .map((member) => {
+            if (!member.encPublicKey) throw new Error("Missing member encryption key");
+            return { pubkeyHash: member.pubkeyHash, encPublicKey: member.encPublicKey };
+        });
+    const { newVaultKey, memberKeys } = await rekeyVault(remaining);
+    try {
+        const previous = await encryptForStorage(currentKey, newVaultKey);
+        return {
+            memberKeys,
+            encryptedPreviousVaultKey: sodium.to_base64(previous, sodium.base64_variants.ORIGINAL)
+        };
+    } finally {
+        sodium.memzero(newVaultKey);
+    }
 }

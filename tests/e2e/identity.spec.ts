@@ -8,8 +8,9 @@
 import { expect, type Page, test } from "@playwright/test";
 
 import {
-    confirmRecoveryPhrase,
     awaitVaultPersistence,
+    createNewIdentity,
+    readActiveVaultId,
     reloadPage,
     waitForUnlockHydration
 } from "./helpers";
@@ -202,8 +203,8 @@ test.describe("Identity", () => {
     });
 
     test("stale active-vault storage is repaired for the current identity", async ({ page }) => {
-        await page.goto("/new-user");
-        const expectedVaultId = await createAccountFromIntro(page);
+        await createNewIdentity(page);
+        const expectedVaultId = await readActiveVaultId(page);
 
         await page.evaluate(() => {
             localStorage.setItem(
@@ -710,12 +711,12 @@ test.describe("Identity", () => {
             await page.goto("/dashboard");
             // The guard redirect is client-side, so it cannot fire until the route has compiled
             // and hydrated - both of which stretch well past 5s under full-suite parallel load.
-            await page.waitForURL("**/unlock", { timeout: 15_000 });
+            await page.waitForURL((url) => url.pathname === "/unlock", { timeout: 15_000 });
         });
 
         await test.step("transactions redirects to unlock", async () => {
             await page.goto("/transactions");
-            await page.waitForURL("**/unlock", { timeout: 15_000 });
+            await page.waitForURL((url) => url.pathname === "/unlock", { timeout: 15_000 });
         });
 
         await test.step("marketing pages accessible without auth", async () => {
