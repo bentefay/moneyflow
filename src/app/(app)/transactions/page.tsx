@@ -209,7 +209,7 @@ type DescriptionAliasModalRequest =
 type DescriptionAliasModalState =
     | { readonly phase: "closed" }
     | {
-          readonly phase: "open" | "closing" | "stale";
+          readonly phase: "open" | "closing" | "confirmed" | "stale";
           readonly request: DescriptionAliasModalRequest;
       };
 
@@ -1250,21 +1250,21 @@ function TransactionsPageContent() {
         phase: "closed"
     });
     const activeAliasModalRequest =
-        aliasModalState.phase === "open" || aliasModalState.phase === "closing"
+        aliasModalState.phase !== "closed" && aliasModalState.phase !== "stale"
             ? aliasModalState.request
             : null;
 
     const openAliasModal = useCallback(
-        (request: DescriptionAliasModalRequest): boolean => {
+        (request: DescriptionAliasModalRequest): TransactionGridEditorCommitResult => {
             const accepted = gridController.setEditorInteraction(
                 { columnId: "description", transactionId: request.transactionId },
                 "modal",
                 true
             );
             const authorizedRequest = authorizedAliasModalRequest(accepted, request);
-            if (authorizedRequest == null) return false;
+            if (authorizedRequest == null) return TRANSACTION_GRID_EDITOR_COMMIT_FAILURE;
             setAliasModalState({ phase: "open", request: authorizedRequest });
-            return true;
+            return { ok: false, status: "awaiting-confirmation" };
         },
         [gridController]
     );
@@ -1295,20 +1295,25 @@ function TransactionsPageContent() {
 
     const closeAliasModal = useCallback(() => {
         if (aliasModalState.phase !== "open") return;
-        const { request } = aliasModalState;
-        const returnedToEditor = gridController.setEditorInteraction(
-            { columnId: "description", transactionId: request.transactionId },
-            "modal",
-            false
-        );
-        setAliasModalState(returnedToEditor ? { phase: "closing", request } : { phase: "closed" });
-    }, [aliasModalState, gridController]);
-
-    const restoreAliasModalFocus = useCallback(() => {
-        if (aliasModalState.phase !== "closing") return;
-        restoreDescriptionAliasEditOrigin(aliasModalState.request.origin);
-        setAliasModalState({ phase: "closed" });
+        setAliasModalState({ phase: "closing", request: aliasModalState.request });
     }, [aliasModalState]);
+
+    // Wait until the focus trap has released the keyboard before resuming the grid.
+    const restoreAliasModalFocus = useCallback(() => {
+        if (aliasModalState.phase !== "closing" && aliasModalState.phase !== "confirmed") return;
+        const { request } = aliasModalState;
+        const address = { columnId: "description", transactionId: request.transactionId } as const;
+        setAliasModalState({ phase: "closed" });
+        if (!gridController.setEditorInteraction(address, "modal", false)) return;
+        if (aliasModalState.phase === "closing") {
+            restoreDescriptionAliasEditOrigin(request.origin);
+        } else if (request.origin.navigation) {
+            const { intent, viewportRows } = request.origin.navigation;
+            gridController.dispatchCellIntent(address, intent, viewportRows);
+        } else if (gridController.finishEditing(address)) {
+            request.origin.gridcell?.focus({ preventScroll: true });
+        }
+    }, [aliasModalState, gridController]);
 
     const aliasModalRequestStillOwnsController = useMemo(() => {
         if (aliasModalState.phase !== "open") return true;
@@ -1410,25 +1415,23 @@ function TransactionsPageContent() {
                     if (tx.descriptionAliasId == null) {
                         return TRANSACTION_GRID_EDITOR_COMMIT_FAILURE;
                     }
-                    openAliasModal({
+                    return openAliasModal({
                         kind: "change",
                         transactionId: txId,
                         expectedAliasId: tx.descriptionAliasId,
                         target: intent.target,
                         origin
                     });
-                    return TRANSACTION_GRID_EDITOR_COMMIT_FAILURE;
                 case "confirm-remove":
                     if (tx.descriptionAliasId == null) {
                         return TRANSACTION_GRID_EDITOR_COMMIT_FAILURE;
                     }
-                    openAliasModal({
+                    return openAliasModal({
                         kind: "remove",
                         transactionId: txId,
                         expectedAliasId: tx.descriptionAliasId,
                         origin
                     });
-                    return TRANSACTION_GRID_EDITOR_COMMIT_FAILURE;
             }
         },
         [
@@ -1499,7 +1502,8 @@ function TransactionsPageContent() {
                 { columnId: "description", transactionId: request.transactionId },
                 descriptionAliasCommitResult(mutation)
             );
-            closeAliasModal();
+            if (mutation.ok) setAliasModalState({ phase: "confirmed", request });
+            else closeAliasModal();
         },
         [
             aliasLookup,
@@ -2080,6 +2084,22 @@ function TransactionsPageContent() {
                 onDecision={handleAliasDecision}
                 onRestoreFocus={restoreAliasModalFocus}
                 gridOwner={aliasModalGridOwner}
+                anchor={activeAliasModalRequest?.origin.gridcell}
+                count={
+                    activeAliasModalRequest &&
+                    aliasLookup.getTotalTransactionCount(activeAliasModalRequest.expectedAliasId)
+                }
+                source={
+                    activeAliasModalRequest &&
+                    aliasLookup.resolve(activeAliasModalRequest.expectedAliasId)?.name
+                }
+                target={
+                    activeAliasModalRequest?.kind === "change"
+                        ? activeAliasModalRequest.target.kind === "new"
+                            ? activeAliasModalRequest.target.name
+                            : aliasLookup.resolve(activeAliasModalRequest.target.aliasId)?.name
+                        : undefined
+                }
             />
         </div>
     );

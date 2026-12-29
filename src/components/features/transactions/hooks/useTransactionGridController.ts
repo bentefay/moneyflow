@@ -1091,7 +1091,7 @@ export function createTransactionGridWorkspaceController(
     ): void => {
         const owner = automationOwnerForAddress(address);
         if (owner == null) return;
-        if (result.status === "rejected") return;
+        if (!result.ok) return;
         const editor = automationEditorAtom.get();
         automationEditorAtom.set(null);
         if (result.status === "unchanged" || !reachHandlers) return;

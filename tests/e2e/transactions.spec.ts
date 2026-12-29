@@ -1870,18 +1870,15 @@ test.describe("Transactions", () => {
                 await expect(createButton).toBeVisible();
                 await expect(createButton).toContainText(/create.*newinlinetag/i);
 
-                // Click the Create button
                 await createButton.click();
+                await expect(page.getByPlaceholder("Search tags...")).toBeFocused();
             });
 
             await test.step("commit the staged tag and assignment together", async () => {
                 const row = page.locator('[data-testid="transaction-row"]').first();
                 const tagsCell = row.locator('[data-cell="tags"]');
                 await expect(row.getByTestId("tags-editable")).toContainText("NewInlineTag");
-
-                await row
-                    .locator('[role="gridcell"][data-cell="description"]')
-                    .click({ position: { x: 2, y: 2 } });
+                await page.keyboard.press("Enter");
 
                 await expect(tagsCell).toHaveAttribute("data-cell-content", "display");
                 await expect(tagsCell).toContainText("NewInlineTag");
@@ -1899,10 +1896,40 @@ test.describe("Transactions", () => {
                 await searchInput.fill("NewInlineTag");
 
                 await expect(page.getByTestId("create-tag-button")).not.toBeVisible();
-                await expect(page.getByRole("option", { name: "NewInlineTag" })).toBeVisible();
-                await searchInput.press("Escape");
+                await page.getByRole("option", { name: "NewInlineTag" }).click();
+                await expect(searchInput).toBeFocused();
+                await expect(searchInput).toHaveValue("");
+                await page.keyboard.press("Escape");
                 await expect(tagsCell).toHaveAttribute("data-cell-content", "display");
                 await expect(tagsCell).toBeFocused();
+            });
+
+            await test.step("Space toggles the highlighted match or stages creation, Escape cancels both", async () => {
+                const tags = page
+                    .getByTestId("transaction-row")
+                    .first()
+                    .locator('[data-cell="tags"]');
+                const search = page.getByPlaceholder("Search tags...");
+                await tags.press("Enter");
+                await search.fill("new_inline-tag");
+                await expect(page.getByRole("option", { name: "NewInlineTag" })).toBeVisible({
+                    timeout: 3000
+                });
+                await expect(page.getByTestId("create-tag-button")).toHaveCount(0);
+                await search.fill("new");
+                await search.press("Space");
+                await expect(search).toHaveValue("");
+                await expect(tags).toHaveText("");
+                await search.fill("Work-Trip");
+                await search.press("Space");
+                await expect(tags).toContainText("Work-Trip");
+                await search.press("Escape");
+                await expect(tags).toBeFocused();
+                await expect(tags).toHaveText("NewInlineTag");
+                await tags.press("Enter");
+                await search.fill("worktrip");
+                await expect(page.getByTestId("create-tag-button")).toBeVisible();
+                await search.press("Escape");
             });
 
             await test.step("verify tag exists in tags page", async () => {
@@ -1998,6 +2025,85 @@ test.describe("Transactions", () => {
                 await parkDescription(/Row 2 Store/);
                 await afterGrid.press("ArrowRight");
                 await expect(middleRow.locator('[data-cell="account"]')).toBeFocused();
+            });
+
+            await test.step("picker boundaries continue editing without selecting a highlighted option", async () => {
+                // The open Status list hides background rows from the accessibility tree.
+                const middle = await stableTransactionRow(
+                    page.getByRole("row", { name: /Row 2 Store/ })
+                );
+                const above = await stableTransactionRow(
+                    page.getByRole("row", { name: /Row 3 Store/ })
+                );
+                const account = page.getByPlaceholder("Search accounts...");
+                const tags = page.getByPlaceholder("Search tags...");
+                await page.keyboard.press("Enter");
+                await expect(account).toBeFocused();
+                await account.press("ArrowUp");
+                await expect(transactionGridCell(above, "account")).toHaveAttribute(
+                    "data-cell-content",
+                    "editor"
+                );
+                await expect(account).toBeFocused();
+                await account.fill("zzz");
+                await account.press("ArrowDown");
+                await expect(transactionGridCell(middle, "account")).toHaveAttribute(
+                    "data-cell-content",
+                    "editor"
+                );
+                await account.press("ArrowRight");
+                await expect(tags).toBeFocused();
+                await tags.press("ArrowUp");
+                await expect(transactionGridCell(above, "tags")).toHaveAttribute(
+                    "data-cell-content",
+                    "editor"
+                );
+                await tags.fill("Work-Trip");
+                await tags.press("ArrowLeft");
+                await expect(tags).toBeFocused();
+                await tags.press("ArrowRight");
+                await tags.press("Space");
+                await expect(tags).toHaveValue("");
+                await tags.press("ArrowDown");
+                await expect(transactionGridCell(above, "tags")).toHaveText("Work-Trip");
+                await expect(transactionGridCell(middle, "tags")).toHaveAttribute(
+                    "data-cell-content",
+                    "editor"
+                );
+                await tags.press("ArrowUp");
+                await expect(transactionGridCell(above, "tags")).toHaveAttribute(
+                    "data-cell-content",
+                    "editor"
+                );
+                await tags.press("Enter");
+                await expect(transactionGridCell(middle, "tags")).toHaveAttribute(
+                    "data-cell-content",
+                    "editor"
+                );
+                await tags.press("Tab");
+                const review = page.getByRole("option", { name: "For Review" });
+                const paid = page.getByRole("option", { name: "Paid" });
+                await expect(review).toBeFocused();
+                await review.press("ArrowUp");
+                await expect(transactionGridCell(above, "status")).toHaveAttribute(
+                    "data-cell-content",
+                    "editor"
+                );
+                await expect(review).toBeFocused();
+                await review.press("ArrowDown");
+                await expect(paid).toBeFocused();
+                await paid.press("ArrowDown");
+                await expect(transactionGridCell(above, "status")).toHaveText("For Review");
+                await expect(transactionGridCell(middle, "status")).toHaveAttribute(
+                    "data-cell-content",
+                    "editor"
+                );
+                await expect(review).toBeFocused();
+                await review.press("ArrowLeft");
+                await expect(tags).toBeFocused();
+                await tags.press("Shift+Tab");
+                await expect(account).toBeFocused();
+                await account.press("Escape");
             });
 
             await test.step("parked vertical Arrows preserve selection at grid boundaries", async () => {

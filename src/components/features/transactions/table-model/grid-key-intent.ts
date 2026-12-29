@@ -62,6 +62,7 @@ export type TransactionGridKeyContext =
     | {
           readonly mode: "interacting-grid-editor";
           readonly editorEntry: TransactionEditEntry;
+          readonly descriptionSuggestions?: boolean;
           readonly composition?: TransactionCompositionState;
           readonly cell: TransactionGridKeyCellContext;
       };
@@ -104,6 +105,8 @@ export function transactionGridKeyContext(
         return {
             cell,
             editorEntry: state.returnState.editor.entry,
+            descriptionSuggestions:
+                state.popup === "listbox" && interaction.editKind === "description",
             mode: "interacting-grid-editor"
         };
     }
@@ -128,6 +131,12 @@ export interface TransactionGridKeyEvent {
     readonly repeat?: boolean;
     /** Where a collapsed caret sits in the focused text editor; absent outside editors. */
     readonly caret?: TransactionEditorCaret;
+    /** Only the three inline pickers participate. Empty lists have both boundaries. */
+    readonly picker?: {
+        readonly field: "tags" | "account" | "status";
+        readonly first: boolean;
+        readonly last: boolean;
+    };
 }
 
 /**
@@ -401,6 +410,21 @@ export function transactionGridKeyIntent(
         if (event.altKey && direction != null && !isPrimaryModified(event)) {
             return movementIntent(context, direction, event.shiftKey);
         }
+        const picker = event.picker;
+        if (isPrimaryModified(event) || event.altKey) return { kind: "native" };
+        if (event.key === "Tab" && (context.descriptionSuggestions || picker?.field === "tags")) {
+            return { kind: "traverse-tab", direction: event.shiftKey ? "reverse" : "forward" };
+        }
+        if (picker == null) return { kind: "native" };
+        if (picker.field === "tags" && event.key === "Enter") return enterIntent(context);
+        if (direction == null || event.repeat || event.shiftKey) return { kind: "native" };
+        const atEdge =
+            direction === "up"
+                ? picker.first
+                : direction === "down"
+                  ? picker.last
+                  : picker.field === "status" || leavesTextAtEdge(event, direction);
+        if (atEdge) return movementIntent(context, direction, false);
         return { kind: "native" };
     }
     if (context.mode === "interacting-inspector" || context.mode === "inspecting") {

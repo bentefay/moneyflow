@@ -12,6 +12,7 @@ import { cn } from "@/lib/utils";
 import { RESTING_CELL_CHROME, TRANSACTION_GRID_EDITOR_INLINE_CHROME } from "./cell-chrome";
 import {
     TRANSACTION_GRID_EDITOR_COMMIT_UNCHANGED,
+    type EditorNavigation,
     type TransactionGridEditorCommitResult,
     type TransactionGridEditorLifecycle,
     useTransactionGridEditorLifecycle,
@@ -56,6 +57,7 @@ export function importedDescriptionProvenance(
 }
 
 export interface DescriptionAliasEditOrigin {
+    readonly navigation?: EditorNavigation;
     readonly element: HTMLInputElement;
     readonly container: HTMLDivElement;
     readonly gridcell: HTMLDivElement | null;
@@ -295,25 +297,33 @@ export function InlineEditableDescriptionAlias({
         };
     }, [isAutocompleteOpen]);
 
-    const commitOnce = useCallback((): TransactionGridEditorCommitResult => {
-        const input = inputRef.current;
-        const container = containerRef.current;
-        if (!input || !container) return TRANSACTION_GRID_EDITOR_COMMIT_UNCHANGED;
-        if (submittedRef.current) return submittedResultRef.current;
-        submittedRef.current = true;
-        submittedCanonicalRef.current = { descriptionAliasId, value };
-        const result =
-            localValue === value
-                ? TRANSACTION_GRID_EDITOR_COMMIT_UNCHANGED
-                : onCommitText(localValue, captureEditOrigin(input, container));
-        submittedResultRef.current = result;
-        if (!result.ok) {
-            submittedRef.current = false;
+    const commitOnce = useCallback(
+        (navigation?: EditorNavigation): TransactionGridEditorCommitResult => {
+            const input = inputRef.current;
+            const container = containerRef.current;
+            if (!input || !container) return TRANSACTION_GRID_EDITOR_COMMIT_UNCHANGED;
+            if (submittedRef.current) return submittedResultRef.current;
+            submittedRef.current = true;
+            submittedCanonicalRef.current = { descriptionAliasId, value };
+            const result =
+                localValue === value
+                    ? TRANSACTION_GRID_EDITOR_COMMIT_UNCHANGED
+                    : onCommitText(localValue, {
+                          ...captureEditOrigin(input, container),
+                          navigation
+                      });
+            submittedResultRef.current = result;
+            // A pending choice owns the draft through blur. Only a rejected edit should
+            // leave suggestions active and allow another submission immediately.
+            if (result.status === "rejected") {
+                submittedRef.current = false;
+                return result;
+            }
+            setHasSubmitted(true);
             return result;
-        }
-        setHasSubmitted(true);
-        return result;
-    }, [descriptionAliasId, localValue, onCommitText, value]);
+        },
+        [descriptionAliasId, localValue, onCommitText, value]
+    );
 
     const cancelEdit = useCallback(() => {
         submittedRef.current = true;

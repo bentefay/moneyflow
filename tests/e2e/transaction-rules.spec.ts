@@ -124,7 +124,15 @@ test.describe("Transaction rule inspector", () => {
             await applyAll("descriptionAlias");
             await expect(other.getByTestId("description-display")).toHaveText("Coffee");
 
-            await addTagToRow(page, row, "Dining");
+            const tags = transactionGridCell(row, "tags");
+            await tags.click();
+            const search = page.getByPlaceholder("Search tags...");
+            await search.fill("din");
+            await search.press("Space");
+            await expect(search).toHaveValue("");
+            await search.press("Enter");
+            await expect(tags).toBeFocused();
+            await expectTransactionCellDisplay(row, "tags", "Dining");
             await applyAll("tags");
             await expectTransactionCellDisplay(other, "tags", "Dining");
             await expect(inspectorRuleCards(inspector)).toHaveCount(1);

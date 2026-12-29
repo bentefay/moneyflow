@@ -298,6 +298,47 @@ describe("transaction grid key intent", () => {
         }
     );
 
+    it("hands fresh boundary arrows and tag confirmation to the grid", () => {
+        const context = keyContext("interacting-grid-editor");
+        const picker = { field: "tags", first: true, last: false } as const;
+        const intent = (pressed: string, modifiers: Parameters<typeof key>[1] = {}) =>
+            transactionGridKeyIntent(context, { ...key(pressed, modifiers), picker });
+        expect(intent("Enter")).toEqual({
+            kind: "commit-and-move",
+            direction: "down",
+            preserveEntry: "full"
+        });
+        expect(intent("Tab", { shiftKey: true })).toEqual({
+            kind: "traverse-tab",
+            direction: "reverse"
+        });
+        expect(intent("ArrowUp")).toMatchObject({ kind: "commit-and-move", direction: "up" });
+        expect(intent("ArrowDown")).toEqual({ kind: "native" });
+        expect(intent("ArrowLeft", { caret: "start" })).toMatchObject({
+            kind: "commit-and-move",
+            direction: "left"
+        });
+        expect(intent("ArrowLeft", { caret: "inside" })).toEqual({ kind: "native" });
+        expect(intent("ArrowRight", { caret: "end", repeat: true })).toEqual({ kind: "native" });
+        expect(intent("ArrowUp", { shiftKey: true })).toEqual({ kind: "native" });
+        expect(intent("ArrowUp", { repeat: true })).toEqual({ kind: "native" });
+        expect(intent("Enter", { isComposing: true })).toEqual({ kind: "composition-owned" });
+    });
+
+    it("lets Tab leave description suggestions while arrows still browse aliases", () => {
+        const context: TransactionGridKeyContext = {
+            cell: editableTransactionGridKeyCell(),
+            editorEntry: "full",
+            mode: "interacting-grid-editor",
+            descriptionSuggestions: true
+        };
+        expect(transactionGridKeyIntent(context, key("Tab"))).toEqual({
+            kind: "traverse-tab",
+            direction: "forward"
+        });
+        expect(transactionGridKeyIntent(context, key("ArrowDown"))).toEqual({ kind: "native" });
+    });
+
     it("keeps popup plain arrows and inspector-owned Alt arrows native", () => {
         expect(
             transactionGridKeyIntent(keyContext("interacting-grid-editor"), key("ArrowDown"))

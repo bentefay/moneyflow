@@ -9,8 +9,18 @@ import {
     type RefCallback
 } from "react";
 
+import type { TransactionGridKeyIntent } from "../table-model/grid-key-intent";
+
+export interface EditorNavigation {
+    readonly intent: Extract<
+        TransactionGridKeyIntent,
+        { kind: "traverse-tab" | "commit-and-move" | "commit-and-extend" }
+    >;
+    readonly viewportRows: number;
+}
+
 export type TransactionGridEditorCommitResult =
-    | { readonly ok: false; readonly status: "rejected" }
+    | { readonly ok: false; readonly status: "rejected" | "awaiting-confirmation" }
     | { readonly ok: true; readonly status: "unchanged" | "changed" };
 
 export const TRANSACTION_GRID_EDITOR_COMMIT_SUCCESS: TransactionGridEditorCommitResult = {
@@ -56,7 +66,7 @@ export function finishTransactionGridPopupEditing<Popup extends string>(
 interface TransactionGridEditorLifecycleBase {
     readonly automation?: TransactionGridAutomationEditorContext;
     readonly cancel: () => void;
-    readonly commit: () => TransactionGridEditorCommitResult;
+    readonly commit: (navigation?: EditorNavigation) => TransactionGridEditorCommitResult;
 }
 
 /** Synchronous editor boundary used before the controller is allowed to move selection or focus. */
