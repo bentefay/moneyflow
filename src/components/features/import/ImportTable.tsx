@@ -12,7 +12,7 @@
  */
 
 import { AlertCircle, CheckCircle2, Clock, Copy, Eye, EyeOff } from "lucide-react";
-import { useMemo } from "react";
+import { useLayoutEffect, useRef, useMemo, useState } from "react";
 
 import { useDateLocale } from "@/components/providers/date-locale-provider";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
@@ -20,6 +20,8 @@ import { getMinorUnitMultiplier } from "@/lib/domain/currency";
 import type { ImportSummaryStats, PreviewTransaction } from "@/lib/import/types";
 import { cn } from "@/lib/utils";
 import { formatTransactionDate } from "@/lib/utils/date-format";
+
+import { TARGET_FIELDS } from "./tabs/MappingTab";
 
 // ============================================================================
 // Types
@@ -44,8 +46,8 @@ export interface ImportTableProps {
     showFiltered?: boolean;
     /** Callback to toggle filtered visibility */
     onToggleFiltered?: () => void;
-    /** Maximum rows to display (for performance) */
-    maxDisplayRows?: number;
+    /** Change the field assigned to a raw column. */
+    onMapColumn?: (index: number, field: string) => void;
     /** Additional CSS classes */
     className?: string;
 }
@@ -128,7 +130,7 @@ export function ImportTable({
     currency = "USD",
     showFiltered = true,
     onToggleFiltered,
-    maxDisplayRows = 100,
+    onMapColumn,
     className
 }: ImportTableProps) {
     // Preview dates read the same way as the transaction grid they are about to become.
@@ -141,38 +143,36 @@ export function ImportTable({
     const multiplier = getMinorUnitMultiplier(currency);
     const decimalPlaces = Math.log10(multiplier);
 
-    // Skip header row if present for raw data
-    const dataRows = hasHeaders ? rawRows.slice(1) : rawRows;
-
-    // Filter preview transactions based on showFiltered
+    // One fixed-layout table keeps both sections and mapping controls on the same scroll axis.
     const displayData = useMemo(() => {
-        const result: Array<{
-            rowIndex: number;
-            rawRow: string[];
-            preview: PreviewTransaction | null;
-        }> = [];
-
-        for (let i = 0; i < Math.min(dataRows.length, maxDisplayRows); i++) {
-            // Preview rowIndex is the original index in rawRows
-            // If hasHeaders, preview rowIndex starts at 1 (after header row)
-            // So we need to offset: dataRows[i] corresponds to rawRows[i + 1] when hasHeaders
-            const originalRowIndex = hasHeaders ? i + 1 : i;
-            const preview = previewTransactions.find((tx) => tx.rowIndex === originalRowIndex);
-            // Skip rows excluded as old if showFiltered is false
-            if (!showFiltered && preview != null && isExcludedAsOld(preview.status)) {
-                continue;
-            }
-            result.push({
-                rowIndex: i,
-                rawRow: dataRows[i],
-                preview: preview ?? null
-            });
-        }
-
-        return result;
-    }, [dataRows, previewTransactions, showFiltered, maxDisplayRows, hasHeaders]);
-
-    const truncated = rawRows.length > maxDisplayRows;
+        const byIndex = new Map(previewTransactions.map((tx) => [tx.rowIndex, tx]));
+        return rawRows.flatMap((rawRow, index) => {
+            if (hasHeaders && index === 0) return [];
+            const preview = byIndex.get(index);
+            if (!showFiltered && preview && isExcludedAsOld(preview.status)) return [];
+            return [{ rowIndex: index - Number(hasHeaders), rawRow, preview }];
+        });
+    }, [rawRows, previewTransactions, hasHeaders, showFiltered]);
+    const [scrollTop, setScrollTop] = useState(0);
+    const rowHeight = 32;
+    const overscan = 6;
+    const viewport = useRef<HTMLDivElement>(null);
+    const [height, setHeight] = useState(0);
+    useLayoutEffect(() => {
+        const element = viewport.current;
+        if (!element) return;
+        const measure = () => setHeight(element.clientHeight);
+        measure();
+        const observer = new ResizeObserver(measure);
+        observer.observe(element);
+        return () => observer.disconnect();
+    }, []);
+    const visibleCount = Math.ceil(height / rowHeight) + 2 * overscan;
+    const start = Math.max(
+        0,
+        Math.min(Math.floor(scrollTop / rowHeight) - overscan, displayData.length - visibleCount)
+    );
+    const end = Math.min(start + visibleCount, displayData.length);
 
     // Both old categories are excluded for age, so the visibility toggle covers
     // them together even though the summary counts them separately.
@@ -209,12 +209,28 @@ export function ImportTable({
 
             {/* Merged table container */}
             <div
-                className={cn(
-                    "bg-card overflow-auto rounded-lg border",
-                    "max-h-[500px] min-h-[300px]"
-                )}
+                ref={viewport}
+                role="region"
+                aria-label="Import preview"
+                tabIndex={0}
+                onScroll={(event) => setScrollTop(event.currentTarget.scrollTop)}
+                className="bg-card min-h-0 flex-1 overflow-auto rounded-lg border [contain:size]"
             >
-                <table className="w-full text-sm">
+                <table
+                    className="w-full table-fixed text-sm"
+                    style={{ minWidth: rawColCount * 160 + 580 }}
+                >
+                    <colgroup>
+                        <col className="w-16" />
+                        {rawHeaders.map((_, index) => (
+                            <col key={index} />
+                        ))}
+                        <col className="w-px" />
+                        <col className="w-16" />
+                        <col className="w-32" />
+                        <col className="w-48" />
+                        <col className="w-32" />
+                    </colgroup>
                     <thead className="bg-muted sticky top-0 z-10">
                         {/* Section header row */}
                         <tr className="border-b">
@@ -250,7 +266,29 @@ export function ImportTable({
                                             : "text-muted-foreground"
                                     )}
                                 >
-                                    {header}
+                                    <div className="truncate" title={header}>
+                                        {header}
+                                    </div>
+                                    {onMapColumn && (
+                                        <select
+                                            aria-label={`Map column ${idx + 1}: ${header}`}
+                                            className="bg-background mt-1 h-7 w-full rounded border px-1"
+                                            value={
+                                                Object.keys(columnMappings).find(
+                                                    (field) => columnMappings[field] === idx
+                                                ) ?? "__ignore__"
+                                            }
+                                            onChange={(event) =>
+                                                onMapColumn(idx, event.target.value)
+                                            }
+                                        >
+                                            {TARGET_FIELDS.map((field) => (
+                                                <option key={field.id} value={field.id}>
+                                                    {field.label}
+                                                </option>
+                                            ))}
+                                        </select>
+                                    )}
                                 </th>
                             ))}
                             {/* Divider column */}
@@ -271,7 +309,16 @@ export function ImportTable({
                         </tr>
                     </thead>
                     <tbody className="divide-border/50 divide-y">
-                        {displayData.map(({ rowIndex, rawRow, preview }) => {
+                        {start > 0 && (
+                            <tr aria-hidden="true">
+                                <td
+                                    colSpan={rawColCount + 6}
+                                    className="p-0"
+                                    style={{ height: start * rowHeight }}
+                                />
+                            </tr>
+                        )}
+                        {displayData.slice(start, end).map(({ rowIndex, rawRow, preview }) => {
                             const status = preview ? getRowStatus(preview) : null;
                             const statusDisplay = status ? getStatusDisplay(status) : null;
                             const isExcluded =
@@ -281,6 +328,7 @@ export function ImportTable({
                             return (
                                 <tr
                                     key={rowIndex}
+                                    style={{ height: rowHeight }}
                                     className={cn(
                                         "transition-colors",
                                         isExcluded ? "bg-muted/20 opacity-50" : "hover:bg-muted/30"
@@ -291,20 +339,23 @@ export function ImportTable({
                                         {rowIndex + 1}
                                     </td>
                                     {/* Raw data cells */}
-                                    {rawRow.map((cell, cellIdx) => (
-                                        <td
-                                            key={`raw-${cellIdx}`}
-                                            className={cn(
-                                                "max-w-[150px] truncate px-2 py-1",
-                                                mappedIndices.has(cellIdx) && "bg-primary/5"
-                                            )}
-                                            title={cell}
-                                        >
-                                            <span className="font-mono text-xs whitespace-pre-wrap">
-                                                {cell || "—"}
-                                            </span>
-                                        </td>
-                                    ))}
+                                    {rawHeaders.map((_, cellIdx) => {
+                                        const cell = rawRow[cellIdx];
+                                        return (
+                                            <td
+                                                key={`raw-${cellIdx}`}
+                                                className={cn(
+                                                    "max-w-[150px] truncate px-2 py-1",
+                                                    mappedIndices.has(cellIdx) && "bg-primary/5"
+                                                )}
+                                                title={cell}
+                                            >
+                                                <span className="font-mono text-xs whitespace-nowrap">
+                                                    {cell || "—"}
+                                                </span>
+                                            </td>
+                                        );
+                                    })}
                                     {/* Divider */}
                                     <td className="bg-border w-px" />
                                     {/* Preview cells */}
@@ -363,7 +414,7 @@ export function ImportTable({
                                         )}
                                     </td>
                                     <td
-                                        className="bg-muted/10 max-w-[200px] truncate px-2 py-1 whitespace-pre-wrap"
+                                        className="bg-muted/10 max-w-[200px] truncate px-2 py-1 whitespace-nowrap"
                                         title={preview?.description}
                                     >
                                         {preview?.description || (
@@ -395,16 +446,18 @@ export function ImportTable({
                                 </tr>
                             );
                         })}
+                        {end < displayData.length && (
+                            <tr aria-hidden="true">
+                                <td
+                                    colSpan={rawColCount + 6}
+                                    className="p-0"
+                                    style={{ height: (displayData.length - end) * rowHeight }}
+                                />
+                            </tr>
+                        )}
                     </tbody>
                 </table>
             </div>
-
-            {/* Truncation notice */}
-            {truncated && (
-                <div className="text-muted-foreground mt-2 text-center text-xs">
-                    Showing first {maxDisplayRows} of {rawRows.length} rows
-                </div>
-            )}
         </div>
     );
 }

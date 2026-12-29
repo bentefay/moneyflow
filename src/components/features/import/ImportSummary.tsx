@@ -48,15 +48,15 @@ function StatCard({ label, value, icon: Icon, iconColor, bgColor, detail }: Stat
     return (
         <div
             className={cn(
-                "flex items-center gap-3 rounded-lg border px-4 py-3 transition-colors",
+                "flex items-center gap-2 rounded-lg border px-2 py-1 transition-colors",
                 bgColor || "bg-card"
             )}
         >
-            <div className={cn("bg-muted/50 rounded-full p-2", iconColor)}>
+            <div className={cn("hidden xl:block", iconColor)}>
                 <Icon className="h-4 w-4" />
             </div>
-            <div className="flex flex-col">
-                <span className="text-2xl font-semibold tabular-nums">{value}</span>
+            <div className="flex flex-wrap items-center gap-x-2">
+                <span className="text-base font-semibold tabular-nums">{value}</span>
                 <span className="text-muted-foreground text-xs">{label}</span>
                 {detail && (
                     <span className="text-muted-foreground/70 mt-0.5 text-xs">{detail}</span>
@@ -90,9 +90,9 @@ export function ImportSummary({
     const excludedAsOldCount = oldNewCount + oldDuplicateCount;
 
     return (
-        <div className={cn("space-y-4", className)}>
+        <div className={cn("space-y-2", className)}>
             {/* Primary stats */}
-            <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
+            <div className="grid grid-cols-2 gap-1 sm:grid-cols-3 lg:grid-cols-[repeat(3,auto)_repeat(3,1fr)]">
                 <StatCard
                     label="Total Rows"
                     value={totalRows}
@@ -137,7 +137,7 @@ export function ImportSummary({
             {/* Import summary message */}
             <div
                 className={cn(
-                    "rounded-lg border px-4 py-3",
+                    "rounded-lg border px-3 py-1.5",
                     canImport
                         ? "border-green-200 bg-green-50 dark:border-green-800 dark:bg-green-950/30"
                         : "border-amber-200 bg-amber-50 dark:border-amber-800 dark:bg-amber-950/30"

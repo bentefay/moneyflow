@@ -1370,13 +1370,18 @@ NEWFILEUID:NONE
                 if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
             });
             await page.mouse.move(0, 0);
+            // Hover and focus on the same row show identical text. Wait for the
+            // previous tooltip to close so its exit cannot satisfy the next check.
+            await expect(page.getByTestId("original-amount-tooltip")).toHaveCount(0);
 
             const row = page.getByRole("row", { name: new RegExp(description) });
             const amount = await activateTransactionEditor(row, "amount");
             if (interaction === "focus") {
                 await amount.focus();
             } else {
-                await amount.hover({ force: true });
+                // Let Playwright wait for the zoomed virtual row to settle. A forced
+                // hover can land while the editor is still moving beneath the pointer.
+                await amount.hover();
             }
 
             const viewport = await page.evaluate(() => ({
@@ -1981,4 +1986,313 @@ NEWFILEUID:NONE
             fs.unlinkSync(secondPath);
         });
     });
+});
+
+async function pasteTable(target: Locator, text: string) {
+    await target.evaluate((element, content) => {
+        const clipboardData = new DataTransfer();
+        clipboardData.setData("text/plain", content);
+        element.dispatchEvent(
+            new ClipboardEvent("paste", { clipboardData, bubbles: true, cancelable: true })
+        );
+    }, text);
+}
+
+test("clipboard tables reach the last row with a bounded preview", async ({ page }) => {
+    await createNewIdentity(page);
+    await goToImports(page);
+    const content = [
+        "Date,Description,Amount",
+        ...Array.from({ length: 5000 }, (_, i) => `2026-07-25,"Shop, ${i}",12.00`)
+    ].join("\n");
+    await page.evaluate((text) => {
+        Object.defineProperty(navigator.clipboard, "readText", { value: async () => text });
+    }, content);
+    await page.getByRole("button", { name: "Paste", exact: true }).click();
+    async function verifyPreview() {
+        const viewport = page.getByRole("region", { name: "Import preview" });
+        await expect(viewport.getByText("Shop, 0", { exact: true }).first()).toBeVisible();
+        for (const height of [720, 1440, 900]) {
+            await page.setViewportSize({ width: 1440, height });
+            await expect
+                .poll(() =>
+                    viewport.evaluate((el) =>
+                        Math.abs(window.innerHeight - el.getBoundingClientRect().bottom)
+                    )
+                )
+                .toBeLessThan(32);
+            await expect
+                .poll(() => viewport.evaluate((el) => el.clientHeight))
+                .toBeGreaterThan(height - 380);
+            await viewport.evaluate((el) => {
+                el.scrollTop = el.scrollHeight;
+            });
+            await expect(
+                viewport.getByText("Shop, 4999", { exact: true }).first()
+            ).toBeInViewport();
+            await expect(viewport.getByLabel(/^Map column 1:/)).toBeInViewport();
+            const visible = await viewport.evaluate((el) => Math.ceil(el.clientHeight / 32));
+            await expect
+                .poll(() => viewport.locator("tbody tr").count())
+                .toBeLessThan(visible + 16);
+            await viewport.evaluate((el) => {
+                el.scrollTop = 0;
+            });
+            await expect(
+                viewport.getByText("Shop, " + (visible - 6), { exact: true }).first()
+            ).toBeInViewport();
+        }
+        await expect(viewport.getByText("Shop, 0", { exact: true }).first()).toBeInViewport();
+    }
+    await verifyPreview();
+    await page.getByRole("button", { name: "Cancel" }).click();
+    await expect(page).toHaveURL(/imports$/);
+    await goToImportNew(page);
+    await page
+        .locator("input[type=file]")
+        .setInputFiles({ name: "large.csv", mimeType: "text/csv", buffer: Buffer.from(content) });
+    await verifyPreview();
+});
+
+test("grid paste remembers the template and replaces only the unchanged batch", async ({
+    page
+}) => {
+    await createNewIdentity(page);
+    await goToTransactions(page);
+    const target = page.getByTestId("transaction-import-drop-target");
+    const paste = (shop: string) =>
+        pasteTable(target, `Date\tDescription\tAmount\tOther\n2026-07-25\t${shop}\t12.00\t31.00`);
+    const confirm = page.getByRole("button", { name: /Import 1 Transaction/i });
+    await paste("First shop");
+    await page.getByRole("button", { name: "Save current settings as template" }).click();
+    await page.getByLabel("New Template Name").fill("Checking sheet");
+    await page.getByRole("button", { name: "Save", exact: true }).click();
+    await confirm.click();
+    await expect(page).toHaveURL(/transactions$/);
+    const first = page.getByRole("row", { name: /First shop/ });
+    await expect(first).toBeVisible();
+    await reloadPage(page);
+    await expect(first).toBeVisible();
+    await paste("Second shop");
+    const second = page.getByRole("row", { name: /Second shop/ });
+    await expectTransactionCellDisplay(second, "amount", "12.00");
+    await expect(page.getByRole("region", { name: "Notifications" })).toContainText(
+        "Checking sheet"
+    );
+    const unrelated = await activateTransactionEditor(first, "amount");
+    await unrelated.fill("19.00");
+    await unrelated.press("Enter");
+    const change = page.getByRole("button", { name: "Change template" });
+    await change.click();
+    await page.getByLabel(/^Map column 4/).selectOption("amount");
+    await confirm.click();
+    await expect(page).toHaveURL(/transactions$/);
+    await expectTransactionCellDisplay(second, "amount", "31.00");
+    await expectTransactionCellDisplay(first, "amount", "19.00");
+    await page.getByRole("button", { name: "Undo", exact: true }).click();
+    await expectTransactionCellDisplay(second, "amount", "12.00");
+    await page.getByRole("button", { name: "Redo", exact: true }).click();
+    await expect(page).toHaveURL(/transactions$/);
+    await expectTransactionCellDisplay(second, "amount", "31.00");
+    await paste("Third shop");
+    const third = page.getByRole("row", { name: /Third shop/ });
+    await expectTransactionCellDisplay(third, "amount", "31.00");
+    const editor = await activateTransactionEditor(third, "amount");
+    await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
+    await page.evaluate(() => navigator.clipboard.writeText("40.00"));
+    await editor.selectText();
+    await editor.press("Control+v");
+    await expect(editor).toHaveValue("40.00");
+    await editor.press("Enter");
+    await change.click();
+    await confirm.click();
+    await expect(page.getByRole("alert").filter({ hasText: /changed/ })).toBeVisible();
+    await page.getByRole("button", { name: "Cancel" }).click();
+    await expectTransactionCellDisplay(third, "amount", "40.00");
+    await paste("Second shop");
+    await expect(second.getByTitle("Potential duplicate")).toBeVisible();
+    await page.getByRole("button", { name: "Undo", exact: true }).click();
+    await expect(second.getByTitle("Potential duplicate")).toHaveCount(0);
+    await expect(second).toHaveCount(1);
+    await pasteTable(target, "Date,Amount,Description\n2026-07-25,not-money,Invalid");
+    await expect(page.getByRole("button", { name: /Import 0 Transactions/ })).toBeDisabled();
+});
+
+test("Imports Paste reads clipboard text on click and falls back to keyboard paste on denial", async ({
+    page
+}) => {
+    await createNewIdentity(page);
+    await goToImports(page);
+    const content = "Date\tDescription\tAmount\n2026-06-30\tCorner cafe\t-16.08";
+    await page.evaluate((text) => {
+        Object.defineProperty(navigator.clipboard, "readText", {
+            value: async () => text,
+            configurable: true
+        });
+    }, content);
+    const button = page.getByRole("button", { name: "Paste", exact: true });
+    await button.click();
+    await expect(page.getByRole("region", { name: "Import preview" })).toContainText("Corner cafe");
+    await page.getByRole("button", { name: "Cancel" }).click();
+    await expect(button).toBeVisible();
+    await page.evaluate(() => {
+        Object.defineProperty(navigator.clipboard, "readText", {
+            value: async () => {
+                throw new DOMException("Denied", "NotAllowedError");
+            }
+        });
+    });
+    await button.click();
+    const input = page.getByRole("textbox", { name: "Paste transactions" });
+    await expect(input).toBeFocused();
+    await pasteTable(input, content);
+    await expect(page.getByRole("region", { name: "Import preview" })).toContainText("Corner cafe");
+});
+
+for (const source of ["CSV", "paste"]) {
+    test(`${source} supports split debit and credit and both signed conventions`, async ({
+        page
+    }) => {
+        await createNewIdentity(page);
+        const open = async (content: string) => {
+            if (source === "paste") {
+                await goToTransactions(page);
+                await pasteTable(page.getByTestId("transaction-import-drop-target"), content);
+            } else {
+                await goToImportNew(page);
+                await page.locator("input[type=file]").setInputFiles({
+                    name: "activity.csv",
+                    mimeType: "text/csv",
+                    buffer: Buffer.from(content.replaceAll("\t", ","))
+                });
+            }
+        };
+        const header = "   \tDescription\tDebit\tCredit\tBalance\tCategory";
+        await open(
+            header + "\n30/06/2026\tCafe\t-$16.08\t\t$0.00\n01/07/2026\tRefund\t\t$3.20\t$0.00"
+        );
+        const third = page.getByLabel(/^Map column 3:/);
+        await expect(third).toHaveValue("debit");
+        await expect(page.getByLabel(/^Map column 4:/)).toHaveValue("credit");
+        await page.getByRole("tab", { name: /Account/i }).click();
+        await expect(page.locator("#account-select")).toContainText("Default");
+        await expect(page.getByText(/No account ID found/i)).toHaveCount(0);
+        await page.getByRole("tab", { name: /Columns/ }).click();
+        await expect(page.getByText("All required fields mapped")).toBeVisible();
+        const confirm = page.getByRole("button", { name: /Import 2 Transactions/ });
+        await confirm.click();
+        await expect(page).toHaveURL(/transactions$/);
+        await expectTransactionCellDisplay(
+            page.getByRole("row", { name: /Cafe/ }),
+            "amount",
+            "-16.08"
+        );
+        await expectTransactionCellDisplay(
+            page.getByRole("row", { name: /Refund/ }),
+            "amount",
+            "3.20"
+        );
+        await open(
+            "Date\tDescription\tAmount\n2026-07-02\tDeposit\t-42.60\n2026-07-03\tPurchase\t+25.10"
+        );
+        await expect(third).toHaveValue("amount");
+        const preview = page.getByRole("region", { name: "Import preview" });
+        await expect(preview).toContainText("−42.60");
+        await third.selectOption("invertedAmount");
+        await expect(preview).toContainText("+42.60");
+        await confirm.click();
+        await expect(page).toHaveURL(/transactions$/);
+        await expectTransactionCellDisplay(
+            page.getByRole("row", { name: /Deposit/ }),
+            "amount",
+            "42.60"
+        );
+        await expectTransactionCellDisplay(
+            page.getByRole("row", { name: /Purchase/ }),
+            "amount",
+            "-25.10"
+        );
+        if (source === "paste") {
+            await pasteTable(
+                page.getByTestId("transaction-import-drop-target"),
+                "Date\tDescription\tAmount\n2026-07-05\tNew deposit\t-10.00"
+            );
+            await expectTransactionCellDisplay(
+                page.getByRole("row", { name: /New deposit/ }),
+                "amount",
+                "10.00"
+            );
+        }
+    });
+}
+
+test("review repeated pastes by copy and resolve only checked groups in one undo", async ({
+    page
+}) => {
+    await createNewIdentity(page);
+    await goToTransactions(page);
+    const target = page.getByTestId("transaction-import-drop-target");
+    const paste = () =>
+        pasteTable(
+            target,
+            "Date\tDescription\tAmount\n2026-07-25\tCafe\t12.00\n2026-07-25\tPark\t13.00\n2026-07-25\tFuel\t14.00"
+        );
+    await paste();
+    await page.getByRole("button", { name: /Import 3 Transactions/i }).click();
+    await expect(page).toHaveURL(/transactions$/);
+    const cafe = page.getByRole("row", { name: /Cafe/ });
+    const park = page.getByRole("row", { name: /Park/ });
+    const fuel = page.getByRole("row", { name: /Fuel/ });
+    const badge = cafe.getByTitle("Potential duplicate");
+    await paste();
+    await expect(badge).toHaveText("1");
+    await paste();
+    await expect(badge).toHaveText("2");
+    await badge.hover();
+    const review = page.getByRole("dialog", { name: "Review duplicates" });
+    await expect(review.getByText("All rows are the same")).toBeVisible();
+    await review.hover();
+    await expect(review.getByText("Copy 2", { exact: true })).toBeVisible();
+    await review.getByRole("button", { name: "Delete copy 2" }).click();
+    await expect(badge).toHaveText("1");
+    await review.getByRole("button", { name: "Keep copy 1" }).click();
+    await expect(cafe).toHaveCount(2);
+    await expect(badge).toHaveCount(0);
+    const undo = page.getByRole("button", { name: "Undo", exact: true });
+    await undo.click();
+    await expect(badge).toHaveText("1");
+    await undo.click();
+    await expect(badge).toHaveText("2");
+    const select = async () => {
+        for (const row of [cafe, park])
+            await row.getByRole("checkbox", { name: "Select transaction" }).click();
+        await page
+            .getByTestId("bulk-edit-toolbar")
+            .getByRole("button", { name: "Duplicates", exact: true })
+            .click();
+    };
+    await select();
+    const bulk = page.getByRole("dialog", { name: "Selected duplicates" });
+    await expect(bulk).toContainText("4 suspected duplicates");
+    await bulk.getByRole("button", { name: "Delete all duplicates" }).click();
+    await bulk.getByRole("button", { name: "Confirm deletion" }).click();
+    await expect(page.getByTitle("Potential duplicate")).toHaveCount(1);
+    await expect(fuel.getByTitle("Potential duplicate")).toHaveText("2");
+    await expect(cafe).toHaveCount(1);
+    await undo.click();
+    await expect(badge).toHaveText("2");
+    await select();
+    await bulk.getByRole("button", { name: "Keep all duplicates" }).click();
+    await expect(cafe).toHaveCount(3);
+    await expect(park).toHaveCount(3);
+    await expect(fuel).toHaveCount(1);
+    await undo.click();
+    await expect(badge).toHaveText("2");
+    await pasteTable(target, "Date\tDescription\tAmount\n2026-07-25\tCAFE\t12.00");
+    await expect(badge).toHaveText("3");
+    await badge.click();
+    await expect(review.getByText("Identical", { exact: true })).toHaveCount(2);
+    await expect(review.getByRole("cell", { name: "Description Cafe → CAFE" })).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(review).toHaveCount(0);
 });

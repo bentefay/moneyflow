@@ -89,6 +89,7 @@ import {
 import { commitImportBatch, type CommitImportBatchInput } from "./import-commit";
 import { startVaultMaintenanceScheduler } from "./maintenance";
 import type { VaultMirror } from "./mirror";
+import { commitPaste, pasteDefaults } from "./paste";
 import {
     findTransactionById,
     getActivePublicTransactionIdentities,
@@ -1008,6 +1009,8 @@ import {
     setTransactionAllocation as setAllocation,
     type SwapDuplicateInput,
     swapDuplicate as swapDup,
+    type DuplicateGroup,
+    resolveDuplicateGroups,
     type UnnestDuplicateInput,
     type UpdateTransactionInput,
     unnestDuplicate as unnestDup
@@ -1059,6 +1062,12 @@ export function useTransactionActions() {
         "delete"
     );
 
+    const resolveDuplicates = useInternalVaultAction(
+        (state, groups: readonly DuplicateGroup[], action: "keep" | "delete") =>
+            resolveDuplicateGroups(state.transactions, groups, action),
+        [],
+        "edit"
+    );
     const unnestDuplicate = useInternalVaultAction(
         (state, input: UnnestDuplicateInput) => {
             unnestDup(state.transactions, input);
@@ -1088,6 +1097,7 @@ export function useTransactionActions() {
         updateTransaction,
         moveTransaction,
         deleteTransaction,
+        resolveDuplicates,
         unnestDuplicate,
         swapDuplicate,
         deleteTransactionsByImport
@@ -1453,4 +1463,24 @@ export function usePersistTransactionInspectorOpen(): (
             persistUserTransactionInspectorOpen(state, input),
         []
     );
+}
+
+// Read only at paste time. Grid edits must not flatten the transaction tree on every render.
+export function useReadPasteContext() {
+    const store = useInternalVaultContext();
+    return useCallback(
+        (rows: string[][]) => {
+            const state = store.getState();
+            return {
+                ...pasteDefaults(state, rows),
+                existingTransactions: getAllTransactions(state.transactions),
+                defaultCurrency: state.preferences.defaultCurrency
+            };
+        },
+        [store]
+    );
+}
+
+export function useCommitPaste() {
+    return useInternalVaultAction(commitPaste, [], "import");
 }

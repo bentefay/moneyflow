@@ -14,7 +14,7 @@
  * and genuine re-measurement. Nothing about the virtualizer itself is faked here.
  */
 
-import { act } from "@testing-library/react";
+import { act, fireEvent } from "@testing-library/react";
 import { Temporal } from "temporal-polyfill";
 
 import type { AllocationColumn } from "@/components/features/transactions/allocation-columns";
@@ -258,4 +258,11 @@ export function mountedRowIndexes(): readonly number[] {
     return [...document.querySelectorAll<HTMLElement>("[data-index]")]
         .map((element) => Number(element.dataset.index))
         .sort((left, right) => left - right);
+}
+
+/** Picker cells select on press and enter edit only after a completed plain click. */
+export function clickGridCell(cell: HTMLElement): void {
+    fireEvent.pointerDown(cell, { button: 0, pointerId: 1 });
+    fireEvent.pointerUp(cell, { button: 0, pointerId: 1 });
+    fireEvent.click(cell, { button: 0, detail: 1 });
 }

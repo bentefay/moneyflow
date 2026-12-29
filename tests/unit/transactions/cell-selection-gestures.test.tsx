@@ -45,6 +45,7 @@ import * as dateFormat from "@/lib/utils/date-format";
 import {
     contiguousRowWindow,
     createTestTransactionGridController,
+    clickGridCell,
     installVirtualGridLayout,
     updateTestTransactionGridController
 } from "./virtual-grid-harness";
@@ -261,10 +262,21 @@ function validationColumn(kind: ValidationEditorKind): TransactionColumnId {
     return kind;
 }
 
+function withDuplicate(transaction: TransactionRowData): TransactionRowData {
+    const fields = { Description: transaction.description };
+    return {
+        ...transaction,
+        duplicateReview: {
+            original: { id: transaction.id, fields },
+            copies: [{ id: "copy", fields }]
+        }
+    };
+}
+
 function validationTransactions(): TransactionRowData[] {
     return createTransactions().map((transaction, index) => {
         if (index === 1) return { ...transaction, allocations: { "person-1": 0 } };
-        if (index === 2) return { ...transaction, possibleDuplicateOf: "transaction-0" };
+        if (index === 2) return withDuplicate(transaction);
         return transaction;
     });
 }
@@ -2856,9 +2868,9 @@ describe("cell selection gestures", () => {
 
     it.each([
         { gesture: "Enter", populated: false },
-        { gesture: "double-click", populated: false },
+        { gesture: "click", populated: false },
         { gesture: "Enter", populated: true },
-        { gesture: "double-click", populated: true }
+        { gesture: "click", populated: true }
     ] as const)(
         "activates Search tags for $gesture with populated=$populated",
         async ({ gesture, populated }) => {
@@ -2878,7 +2890,7 @@ describe("cell selection gestures", () => {
             act(() => tagsCell.focus());
 
             if (gesture === "Enter") fireEvent.keyDown(tagsCell, { key: "Enter" });
-            else fireEvent.doubleClick(tagsCell);
+            else clickGridCell(tagsCell);
             completePendingEditorActivation(controller, "tags", "interacting");
 
             const search = await screen.findByPlaceholderText("Search tags...");
@@ -2977,9 +2989,7 @@ describe("cell selection gestures", () => {
         "keeps canonical Actions navigation independent of its descendants when duplicate badge present is %s",
         (hasDuplicate) => {
             const transactions = createTransactions().map((transaction, index) =>
-                index === 1 && hasDuplicate
-                    ? { ...transaction, possibleDuplicateOf: "transaction-0" }
-                    : transaction
+                index === 1 && hasDuplicate ? withDuplicate(transaction) : transaction
             );
             renderGrid(
                 () => undefined,

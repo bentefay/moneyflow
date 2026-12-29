@@ -26,11 +26,12 @@ export interface ToastData {
     message: string;
     type?: "info" | "success" | "warning" | "error";
     duration?: number;
+    action?: { label: string; onClick: () => void };
 }
 
 interface ToastContextValue {
     toasts: ToastData[];
-    addToast: (toast: Omit<ToastData, "id">) => void;
+    addToast: (toast: Omit<ToastData, "id">) => string;
     removeToast: (id: string) => void;
 }
 
@@ -79,6 +80,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
                     setTimeout(() => removeToast(id), duration)
                 );
             }
+            return id;
         },
         [removeToast]
     );
@@ -228,6 +230,18 @@ function Toast({ toast, onDismiss }: { toast: ToastData; onDismiss: () => void }
         >
             {iconByType[toast.type ?? "info"]}
             <p className="flex-1 text-sm">{toast.message}</p>
+            {toast.action && (
+                <button
+                    type="button"
+                    className="text-sm font-medium underline"
+                    onClick={() => {
+                        onDismiss();
+                        toast.action?.onClick();
+                    }}
+                >
+                    {toast.action.label}
+                </button>
+            )}
             <button
                 type="button"
                 onClick={onDismiss}

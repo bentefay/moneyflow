@@ -445,6 +445,8 @@ export const userDisplayPreferenceSchema = schema.LoroMap({
  * Vault preferences schema - vault-scoped settings synced across members
  */
 export const vaultPreferencesSchema = schema.LoroMap({
+    /** Atomic paste selection, independent of CSV recency. No raw data. */
+    lastPaste: schema.String({ required: false }),
     /** Display name for the vault */
     name: schema.String({ defaultValue: DEFAULT_VAULT_NAME }),
     /** Automation creation preference */

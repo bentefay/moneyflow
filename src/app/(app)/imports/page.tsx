@@ -20,6 +20,7 @@ import {
     useImportFileTransfer
 } from "@/components/features/import";
 import { Button } from "@/components/ui/button";
+import { usePasteTransactions } from "@/hooks/use-paste-transactions";
 import {
     useActiveImports,
     useActivePublicTransactionIdentities,
@@ -35,6 +36,16 @@ export default function ImportsPage() {
     const router = useRouter();
     const fileInputRef = useRef<HTMLInputElement>(null);
     const pickerButtonRef = useRef<HTMLButtonElement>(null);
+    const paste = usePasteTransactions();
+    const [pasteState, setPasteState] = useState<"idle" | "reading" | "manual">("idle");
+    const handlePasteClick = async (event: React.MouseEvent<HTMLButtonElement>) => {
+        const button = event.currentTarget;
+        setPasteState("reading");
+        const text = await navigator.clipboard?.readText?.().catch(() => null);
+        // A permission prompt can outlive this page or the active vault.
+        if (!button.isConnected) return;
+        setPasteState(text?.trim() && paste(text) ? "idle" : "manual");
+    };
     const { stageImportFile } = useImportFileTransfer();
     const [validationError, setValidationError] = useState<ImportFileValidationError | null>(null);
 
@@ -130,13 +141,37 @@ export default function ImportsPage() {
                             Import transactions from your bank statements.
                         </p>
                     </div>
-                    <Button ref={pickerButtonRef} onClick={handleButtonClick}>
-                        <Upload className="mr-2 h-4 w-4" />
-                        Import new file
-                    </Button>
+                    <div className="flex gap-2">
+                        <Button
+                            variant="outline"
+                            aria-expanded={pasteState === "manual"}
+                            disabled={pasteState === "reading"}
+                            onClick={handlePasteClick}
+                        >
+                            Paste
+                        </Button>
+                        <Button ref={pickerButtonRef} onClick={handleButtonClick}>
+                            <Upload className="mr-2 h-4 w-4" />
+                            Import new file
+                        </Button>
+                    </div>
                 </div>
             </div>
 
+            {pasteState === "manual" && (
+                <textarea
+                    aria-label="Paste transactions"
+                    ref={(node) => {
+                        node?.focus();
+                    }}
+                    className="bg-background mx-6 mt-4 rounded-md border p-3 text-sm"
+                    placeholder="Press Ctrl+V or ⌘V here to paste spreadsheet rows or CSV"
+                    onPaste={(event) => {
+                        event.preventDefault();
+                        paste(event.clipboardData.getData("text/plain"));
+                    }}
+                />
+            )}
             {/* Imports table */}
             <div className="flex-1 overflow-auto p-6">
                 <ImportsTable imports={imports} onDeleteImport={handleDeleteImport} />

@@ -663,6 +663,29 @@ test.describe("Transaction grid structure", () => {
         // Ends well inside the viewport: a pointer in the edge band would scroll the grid sideways.
         const RECTANGLE_COLUMNS = ["date", "description", "account"];
 
+        await test.step("dragging from a picker cell selects cells without opening the picker", async () => {
+            const tags = cellOf(topId, "tags");
+            await dragBetween(page, tags, cellOf(bottomId, "account"));
+            await expect(selectedCells).toHaveCount(6);
+            await expect(tags).toBeFocused();
+            await expect(tags).toHaveAttribute("data-cell-content", "display");
+            expect(await nativeSelectionText(page)).toBe("");
+
+            const start = await centreOf(tags);
+            await page.mouse.move(start.x, start.y);
+            await page.mouse.down();
+            await page.mouse.move(start.x - 20, start.y);
+            await page.mouse.up();
+            await expect(tags).toHaveAttribute("data-cell-content", "display");
+            expect(await nativeSelectionText(page)).toBe("");
+
+            await tags.click();
+            await expect(page.getByPlaceholder("Search tags...")).toBeFocused();
+            await expect(tags.locator("[data-tag-strip]")).toHaveCSS("user-select", "none");
+            await page.keyboard.press("Escape");
+            await expect(tags).toBeFocused();
+        });
+
         await test.step("dragging across non-edit cells selects a rectangle from its anchor", async () => {
             await dragBetween(page, cellOf(topId, "date"), cellOf(bottomId, "account"));
             await expect(selectedCells).toHaveCount(3 * RECTANGLE_COLUMNS.length);
@@ -1045,6 +1068,13 @@ test.describe("Transaction grid structure", () => {
         await duplicate.press("Enter");
         await expect(duplicate).toHaveAttribute("aria-expanded", "false");
         await expect(page.getByRole("dialog")).toHaveCount(0, { timeout: 3_000 });
+
+        await duplicate.press("Enter");
+        await page.keyboard.press("Tab");
+        await expect(page.getByRole("button", { name: "Keep copy 1" })).toBeFocused();
+        await page.keyboard.press("Escape");
+        await expect(duplicate).toBeFocused();
+        await expect(duplicate).toHaveAttribute("aria-expanded", "false");
 
         const duplicateTransactionId = await row.getAttribute("data-transaction-id");
         if (duplicateTransactionId == null) throw new Error("duplicate row has no stable identity");

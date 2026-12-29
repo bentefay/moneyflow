@@ -11,15 +11,20 @@ import {
     useState
 } from "react";
 
-export interface PendingImportFileTransfer {
-    readonly file: File;
+import type { PendingPaste } from "@/lib/crdt/paste";
+
+export type PendingImportFileTransfer = (
+    | { readonly file: File; readonly paste?: never }
+    | { readonly paste: PendingPaste; readonly file?: never }
+) & {
     readonly id: string;
     readonly sourcePath: string;
-}
+};
 
 interface ImportFileTransferContextValue {
     readonly consumeImportFile: (id: string) => void;
     readonly pendingImportFile: PendingImportFileTransfer | null;
+    readonly stagePaste: (paste: PendingPaste) => void;
     readonly stageImportFile: (file: File) => void;
 }
 
@@ -31,7 +36,7 @@ export interface ImportFileTransferProviderProps {
 const ImportFileTransferContext = createContext<ImportFileTransferContextValue | null>(null);
 
 /**
- * Keeps one browser File in memory across an app-router transition.
+ * Keeps one browser File or clipboard session in memory across an app-router transition.
  */
 export function ImportFileTransferProvider({
     children,
@@ -54,6 +59,11 @@ export function ImportFileTransferProvider({
         [pathname]
     );
 
+    const stagePaste = useCallback(
+        (paste: PendingPaste) =>
+            setPendingImportFile({ paste, id: crypto.randomUUID(), sourcePath: pathname }),
+        [pathname]
+    );
     const consumeImportFile = useCallback((id: string) => {
         setPendingImportFile((current) => (current?.id === id ? null : current));
     }, []);
@@ -85,8 +95,8 @@ export function ImportFileTransferProvider({
     }, [pathname]);
 
     const value = useMemo(
-        () => ({ consumeImportFile, pendingImportFile, stageImportFile }),
-        [consumeImportFile, pendingImportFile, stageImportFile]
+        () => ({ consumeImportFile, pendingImportFile, stagePaste, stageImportFile }),
+        [consumeImportFile, pendingImportFile, stagePaste, stageImportFile]
     );
 
     return (

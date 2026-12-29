@@ -369,6 +369,8 @@ export async function createCrdtContextMock() {
         // revision exactly as the real hook memoises on the store's identity: a fresh index every
         // render would give the page a fresh cursor every render, and the selection reconciliation
         // keyed on cursor identity would then never settle.
+        useReadPasteContext: () => noop,
+        useCommitPaste: () => noop,
         useTransactionIndex: () => {
             useSyncExternalStore(subscribe, readRevision, readRevision);
             const store = vault.store;

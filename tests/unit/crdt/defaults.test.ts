@@ -208,6 +208,7 @@ describe("initializeVaultDefaults", () => {
                     name: "My Vault",
                     automationCreationPreference: "manual",
                     defaultCurrency: "USD",
+                    lastPaste: undefined,
                     automationRulesMigrationVersion: 0
                 }
             },
@@ -250,6 +251,7 @@ describe("initializeVaultDefaults", () => {
                     name: "My Vault",
                     automationCreationPreference: "manual",
                     defaultCurrency: "USD",
+                    lastPaste: undefined,
                     automationRulesMigrationVersion: 0
                 }
             },
@@ -295,6 +297,7 @@ describe("initializeVaultDefaults", () => {
                     name: "My Vault",
                     automationCreationPreference: "manual",
                     defaultCurrency: "USD",
+                    lastPaste: undefined,
                     automationRulesMigrationVersion: 0
                 }
             },

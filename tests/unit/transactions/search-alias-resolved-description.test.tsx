@@ -57,6 +57,8 @@ vi.mock("@/lib/crdt/context", async () => {
         // store's revision exactly as the real hook memoises on the store's identity: a fresh
         // index every render would give the page a fresh cursor every render, and the selection
         // reconciliation keyed on cursor identity would then never settle.
+        useReadPasteContext: () => noop,
+        useCommitPaste: () => noop,
         useTransactionIndex: () => {
             // Subscribed so replacing the store re-renders, then memoised on the store's own
             // identity — exactly how the real hook memoises on `state.transactions`.
@@ -77,6 +79,7 @@ vi.mock("@/lib/crdt/context", async () => {
         useTransactionActions: () => transactionActions,
         useDescriptionAliasActions: () => aliasActions,
         useVaultAction: () => noop,
+        useVaultPreferences: () => ({}),
         useApplyFieldRulesToTransaction: () => noop,
         useUserAutomationChoice: () => empty,
         usePersistAutomationPreference: () => noop,

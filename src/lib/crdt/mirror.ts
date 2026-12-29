@@ -67,6 +67,7 @@ export const DEFAULT_VAULT_STATE = {
         name: DEFAULT_VAULT_NAME,
         automationCreationPreference: DEFAULT_AUTOMATION_CREATION_PREFERENCE,
         defaultCurrency: DEFAULT_CURRENCY,
+        lastPaste: undefined,
         automationRulesMigrationVersion: 0
     }
 } as const;

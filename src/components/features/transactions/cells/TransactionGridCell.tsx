@@ -337,6 +337,7 @@ export function TransactionGridCell({
     viewportRowDistance
 }: TransactionGridCellProps) {
     const suppressNextFocus = useRef(false);
+    const plainClick = useRef(false);
     const cellElement = useRef<HTMLDivElement | null>(null);
     const editorContainer = useRef<HTMLDivElement | null>(null);
     const blockedPointerGestures = useRef(new Map<number, BlockedPointerGesture>());
@@ -909,6 +910,7 @@ export function TransactionGridCell({
 
     const handlePointerDown = useCallback(
         (event: React.PointerEvent<HTMLDivElement>) => {
+            plainClick.current = false;
             if (event.button !== 0) return;
             const element = event.currentTarget;
             const interactiveTarget = interactiveDescendantTarget(
@@ -917,6 +919,8 @@ export function TransactionGridCell({
                 legacyInteractive
             );
             if (interactiveTarget != null) return;
+            plainClick.current =
+                !event.shiftKey && !event.metaKey && !event.ctrlKey && !event.altKey;
             const selectionStart = cell.getSelectionStartHandler(element.ownerDocument);
             suppressNextFocus.current = true;
             setLegacyDescendantFocused(false);
@@ -939,6 +943,9 @@ export function TransactionGridCell({
             // The gesture outlives this cell: the virtualizer may unmount it while the grid scrolls.
             startGridDragSelection({
                 extendTo: controller.extendSelectionFromPointer,
+                onDrag: () => {
+                    plainClick.current = false;
+                },
                 ownerDocument: element.ownerDocument,
                 pointerId: event.pointerId,
                 scrollElement: element.closest('[role="grid"]')?.parentElement ?? null,
@@ -948,9 +955,15 @@ export function TransactionGridCell({
         [address, cell, controller, legacyInteractive, viewportRowDistance]
     );
 
-    const handleDoubleClick = useCallback(
+    const opensPicker =
+        interaction.editKind === "account" ||
+        interaction.editKind === "tags" ||
+        interaction.editKind === "status";
+
+    const handleEditClick = useCallback(
         (event: React.MouseEvent<HTMLDivElement>) => {
             if (
+                (opensPicker && !plainClick.current) ||
                 interaction.editKind === "none" ||
                 isInteractiveDescendant(event.currentTarget, event.target, legacyInteractive)
             ) {
@@ -974,6 +987,7 @@ export function TransactionGridCell({
             controller,
             interaction.editKind,
             legacyInteractive,
+            opensPicker,
             requestEffect,
             viewportRowDistance
         ]
@@ -1439,7 +1453,8 @@ export function TransactionGridCell({
             onFocus={handleFocus}
             onBlur={handleBlur}
             onPointerDown={handlePointerDown}
-            onDoubleClick={handleDoubleClick}
+            onClick={opensPicker ? handleEditClick : undefined}
+            onDoubleClick={opensPicker ? undefined : handleEditClick}
             onCompositionEnd={handleCompositionEnd}
             onCompositionStart={handleCompositionStart}
             onCompositionUpdate={handleCompositionUpdate}
@@ -1449,7 +1464,7 @@ export function TransactionGridCell({
             {editorVisible ? (
                 <div
                     ref={registerEditorContainer}
-                    className="contents select-text"
+                    className={cn("contents", opensPicker ? "select-none" : "select-text")}
                     onBeforeInputCapture={handleBeforeInputCapture}
                     onBlurCapture={handleEditorBlurCapture}
                     onKeyDownCapture={handleEditorKeyDownCapture}

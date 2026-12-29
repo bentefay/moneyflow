@@ -386,8 +386,13 @@ export function detectColumnMappingsFromValues(
     const dateIndex = bestColumn(allIndices, dataRows, looksLikeDate);
     const afterDate = allIndices.filter((index) => index !== dateIndex);
 
-    const amountIndex = bestAmountColumn(afterDate, dataRows, headers);
-    const remaining = afterDate.filter((index) => index !== amountIndex);
+    // A statement can contain only spending or only deposits. Keep the empty side
+    // of the pair mapped so the template also works for the next statement.
+    const split = splitAmountHeaders(headers);
+    const amountIndex = split ? null : bestAmountColumn(afterDate, dataRows, headers);
+    const remaining = afterDate.filter(
+        (index) => index !== amountIndex && index !== split?.debit && index !== split?.credit
+    );
 
     // The description is the remaining column carrying the most text. Every
     // column that reads as an amount is excluded here - including a balance or
@@ -406,6 +411,7 @@ export function detectColumnMappingsFromValues(
 
     const core = {
         ...(dateIndex !== null ? { [String(dateIndex)]: "date" } : {}),
+        ...(split ? { [split.debit]: "debit", [split.credit]: "credit" } : {}),
         ...(amountIndex !== null ? { [String(amountIndex)]: "amount" } : {}),
         ...(descriptionIndex !== null ? { [String(descriptionIndex)]: "description" } : {})
     };
@@ -455,4 +461,20 @@ function secondaryRolesFromHeaders(
         takenRoles.add(matched[1]);
         return { ...mappings, [String(index)]: matched[1] };
     }, {});
+}
+
+export function splitAmountHeaders(headers: readonly string[]) {
+    const debit = headers.findIndex((header) => /^debit$/i.test(header.trim()));
+    const credit = headers.findIndex((header) => /^credit$/i.test(header.trim()));
+    return debit >= 0 && credit >= 0 && !headers.some((header) => /^amount$/i.test(header.trim()))
+        ? { debit, credit }
+        : null;
+}
+
+/** Some spreadsheets omit empty cells at the end of a split statement, including
+ * an empty final Credit. Never shift the remaining cells or accept extra columns. */
+export function matchingRowWidths(first: string[], rows: string[][]) {
+    const split = splitAmountHeaders(first);
+    const minimum = split ? Math.max(2, Math.min(split.debit, split.credit) + 1) : first.length;
+    return rows.every((row) => row.length >= minimum && row.length <= first.length);
 }
