@@ -13,9 +13,6 @@
  * Schema:
  * - vault_ops: id, vault_id, version_vector, encrypted_data, author_pubkey_hash, created_at
  * - vault_snapshots: id, vault_id, version_vector, encrypted_data, updated_at (unique per vault)
- *
- * NOTE: Until database migration is run and types regenerated, some queries use
- * explicit type assertions. Run `run db types` after migration.
  */
 
 import { TRPCError } from "@trpc/server";
@@ -35,7 +32,7 @@ import {
 } from "../schemas/sync";
 import { protectedProcedure, router } from "../trpc";
 
-// Keep PostgREST's ID filter short enough for proxy request lines.
+// Match the bounded ciphertext lookup in read_sync_ops.
 const CIPHERTEXT_BATCH_SIZE = 100;
 
 function decodeVector(encoded: string): VersionVector | undefined {
@@ -81,33 +78,72 @@ function isCovered(client: VersionVector | undefined, encoded: string) {
  */
 const EMPTY_ENCODED_VERSION_VECTOR = "AA==";
 
-// PostgREST may cap a response below the requested range. Freeze the target count on
-// the first page and advance by actual rows so smaller configured caps also work.
-async function* readOpPages<Row>(
-    fetchPage: (
-        start: number,
-        end: number
-    ) => PromiseLike<{
-        data: Row[] | null;
-        count: number | null;
-        error: unknown;
-    }>
+type SyncClient = Awaited<ReturnType<typeof createSupabaseClient>>;
+
+function readScope(
+    ctx: { pubkeyHash: string; delegation?: { id: string } | null },
+    vaultId: string
 ) {
-    const pageSize = 1000;
+    return {
+        p_pubkey_hash: ctx.pubkeyHash,
+        p_vault_id: vaultId,
+        p_delegation_id: ctx.delegation?.id
+    };
+}
+
+type SyncScope = ReturnType<typeof readScope>;
+
+async function requireMembership(supabase: SyncClient, scope: SyncScope) {
+    const { data, error } = await supabase
+        .rpc("read_vault_memberships", scope)
+        .select("vault_id, genesis_op_id")
+        .single();
+    if (error || !data)
+        throw new TRPCError({ code: "NOT_FOUND", message: "Vault not found or access denied" });
+    return data;
+}
+
+function readFailure(error: { code: string } | null): never {
+    if (error?.code === "42501")
+        throw new TRPCError({ code: "FORBIDDEN", message: "Vault access denied" });
+    throw new TRPCError({
+        code: "INTERNAL_SERVER_ERROR",
+        message: "Unable to load synchronization data"
+    });
+}
+
+async function readSnapshot(
+    supabase: SyncClient,
+    scope: SyncScope,
+    index: number,
+    includeData: boolean
+) {
+    const { data, error } = await supabase
+        .rpc("read_sync_snapshot", {
+            ...scope,
+            p_index: index,
+            p_include_data: includeData
+        })
+        .maybeSingle();
+    if (error) readFailure(error);
+    return data;
+}
+
+// Freeze the first page count and advance by actual rows to tolerate lower PostgREST caps.
+async function* readOpPages(supabase: SyncClient, scope: SyncScope, ids?: string[]) {
     let start = 0;
     let total: number | undefined;
     do {
-        const { data, count, error } = await fetchPage(
-            start,
-            Math.min(start + pageSize, total ?? Infinity) - 1
-        );
-        total ??= count ?? undefined;
-        if (error || !data || total == null || (data.length === 0 && start < total)) {
-            throw new TRPCError({
-                code: "INTERNAL_SERVER_ERROR",
-                message: "Unable to load synchronization data"
-            });
-        }
+        const limit = Math.min(1000, (total ?? ids?.length ?? 1000) - start);
+        const { data, error } = await supabase.rpc("read_sync_ops", {
+            ...scope,
+            p_offset: start,
+            p_limit: limit,
+            p_ids: ids
+        });
+        if (error || !data) readFailure(error);
+        total ??= data.length ? data[0].total_count : 0;
+        if (total == null || (!data.length && start < total)) readFailure(null);
         yield data;
         start += data.length;
     } while (start < total);
@@ -152,38 +188,9 @@ export const syncRouter = router({
     getSnapshot: protectedProcedure.input(getSnapshotInput).query(async ({ ctx, input }) => {
         const supabase = await createSupabaseClient();
 
-        // Verify membership
-        const { data: membership, error: memberError } = await supabase
-            .from("vault_memberships")
-            .select("vault_id")
-            .eq("vault_id", input.vaultId)
-            .eq("pubkey_hash", ctx.pubkeyHash)
-            .single();
-
-        if (memberError || !membership) {
-            throw new TRPCError({
-                code: "NOT_FOUND",
-                message: "Vault not found or access denied"
-            });
-        }
-
-        // Get snapshot (use existing columns that are known to exist)
-        const { data: snapshotRaw, error: snapshotError } = await supabase
-            .from("vault_snapshots")
-            .select(
-                "id, version, hlc_timestamp, encrypted_data, created_at, version_vector, updated_at"
-            )
-            .eq("vault_id", input.vaultId)
-            .order("version", { ascending: false })
-            .limit(1)
-            .maybeSingle();
-
-        if (snapshotError) {
-            throw new TRPCError({
-                code: "INTERNAL_SERVER_ERROR",
-                message: "Unable to load synchronization snapshot"
-            });
-        }
+        const scope = readScope(ctx, input.vaultId);
+        await requireMembership(supabase, scope);
+        const snapshotRaw = await readSnapshot(supabase, scope, -1, true);
 
         if (!snapshotRaw) {
             return null;
@@ -206,22 +213,12 @@ export const syncRouter = router({
         .input(getRecoverySnapshotInput)
         .query(async ({ ctx, input }) => {
             const supabase = await createSupabaseClient();
-            const { data, error } = await supabase
-                .from("vault_snapshot_history")
-                .select(
-                    "encrypted_data, version_vector, vaults!inner(vault_memberships!inner(pubkey_hash))"
-                )
-                .eq("vault_id", input.vaultId)
-                .is("vaults.deleted_at", null)
-                .eq("vaults.vault_memberships.pubkey_hash", ctx.pubkeyHash)
-                .order("id", { ascending: false })
-                .range(input.index, input.index)
-                .maybeSingle();
-            if (error)
-                throw new TRPCError({
-                    code: "INTERNAL_SERVER_ERROR",
-                    message: "Unable to load recovery snapshot"
-                });
+            const data = await readSnapshot(
+                supabase,
+                readScope(ctx, input.vaultId),
+                input.index,
+                true
+            );
             if (!data) return null;
             return { encryptedData: data.encrypted_data, versionVector: data.version_vector };
         }),
@@ -230,44 +227,13 @@ export const syncRouter = router({
     getUpdates: protectedProcedure.input(getUpdatesInput).query(async ({ ctx, input }) => {
         const supabase = await createSupabaseClient();
 
-        // Verify membership
-        const { data: membership, error: memberError } = await supabase
-            .from("vault_memberships")
-            .select("vault_id, vaults:vault_id!inner(genesis_op_id)")
-            .eq("vault_id", input.vaultId)
-            .eq("pubkey_hash", ctx.pubkeyHash)
-            .single();
-
-        if (memberError || !membership) {
-            throw new TRPCError({
-                code: "NOT_FOUND",
-                message: "Vault not found or access denied"
-            });
-        }
+        const scope = readScope(ctx, input.vaultId);
+        const membership = await requireMembership(supabase, scope);
 
         if (!input.hasUnpushed && input.versionVector === EMPTY_ENCODED_VERSION_VECTOR) {
-            const { data: snapshot } = await supabase
-                .from("vault_snapshots")
-                .select("version_vector")
-                .eq("vault_id", input.vaultId)
-                .maybeSingle();
-            // If the current cache disappeared, let the client try archived snapshots
-            // before sending every encrypted operation to an empty document.
-            const previous = snapshot
-                ? null
-                : await supabase
-                      .from("vault_snapshot_history")
-                      .select("version_vector")
-                      .eq("vault_id", input.vaultId)
-                      .order("id", { ascending: false })
-                      .limit(1)
-                      .maybeSingle();
-            if (previous?.error)
-                throw new TRPCError({
-                    code: "INTERNAL_SERVER_ERROR",
-                    message: "Unable to check recovery snapshots"
-                });
-            const bootstrap = snapshot ?? previous?.data;
+            const bootstrap =
+                (await readSnapshot(supabase, scope, -1, false)) ??
+                (await readSnapshot(supabase, scope, 0, false));
             if (bootstrap) {
                 return {
                     type: "use_snapshot" as const,
@@ -276,19 +242,8 @@ export const syncRouter = router({
             }
         }
 
-        const pages = readOpPages((start, end) =>
-            supabase
-                .from("vault_ops")
-                .select(
-                    "id, version_vector, author_pubkey_hash, created_at",
-                    start === 0 ? { count: "exact" } : {}
-                )
-                .eq("vault_id", input.vaultId)
-                .order("created_at", { ascending: true })
-                .order("id", { ascending: true })
-                .range(start, end)
-        );
-        const genesisId = membership.vaults.genesis_op_id;
+        const pages = readOpPages(supabase, scope);
+        const genesisId = membership.genesis_op_id;
         let hasGenesis = false;
         const client = decodeVector(input.versionVector);
         const ops = [];
@@ -302,15 +257,7 @@ export const syncRouter = router({
                     const batch = missing.slice(offset, offset + CIPHERTEXT_BATCH_SIZE);
                     const ids = batch.map((op) => op.id);
                     const ciphertext = new Map<string, string>();
-                    const payloads = readOpPages((start, end) =>
-                        supabase
-                            .from("vault_ops")
-                            .select("id, encrypted_data", start === 0 ? { count: "exact" } : {})
-                            .eq("vault_id", input.vaultId)
-                            .in("id", ids)
-                            .order("id", { ascending: true })
-                            .range(start, Math.min(end, ids.length - 1))
-                    );
+                    const payloads = readOpPages(supabase, scope, ids);
                     for await (const payload of payloads) {
                         for (const row of payload) ciphertext.set(row.id, row.encrypted_data);
                     }
@@ -347,20 +294,8 @@ export const syncRouter = router({
     pushOps: protectedProcedure.input(pushOpsInput).mutation(async ({ ctx, input }) => {
         const supabase = await createSupabaseClient();
 
-        // Verify membership
-        const { data: membership, error: memberError } = await supabase
-            .from("vault_memberships")
-            .select("vault_id")
-            .eq("vault_id", input.vaultId)
-            .eq("pubkey_hash", ctx.pubkeyHash)
-            .single();
-
-        if (memberError || !membership) {
-            throw new TRPCError({
-                code: "NOT_FOUND",
-                message: "Vault not found or access denied"
-            });
-        }
+        const scope = readScope(ctx, input.vaultId);
+        await requireMembership(supabase, scope);
 
         if (input.ops.length === 0) {
             return { insertedIds: [] };
@@ -414,46 +349,16 @@ export const syncRouter = router({
     getSyncStatus: protectedProcedure.input(syncStatusInput).query(async ({ ctx, input }) => {
         const supabase = await createSupabaseClient();
 
-        // Verify membership
-        const { data: membership, error: memberError } = await supabase
-            .from("vault_memberships")
-            .select("vault_id")
-            .eq("vault_id", input.vaultId)
-            .eq("pubkey_hash", ctx.pubkeyHash)
-            .single();
+        const scope = readScope(ctx, input.vaultId);
+        await requireMembership(supabase, scope);
+        const snapshot = await readSnapshot(supabase, scope, -1, false);
+        const pages = readOpPages(supabase, scope);
 
-        if (memberError || !membership) {
-            throw new TRPCError({
-                code: "NOT_FOUND",
-                message: "Vault not found or access denied"
-            });
-        }
-
-        // Get snapshot info
-        const { data: snapshotRaw } = await supabase
-            .from("vault_snapshots")
-            .select("id, version, hlc_timestamp, created_at, version_vector, updated_at")
-            .eq("vault_id", input.vaultId)
-            .order("version", { ascending: false })
-            .limit(1)
-            .maybeSingle();
-
-        const snapshot = snapshotRaw;
-
-        const pages = readOpPages((start, end) =>
-            supabase
-                .from("vault_ops")
-                .select("encrypted_data", start === 0 ? { count: "exact" } : {})
-                .eq("vault_id", input.vaultId)
-                .order("created_at", { ascending: true })
-                .order("id", { ascending: true })
-                .range(start, end)
-        );
         let opsSinceSnapshot = 0;
         let bytesSinceSnapshot = 0;
         for await (const page of pages) {
             opsSinceSnapshot += page.length;
-            bytesSinceSnapshot += page.reduce((sum, op) => sum + op.encrypted_data.length, 0);
+            bytesSinceSnapshot += page.reduce((sum, op) => sum + op.byte_count, 0);
         }
 
         return {

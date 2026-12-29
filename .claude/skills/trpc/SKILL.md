@@ -13,6 +13,13 @@ All authenticated procedures verify Ed25519 signatures:
 - Verify timestamp is recent (prevent replay)
 - Verify message matches request
 
+## Database access
+
+Use explicit RPCs for application data. The server role has no direct public table grants. Bind the
+principal to the verified request, pass any delegation ID and recheck current membership in each
+vault read, including subsequent pages. Keep future default grants closed. Run the upgraded pgTAP
+checks after changing privileges.
+
 ## Delegated sessions
 
 Full identity requests sign `/api/trpc`. A delegated session signs `/api/trpc#<delegationId>` and

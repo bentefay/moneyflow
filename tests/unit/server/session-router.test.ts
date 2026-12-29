@@ -42,7 +42,8 @@ async function signedContext(path: string, input: unknown, delegated = true) {
 
 beforeEach(() => {
     from.mockReset();
-    rpc.mockReset().mockImplementation(async (name: string) => {
+    rpc.mockReset().mockImplementation((name: string) => {
+        if (name === "read_vault_memberships") return from(name);
         if (name === "resolve_session_delegation") return { data: [grant], error: null };
         if (name === "create_session_delegation")
             return {
@@ -97,7 +98,10 @@ describe("signed vault delegations", () => {
                 data: {
                     role: "owner",
                     encrypted_vault_key: "identity-wrapper",
-                    vaults: { id: vaultId, created_at: null, key_version: 2, key_history: history }
+                    vault_id: vaultId,
+                    vault_created_at: null,
+                    key_version: 2,
+                    key_history: history
                 },
                 error: null
             })
@@ -110,7 +114,11 @@ describe("signed vault delegations", () => {
             keyHistory: history
         });
         expect(JSON.stringify(result)).not.toContain("identity-wrapper");
-        expect(query.eq).toHaveBeenCalledWith("pubkey_hash", principal);
+        expect(rpc).toHaveBeenCalledWith("read_vault_memberships", {
+            p_pubkey_hash: principal,
+            p_vault_id: vaultId,
+            p_delegation_id: delegationId
+        });
         expect(rpc).toHaveBeenCalledWith("resolve_session_delegation", {
             p_delegation_id: delegationId,
             p_session_pubkey_hash: signerHash
@@ -165,6 +173,46 @@ describe("signed vault delegations", () => {
     });
 });
 
+const syncScope = { p_vault_id: vaultId, p_pubkey_hash: principal, p_delegation_id: delegationId };
+
+interface SyncArgs {
+    p_index: number;
+    p_include_data: boolean;
+    p_ids?: string[];
+    p_offset: number;
+    p_limit: number;
+}
+
+function mockSyncReads(
+    snapshot: (args: SyncArgs) => unknown,
+    operations?: (args: SyncArgs) => unknown,
+    genesisId: string | null = "0"
+) {
+    const auth = rpc.getMockImplementation();
+    rpc.mockImplementation((name: string, args: SyncArgs) => {
+        if (name === "read_vault_memberships") {
+            expect(args).toMatchObject(syncScope);
+            return {
+                select: () => ({
+                    single: async () => ({
+                        data: { vault_id: vaultId, genesis_op_id: genesisId },
+                        error: null
+                    })
+                })
+            };
+        }
+        if (name === "read_sync_snapshot") {
+            expect(args).toMatchObject(syncScope);
+            return { maybeSingle: async () => ({ data: snapshot(args), error: null }) };
+        }
+        if (name === "read_sync_ops" && operations) {
+            expect(args).toMatchObject(syncScope);
+            return operations(args);
+        }
+        return auth?.(name, args);
+    });
+}
+
 describe("scoped sync pagination", () => {
     function vector(peer: `${number}`, counter: number) {
         const version = new VersionVector(new Map([[peer, counter]]));
@@ -192,55 +240,26 @@ describe("scoped sync pagination", () => {
             rows.slice(start, Math.min(start + cap, end + 1))
         );
         const requested: string[][] = [];
-        from.mockImplementation((table: string) => {
-            let scope: string | undefined;
-            let projection = "";
-            let ids: string[] | undefined;
-            const query = {
-                select: (columns: string) => {
-                    projection = columns;
-                    return query;
-                },
-                eq: (column: string, value: string) => {
-                    if (column === "vault_id") scope = value;
-                    return query;
-                },
-                in: (column: string, values: string[]) => {
-                    expect(column).toBe("id");
-                    ids = values;
-                    requested.push(values);
-                    return query;
-                },
-                order: () => query,
-                limit: () => query,
-                single: async () => ({
-                    data: { vault_id: vaultId, vaults: { genesis_op_id: genesisId } },
-                    error: null
-                }),
-                maybeSingle: async () => ({ data: { version_vector: "snapshot" }, error: null }),
-                range: async (start: number, end: number) => {
-                    expect(scope).toBe(vaultId);
-                    if (ids) {
-                        expect(projection).toBe("id, encrypted_data");
-                        const data = rows.filter((row) => ids?.includes(row.id)).reverse();
-                        return {
-                            data: data.slice(start, Math.min(start + cap, end + 1)),
-                            count: data.length,
-                            error: null
-                        };
-                    }
-                    if (projection !== "encrypted_data")
-                        expect(projection).not.toContain("encrypted_data");
-                    return {
-                        data: range(start, end),
-                        count: start === 0 ? rows.length : null,
-                        error: start === failAt ? { code: "fixture" } : null
-                    };
-                }
-            };
-            expect(["vault_memberships", "vault_ops", "vault_snapshots"]).toContain(table);
-            return query;
-        });
+        mockSyncReads(
+            () => ({ version_vector: "snapshot" }),
+            ({ p_offset: start, p_limit: limit, p_ids: ids }) => {
+                if (ids) requested.push(ids);
+                const matching = ids ? rows.filter((row) => ids.includes(row.id)).reverse() : rows;
+                const data = ids
+                    ? matching.slice(start, start + Math.min(cap, limit))
+                    : range(start, start + limit - 1);
+                return {
+                    data: data.map((row) => ({
+                        ...row,
+                        encrypted_data: ids ? row.encrypted_data : null,
+                        byte_count: row.encrypted_data.length,
+                        total_count: start === 0 ? matching.length : null
+                    })),
+                    error: start === failAt ? { code: "fixture" } : null
+                };
+            },
+            genesisId
+        );
         return { range, requested };
     }
 
@@ -281,6 +300,38 @@ describe("scoped sync pagination", () => {
         const expected = ["2", "3", "4", "5", "6", "7"];
         expect(requested).toEqual([expected]);
         if (result.type === "ops") expect(result.ops.map((op) => op.id)).toEqual(expected);
+    });
+
+    it("rejects the whole result when access is revoked between clock and payload reads", async () => {
+        mockSyncReads(
+            () => null,
+            ({ p_ids }) => {
+                if (p_ids) return { data: null, error: { code: "42501" } };
+                return {
+                    data: [{ id: "one", version_vector: vector("2", 1), total_count: 1 }],
+                    error: null
+                };
+            }
+        );
+        const input = { vaultId, versionVector: vector("1", 1), hasUnpushed: false };
+        const { caller } = await signedContext("sync.getUpdates", input);
+        await expect(caller.sync.getUpdates(input)).rejects.toMatchObject({ code: "FORBIDDEN" });
+        expect(from).not.toHaveBeenCalled();
+    });
+
+    it("detects a missing ciphertext instead of yielding a partial batch", async () => {
+        mockSyncReads(
+            () => null,
+            ({ p_ids }) => ({
+                data: p_ids ? [] : [{ id: "one", version_vector: vector("2", 1), total_count: 1 }],
+                error: null
+            })
+        );
+        const input = { vaultId, versionVector: vector("1", 1), hasUnpushed: false };
+        const { caller } = await signedContext("sync.getUpdates", input);
+        await expect(caller.sync.getUpdates(input)).rejects.toMatchObject({
+            code: "INTERNAL_SERVER_ERROR"
+        });
     });
 
     it("never substitutes a stale snapshot for a large incremental catch-up", async () => {
@@ -345,13 +396,14 @@ describe("scoped sync pagination", () => {
         ]);
     });
     it("accumulates counts and bytes with a smaller response cap", async () => {
-        const { range } = pages(750);
+        const { range, requested } = pages(750);
         const { caller } = await signedContext("sync.getSyncStatus", { vaultId });
         await expect(caller.sync.getSyncStatus({ vaultId })).resolves.toMatchObject({
             opsSinceSnapshot: 2001,
             bytesSinceSnapshot: 8004,
             pendingUpdateCount: 2001
         });
+        expect(requested).toHaveLength(0);
         expect(range.mock.calls).toEqual([
             [0, 999],
             [750, 1749],
@@ -412,31 +464,30 @@ describe("vault recovery snapshots", () => {
     it("scopes a delegated read to one live membership and returns only ciphertext and vector", async () => {
         const input = { vaultId, index: 3 };
         const { caller } = await signedContext("sync.getRecoverySnapshot", input);
-        const query = {
-            select: vi.fn(() => query),
-            eq: vi.fn(() => query),
-            is: vi.fn(() => query),
-            order: vi.fn(() => query),
-            range: vi.fn(() => query),
-            maybeSingle: async () => ({
-                data: { encrypted_data: wrapper, version_vector: "AA==", vaults: {} },
-                error: null
-            })
-        };
-        from.mockReturnValue(query);
+        mockSyncReads(() => ({ encrypted_data: wrapper, version_vector: "AA==" }));
         await expect(caller.sync.getRecoverySnapshot(input)).resolves.toEqual({
             encryptedData: wrapper,
             versionVector: "AA=="
         });
-        expect(from).toHaveBeenCalledWith("vault_snapshot_history");
-        expect(query.select).toHaveBeenCalledWith(
-            expect.stringContaining("vaults!inner(vault_memberships!inner(")
-        );
-        expect(query.eq).toHaveBeenCalledWith("vault_id", vaultId);
-        expect(query.eq).toHaveBeenCalledWith("vaults.vault_memberships.pubkey_hash", principal);
-        expect(query.is).toHaveBeenCalledWith("vaults.deleted_at", null);
-        expect(query.order).toHaveBeenCalledWith("id", { ascending: false });
-        expect(query.range).toHaveBeenCalledWith(3, 3);
+        expect(rpc).toHaveBeenCalledWith("read_sync_snapshot", {
+            ...syncScope,
+            p_index: 3,
+            p_include_data: true
+        });
+        expect(from).not.toHaveBeenCalled();
+    });
+    it("scopes the current ciphertext to the verified delegation", async () => {
+        const { caller } = await signedContext("sync.getSnapshot", { vaultId });
+        mockSyncReads(() => ({ encrypted_data: wrapper, version_vector: "AA==" }));
+        await expect(caller.sync.getSnapshot({ vaultId })).resolves.toMatchObject({
+            encryptedData: wrapper
+        });
+        expect(rpc).toHaveBeenCalledWith("read_sync_snapshot", {
+            ...syncScope,
+            p_index: -1,
+            p_include_data: true
+        });
+        expect(from).not.toHaveBeenCalled();
     });
     it.each([
         { vaultId: otherVault, index: 0 },
@@ -451,28 +502,15 @@ describe("vault recovery snapshots", () => {
     it("avoids sending the full log when only a prior snapshot remains", async () => {
         const input = { vaultId, versionVector: "AA==", hasUnpushed: false };
         const { caller } = await signedContext("sync.getUpdates", input);
-        from.mockImplementation((table: string) => {
-            const query = {
-                select: () => query,
-                eq: () => query,
-                order: () => query,
-                limit: () => query,
-                single: async () => ({
-                    data: { vault_id: vaultId, vaults: { genesis_op_id: "0" } },
-                    error: null
-                }),
-                maybeSingle: async () => ({
-                    data: table === "vault_snapshot_history" ? { version_vector: "prior" } : null,
-                    error: null
-                })
-            };
-            return query;
+        mockSyncReads(({ p_index, p_include_data }) => {
+            expect(p_include_data).toBe(false);
+            return p_index === 0 ? { version_vector: "prior" } : null;
         });
         await expect(caller.sync.getUpdates(input)).resolves.toEqual({
             type: "use_snapshot",
             snapshotVersionVector: "prior"
         });
-        expect(from).not.toHaveBeenCalledWith("vault_ops");
+        expect(rpc).not.toHaveBeenCalledWith("read_sync_ops", expect.anything());
     });
 });
 
@@ -481,19 +519,21 @@ describe("leaving a vault", () => {
         "uses the verified caller and checks the atomic result %s",
         async (left) => {
             const { caller, signerHash } = await signedContext("vault.leave", { vaultId }, false);
-            const query = {
-                select: () => query,
-                eq: () => query,
-                single: async () => ({ data: { role: "member" }, error: null })
-            };
-            from.mockReturnValue(query);
-            rpc.mockResolvedValueOnce({ data: true, error: null }).mockResolvedValueOnce({
-                data: left,
-                error: null
-            });
+            rpc.mockResolvedValueOnce({ data: true, error: null })
+                .mockReturnValueOnce({
+                    select: () => ({
+                        single: async () => ({ data: { role: "member" }, error: null })
+                    })
+                })
+                .mockResolvedValueOnce({ data: left, error: null });
             const result = caller.vault.leave({ vaultId });
             if (left) await expect(result).resolves.toEqual({ success: true });
             else await expect(result).rejects.toMatchObject({ code: "FORBIDDEN" });
+            expect(rpc).toHaveBeenCalledWith("read_vault_memberships", {
+                p_pubkey_hash: signerHash,
+                p_vault_id: vaultId,
+                p_delegation_id: undefined
+            });
             expect(rpc).toHaveBeenCalledWith("leave_vault", {
                 p_vault_id: vaultId,
                 p_pubkey_hash: signerHash

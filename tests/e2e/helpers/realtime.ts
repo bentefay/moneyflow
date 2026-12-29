@@ -340,6 +340,34 @@ export function createAdminClient() {
     });
 }
 
+/** Service fixtures must use the same identity-scoped reads as the application. */
+export async function readFixtureMembership(
+    admin: ReturnType<typeof createAdminClient>,
+    pubkeyHash: string,
+    vaultId: string
+) {
+    const { data, error } = await admin
+        .rpc("read_vault_memberships", {
+            p_pubkey_hash: pubkeyHash,
+            p_vault_id: vaultId
+        })
+        .single();
+    if (
+        error ||
+        !isUnknownRecord(data) ||
+        data.vault_id !== vaultId ||
+        typeof data.encrypted_vault_key !== "string" ||
+        typeof data.key_version !== "number"
+    ) {
+        throw new Error("Membership row is unavailable for the requested identity");
+    }
+    return {
+        encryptedVaultKey: data.encrypted_vault_key,
+        keyVersion: data.key_version,
+        genesisOpId: typeof data.genesis_op_id === "string" ? data.genesis_op_id : null
+    };
+}
+
 export async function readBrowserIdentity(page: Page): Promise<BrowserIdentitySession> {
     await initCrypto();
     const seed = await mnemonicToMasterSeed(fixturePhrase(page));
@@ -386,16 +414,9 @@ export async function shareActiveVaultWithMember(
     const vaultId = await readActiveVaultId(owner);
     const admin = createAdminClient();
 
-    const { data: ownerMembership, error: membershipError } = await admin
-        .from("vault_memberships")
-        .select("encrypted_vault_key")
-        .eq("vault_id", vaultId)
-        .eq("pubkey_hash", ownerIdentity.pubkeyHash)
-        .single();
-    if (membershipError || !ownerMembership) throw new Error("Owner fixture membership missing");
-
+    const ownerMembership = await readFixtureMembership(admin, ownerIdentity.pubkeyHash, vaultId);
     const vaultKey = await unwrapKeyFromBase64(
-        ownerMembership.encrypted_vault_key,
+        ownerMembership.encryptedVaultKey,
         ownerIdentity.encPublicKey,
         base64ToPrivateKey(ownerIdentity.encSecretKey)
     );
@@ -419,7 +440,7 @@ export async function shareActiveVaultWithMember(
             p_owner_pubkey_hash: ownerIdentity.pubkeyHash,
             p_expiry_hours: 1,
             p_confirm_owner: false,
-            p_key_version: 1
+            p_key_version: ownerMembership.keyVersion
         })
         .single();
     if (createError || !isUnknownRecord(created) || typeof created.id !== "string") {
@@ -453,15 +474,7 @@ export async function shareActiveVaultWithMember(
 }
 
 export async function countRealtimeGrants(pubkeyHash: string, vaultId: string): Promise<number> {
-    const admin = createAdminClient();
-    const { count, error } = await admin
-        .from("realtime_grants")
-        .select("id", { count: "exact", head: true })
-        .eq("pubkey_hash", pubkeyHash)
-        .eq("vault_id", vaultId)
-        .eq("purpose", "sync");
-    if (error) throw new Error("Realtime grant fixture query failed");
-    return count ?? 0;
+    return (await getRealtimeGrantAggregates(pubkeyHash, vaultId)).sync.total;
 }
 
 /** Returns sanitized lifecycle aggregates without grant, identity or vault identifiers. */

@@ -12,4 +12,3 @@ ALTER TABLE public.vault_snapshot_history FORCE ROW LEVEL SECURITY;
 
 REVOKE ALL ON TABLE public.vault_snapshot_history FROM PUBLIC, anon, authenticated, service_role;
 REVOKE ALL ON SEQUENCE public.vault_snapshot_history_id_seq FROM PUBLIC, anon, authenticated, service_role;
-GRANT SELECT ON TABLE public.vault_snapshot_history TO service_role;

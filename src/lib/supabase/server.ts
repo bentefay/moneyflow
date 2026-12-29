@@ -2,7 +2,7 @@
  * Supabase Server Client
  *
  * Creates a Supabase client for server-side operations.
- * Uses a secret key, which bypasses RLS, for full database access.
+ * The service role bypasses RLS. Explicit grants restrict application data to checked RPCs.
  */
 
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
@@ -15,7 +15,7 @@ let supabaseServer: SupabaseClient<Database> | null = null;
 /**
  * Get the Supabase server client (singleton).
  *
- * Uses a secret key for server-side operations with full access.
+ * Keep the secret server-side. RPCs rely on the API to verify the caller.
  */
 export async function createSupabaseClient(): Promise<SupabaseClient<Database>> {
     if (!supabaseServer) {

@@ -48,17 +48,20 @@ function createSupabaseMock(callerRole: "owner" | "member" | null) {
             : { data: null, error: { code: "PGRST116" } };
     const builder = {
         select: () => builder,
-        eq: () => builder,
         single: () => Promise.resolve(membershipRow)
     };
     return {
-        from: () => builder,
-        rpc: (name: string) =>
-            Promise.resolve(
+        rpc: (name: string, args: unknown) => {
+            if (name === "read_vault_memberships") {
+                expect(args).toMatchObject({ p_pubkey_hash: callerHash, p_vault_id: vaultId });
+                return builder;
+            }
+            return Promise.resolve(
                 name === "claim_request_nonce"
                     ? { data: true, error: null }
                     : { data: null, error: { code: "42883" } }
-            )
+            );
+        }
     };
 }
 

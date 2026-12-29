@@ -38,8 +38,6 @@ GRANT DELETE, INSERT, MAINTAIN, REFERENCES, SELECT, TRIGGER, TRUNCATE, UPDATE ON
 
 REVOKE ALL ON TABLE "public"."vault_snapshots" FROM "service_role";
 
-GRANT SELECT ON TABLE "public"."vault_snapshots" TO "service_role";
-
 REVOKE ALL ON TABLE "public"."vault_snapshots" FROM "anon", "authenticated";
 
 CREATE TRIGGER archive_vault_snapshot

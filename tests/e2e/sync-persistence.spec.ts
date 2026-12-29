@@ -11,7 +11,12 @@ import { expect, test } from "@playwright/test";
 
 import { createNewIdentity, createTag, goToTags, goToTransactions, reloadPage } from "./helpers";
 import { unlockFixture } from "./helpers/auth";
-import { createAdminClient, readActiveVaultId, readBrowserIdentity } from "./helpers/realtime";
+import {
+    createAdminClient,
+    readActiveVaultId,
+    readBrowserIdentity,
+    readFixtureMembership
+} from "./helpers/realtime";
 
 test.describe("Sync Persistence", () => {
     test.describe("Sync Status Indicator", () => {
@@ -181,16 +186,13 @@ test("an archived snapshot skips the initial operation when the latest cache is 
     await createTag(page, { name: "AfterArchive" });
     await pushed;
     const db = createAdminClient();
-    const { data: vault } = await db
-        .from("vaults")
-        .select("genesis_op_id")
-        .eq("id", vaultId)
-        .single();
-    if (!vault?.genesis_op_id) throw new Error("Missing initial fixture operation");
+    const { genesisOpId, keyVersion } = await readFixtureMembership(db, pubkeyHash, vaultId);
+    if (!genesisOpId) throw new Error("Missing initial fixture operation");
     const { data: saved, error } = await db.rpc("save_vault_snapshot", {
         p_vault_id: vaultId,
         p_pubkey_hash: pubkeyHash,
         p_version: 2,
+        p_key_version: keyVersion,
         p_encrypted_data: "aW52YWxpZA==",
         p_version_vector: "AA==",
         p_hlc_timestamp: "2:0:fixture"
@@ -212,8 +214,7 @@ test("an archived snapshot skips the initial operation when the latest cache is 
             for (const entry of body) {
                 const ops = entry.result?.data?.json?.ops ?? [];
                 returnedOps += ops.length;
-                if (ops.some((op: { id: string }) => op.id === vault.genesis_op_id))
-                    fetchedGenesis = true;
+                if (ops.some((op: { id: string }) => op.id === genesisOpId)) fetchedGenesis = true;
             }
             await route.fulfill({ response });
         });

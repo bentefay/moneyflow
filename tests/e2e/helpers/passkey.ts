@@ -10,10 +10,9 @@
  * device layer, so only `hasPrf` is set.
  */
 
-import { readFileSync } from "node:fs";
-
 import type { CDPSession, Page } from "@playwright/test";
-import { createClient } from "@supabase/supabase-js";
+
+import { runSql } from "../../integration/helpers/realtime-stack";
 
 export interface VirtualAuthenticator {
     client: CDPSession;
@@ -136,48 +135,15 @@ export interface ServerIdentityFootprint {
     passkeyCredentials: number;
 }
 
-function localEnvironment(): Readonly<Record<string, string>> {
-    const entries = readFileSync(".env.local", "utf8")
-        .split(/\r?\n/)
-        .filter((line) => line.length > 0 && !line.startsWith("#"))
-        .flatMap((line) => {
-            const separator = line.indexOf("=");
-            return separator > 0 ? [[line.slice(0, separator), line.slice(separator + 1)]] : [];
-        });
-    return Object.fromEntries(entries);
-}
-
-function createAdminClient() {
-    const fallback = localEnvironment();
-    const url = process.env.NEXT_PUBLIC_SUPABASE_URL ?? fallback.NEXT_PUBLIC_SUPABASE_URL;
-    const secretKey = process.env.SUPABASE_SECRET_KEY ?? fallback.SUPABASE_SECRET_KEY;
-    if (!url || !secretKey) throw new Error("Supabase E2E fixture configuration is unavailable");
-    return createClient(url, secretKey, {
-        auth: { persistSession: false, autoRefreshToken: false }
-    });
-}
-
-async function countRowsForIdentity(
-    table: "user_data" | "vault_memberships" | "passkey_credentials",
-    pubkeyHash: string
-) {
-    const admin = createAdminClient();
-    const { count, error } = await admin
-        .from(table)
-        .select("*", { count: "exact", head: true })
-        .eq("pubkey_hash", pubkeyHash);
-    if (error || count == null) throw new Error(`Passkey fixture could not count ${table}`);
-    return count;
-}
-
-/** Every row the given identity owns across the tables a creation flow writes to. */
 export async function readServerIdentityFootprint(
     pubkeyHash: string
 ): Promise<ServerIdentityFootprint> {
-    const [users, vaultMemberships, passkeyCredentials] = await Promise.all([
-        countRowsForIdentity("user_data", pubkeyHash),
-        countRowsForIdentity("vault_memberships", pubkeyHash),
-        countRowsForIdentity("passkey_credentials", pubkeyHash)
-    ]);
+    if (!/^[a-f0-9]{64}$/.test(pubkeyHash)) throw new Error("Invalid synthetic identity");
+    const counts = runSql(`SELECT
+        (SELECT count(*) FROM public.user_data WHERE pubkey_hash='${pubkeyHash}'),
+        (SELECT count(*) FROM public.vault_memberships WHERE pubkey_hash='${pubkeyHash}'),
+        (SELECT count(*) FROM public.passkey_credentials WHERE pubkey_hash='${pubkeyHash}')`).trim();
+    if (!/^\d+\|\d+\|\d+$/.test(counts)) throw new Error("Invalid identity counts");
+    const [users, vaultMemberships, passkeyCredentials] = counts.split("|").map(Number);
     return { users, vaultMemberships, passkeyCredentials };
 }

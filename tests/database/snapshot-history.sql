@@ -1,13 +1,13 @@
 BEGIN;
 CREATE EXTENSION IF NOT EXISTS pgtap WITH SCHEMA extensions;
-SELECT plan(13);
+SELECT plan(16);
 
 SELECT ok(NOT has_table_privilege('anon','public.vault_snapshot_history','SELECT,INSERT,UPDATE,DELETE')
     AND NOT has_table_privilege('authenticated','public.vault_snapshot_history','SELECT,INSERT,UPDATE,DELETE'),
     'browser roles have no direct access');
-SELECT ok(has_table_privilege('service_role','public.vault_snapshot_history','SELECT')
+SELECT ok(NOT has_table_privilege('service_role','public.vault_snapshot_history','SELECT')
     AND NOT has_table_privilege('service_role','public.vault_snapshot_history','INSERT,UPDATE,DELETE'),
-    'server can read historical snapshots but cannot modify them directly');
+    'server has no direct access to historical snapshots');
 SELECT ok(NOT EXISTS (
     SELECT FROM (VALUES ('anon'),('authenticated'),('service_role')) AS r(role_name)
     WHERE has_function_privilege(role_name,'public.archive_vault_snapshot()','EXECUTE')
@@ -37,6 +37,13 @@ BEGIN
     END LOOP;
 END;
 $$;
+SELECT is((SELECT version_vector FROM public.read_sync_snapshot(repeat('1',64),
+    (SELECT id FROM fixtures WHERE n=1))), 'vector-6','scoped current snapshot metadata');
+SELECT is((SELECT encrypted_data FROM public.read_sync_snapshot(repeat('1',64),
+    (SELECT id FROM fixtures WHERE n=1),NULL,3,true)),encode(convert_to('snapshot-2','UTF8'),'base64'),
+    'scoped fourth historical ciphertext');
+SELECT throws_ok($$SELECT public.read_sync_snapshot(repeat('2',64),
+    (SELECT id FROM fixtures WHERE n=1),NULL,0,true)$$,'42501','vault access denied','cross vault history denied');
 SELECT is((SELECT array_agg(version_vector ORDER BY id DESC) FROM public.vault_snapshot_history
     WHERE vault_id=(SELECT id FROM fixtures WHERE n=1)),
     ARRAY['vector-5','vector-4','vector-3','vector-2'],'only the four most recent predecessors survive');

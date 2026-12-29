@@ -70,12 +70,17 @@ permissions, grant removal, transactional rotation, encrypted history and stale 
 predecessors), rollback, deletion and isolation. Increasing the limit cannot recover older snapshots
 already discarded. Keep historical assertions pinned to the schema they exercise.
 
-`vault-access.sql` checks the upgraded grants and executes writes under `service_role`. The server
-can read vaults, memberships and permanent operations directly. It must use checked functions to
-change those tables. The legacy `vault_updates` view is unavailable to runtime roles, so retire
-legacy writers before applying this migration. A member leaving a vault revokes their sessions and
-Realtime grants. Voluntary departure does not rotate the encryption key. Database administrators can
-still truncate the operation log because its row triggers cover updates and deletes only.
+`vault-access.sql` and `runtime-defaults.sql` exercise the upgraded runtime privileges. The server
+can access public application data only through explicitly granted functions. The API authenticates
+the principal. Each vault read checks live membership and any supplied delegation. Browser sync
+grants retain their separate RLS path. Leaving revokes sessions and Realtime grants. Voluntary
+departure does not rotate the encryption key. Statement and row triggers reject truncation, changes
+and deletion of operations. Administrators can alter triggers.
+
+Coordinate deployment so every server instance uses the scoped functions before removing direct
+grants. For a rolling rollout, install the functions with their explicit ACLs first, switch all
+instances, then revoke old grants. Confirm scheduled cleanup runs under postgres. The local
+migration files target a coordinated cutover.
 
 The function default migration revokes global PUBLIC execution for future routines created by
 `postgres`. Per-schema default privileges are additive. If a deployment uses a different migration

@@ -48,6 +48,4 @@ GRANT DELETE, INSERT, MAINTAIN, REFERENCES, SELECT, TRIGGER, TRUNCATE, UPDATE ON
 
 REVOKE ALL ON TABLE "public"."passkey_credentials" FROM "service_role";
 
-GRANT SELECT ON TABLE "public"."passkey_credentials" TO "service_role";
-
 REVOKE ALL ON TABLE "public"."passkey_credentials" FROM "anon", "authenticated";

@@ -25,6 +25,11 @@ CREATE TRIGGER vault_ops_append_only
   FOR EACH ROW
   EXECUTE FUNCTION public.reject_vault_op_mutation();
 
+CREATE TRIGGER vault_ops_reject_truncate
+  BEFORE TRUNCATE ON public.vault_ops
+  FOR EACH STATEMENT
+  EXECUTE FUNCTION public.reject_vault_op_mutation();
+
 CREATE POLICY "Exact live Realtime grant reads vault ops" ON "public"."vault_ops"
   FOR SELECT
   TO "authenticated"
@@ -49,7 +54,5 @@ REVOKE ALL ON TABLE "public"."vault_ops" FROM "postgres";
 GRANT DELETE, INSERT, MAINTAIN, REFERENCES, SELECT, TRIGGER, TRUNCATE, UPDATE ON TABLE "public"."vault_ops" TO "postgres";
 
 REVOKE ALL ON TABLE "public"."vault_ops" FROM "service_role";
-
-GRANT SELECT ON TABLE "public"."vault_ops" TO "service_role";
 
 REVOKE ALL ON TABLE "public"."vault_ops" FROM "anon";

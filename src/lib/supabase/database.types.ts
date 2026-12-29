@@ -667,6 +667,103 @@ export type Database = {
                     vault_id: string;
                 }[];
             };
+            read_passkey_credentials: {
+                Args: { p_pubkey_hash: string };
+                Returns: {
+                    backed_up: boolean;
+                    created_at: string;
+                    credential_id: string;
+                    label: string;
+                    last_used_at: string;
+                    transports: string[];
+                }[];
+            };
+            read_passkey_for_authentication: {
+                Args: { p_credential_id: string };
+                Returns: {
+                    counter: number;
+                    credential_id: string;
+                    pubkey_hash: string;
+                    public_key: string;
+                    transports: string[];
+                    wrap_version: number;
+                    wrapped_secret: string;
+                }[];
+            };
+            read_sync_ops: {
+                Args: {
+                    p_delegation_id?: string;
+                    p_ids?: string[];
+                    p_limit: number;
+                    p_offset: number;
+                    p_pubkey_hash: string;
+                    p_vault_id: string;
+                };
+                Returns: {
+                    author_pubkey_hash: string;
+                    byte_count: number;
+                    created_at: string;
+                    encrypted_data: string;
+                    id: string;
+                    total_count: number;
+                    version_vector: string;
+                }[];
+            };
+            read_sync_snapshot: {
+                Args: {
+                    p_delegation_id?: string;
+                    p_include_data?: boolean;
+                    p_index?: number;
+                    p_pubkey_hash: string;
+                    p_vault_id: string;
+                };
+                Returns: {
+                    created_at: string;
+                    encrypted_data: string;
+                    hlc_timestamp: string;
+                    id: string;
+                    updated_at: string;
+                    version: number;
+                    version_vector: string;
+                }[];
+            };
+            read_user_identity: {
+                Args: { p_pubkey_hash: string };
+                Returns: {
+                    updated_at: string;
+                }[];
+            };
+            read_vault_invites: {
+                Args: { p_pubkey_hash: string; p_vault_id: string };
+                Returns: {
+                    created_at: string;
+                    expires_at: string;
+                    id: string;
+                    role: string;
+                }[];
+            };
+            read_vault_members: {
+                Args: { p_delegation_id?: string; p_pubkey_hash: string; p_vault_id: string };
+                Returns: {
+                    created_at: string;
+                    enc_public_key: string;
+                    pubkey_hash: string;
+                    role: string;
+                }[];
+            };
+            read_vault_memberships: {
+                Args: { p_delegation_id?: string; p_pubkey_hash: string; p_vault_id?: string };
+                Returns: {
+                    created_at: string;
+                    encrypted_vault_key: string;
+                    genesis_op_id: string;
+                    key_history: Json;
+                    key_version: number;
+                    role: string;
+                    vault_created_at: string;
+                    vault_id: string;
+                }[];
+            };
             realtime_grant_allows: {
                 Args: { p_purpose: string; p_vault_id: string };
                 Returns: boolean;
@@ -698,6 +795,13 @@ export type Database = {
                     p_wrapped_secret: string;
                 };
                 Returns: boolean;
+            };
+            register_user_identity: {
+                Args: { p_pubkey_hash: string };
+                Returns: {
+                    is_new: boolean;
+                    updated_at: string;
+                }[];
             };
             rekey_vault_members: {
                 Args: { p_member_keys: Json; p_owner_pubkey_hash: string; p_vault_id: string };

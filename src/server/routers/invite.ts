@@ -188,10 +188,12 @@ export const inviteRouter = router({
 
         // Verify ownership via membership
         const { data: membership, error: memberError } = await supabase
-            .from("vault_memberships")
+            .rpc("read_vault_memberships", {
+                p_pubkey_hash: ctx.pubkeyHash,
+                p_vault_id: input.vaultId,
+                p_delegation_id: ctx.delegation?.id
+            })
             .select("role")
-            .eq("vault_id", input.vaultId)
-            .eq("pubkey_hash", ctx.pubkeyHash)
             .single();
 
         if (memberError || !membership) {
@@ -209,10 +211,7 @@ export const inviteRouter = router({
         }
 
         const { data: invites, error: listError } = await supabase
-            .from("vault_invites")
-            .select("id, role, expires_at, created_at")
-            .not("redemption_pubkey", "is", null)
-            .eq("vault_id", input.vaultId)
+            .rpc("read_vault_invites", { p_pubkey_hash: ctx.pubkeyHash, p_vault_id: input.vaultId })
             .order("created_at", { ascending: false });
 
         if (listError) {

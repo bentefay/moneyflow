@@ -6,12 +6,13 @@
  * Authentication Model:
  * - Key-only auth via Ed25519 signatures
  * - pubkey_hash is the user's permanent identity
- * - No email, no passwords, no sessions
+ * - Registration requires a full identity signature
  *
  * Vault keys and content are stored in their normalized encrypted vault-scoped tables.
  */
 
 import { TRPCError } from "@trpc/server";
+import { z } from "zod";
 
 import { createSupabaseClient } from "@/lib/supabase/server";
 
@@ -65,135 +66,35 @@ function handleDatabaseError(error: unknown, operation: string): never {
 // Router
 // ============================================================================
 
-export const userRouter = router({
-    /**
-     * Register a new user.
-     *
-     * Creates a user_data record with the pubkey_hash.
-     * Returns whether this was a new registration or existing user.
-     *
-     * Note: This is idempotent - calling with same pubkey_hash is safe.
-     */
-    register: protectedProcedure.input(userRegisterInput).mutation(async ({ ctx }) => {
-        const supabase = await (async () => {
-            try {
-                return await createSupabaseClient();
-            } catch (error) {
-                handleDatabaseError(error, "user.register:connect");
-            }
-        })();
+const registrationRow = z.object({
+    is_new: z.boolean(),
+    updated_at: z.iso.datetime({ offset: true }).nullable()
+});
 
-        // Check if user already exists
-        const { data: existing, error: selectError } = await supabase
-            .from("user_data")
-            .select("pubkey_hash")
-            .eq("pubkey_hash", ctx.pubkeyHash)
-            .maybeSingle();
-
-        if (selectError) {
-            handleDatabaseError(selectError, "user.register:check");
-        }
-
-        if (existing) {
-            return { success: true, isNew: false };
-        }
-
-        // Create new user
-        const { error } = await supabase.from("user_data").insert({
-            pubkey_hash: ctx.pubkeyHash
-        });
-
-        if (error) {
-            // Handle race condition (another request created user)
-            if (error.code === "23505") {
-                return { success: true, isNew: false };
-            }
-
-            handleDatabaseError(error, "user.register:insert");
-        }
-
-        return { success: true, isNew: true };
-    }),
-
-    /**
-     * Get or create user - idempotent registration.
-     *
-     * Returns existing registration metadata or creates a new identity row.
-     * This is the preferred method for unlock flow:
-     * 1. User enters seed phrase
-     * 2. Client derives the keypair and installs its signing session
-     * 3. Client calls getOrCreate
-     * 4. If isNew, show welcome/setup
-     * 5. Load vault membership and encrypted vault state through their dedicated paths
-     *
-     * The verified context is the only identity selector.
-     */
-    getOrCreate: protectedProcedure.input(userGetOrCreateInput).mutation(async ({ ctx }) => {
-        const supabase = await (async () => {
-            try {
-                return await createSupabaseClient();
-            } catch (error) {
-                handleDatabaseError(error, "user.getOrCreate:connect");
-            }
-        })();
-
-        // Try to get existing user
-        const { data: existing, error: selectError } = await supabase
-            .from("user_data")
-            .select("updated_at")
-            .eq("pubkey_hash", ctx.pubkeyHash)
-            .maybeSingle();
-
-        if (selectError) {
-            handleDatabaseError(selectError, "user.getOrCreate:select");
-        }
-
-        if (existing) {
-            return {
-                isNew: false,
-                updatedAt: existing.updated_at
-            };
-        }
-
-        // Create new user
-        const { data: newUser, error: insertError } = await supabase
-            .from("user_data")
-            .insert({
-                pubkey_hash: ctx.pubkeyHash
-            })
-            .select("updated_at")
+/** The database resolves concurrent attempts without overwriting an existing registration. */
+async function registerIdentity(verifiedHash: string) {
+    try {
+        const supabase = await createSupabaseClient();
+        const { data, error } = await supabase
+            .rpc("register_user_identity", { p_pubkey_hash: verifiedHash })
             .single();
+        const row = registrationRow.safeParse(data);
+        if (error || !row.success) throw new Error("Missing registration result");
+        return { isNew: row.data.is_new, updatedAt: row.data.updated_at };
+    } catch (error) {
+        handleDatabaseError(error, "user.register");
+    }
+}
 
-        if (insertError) {
-            // Handle race condition - another request created user
-            if (insertError.code === "23505") {
-                const { data: raceUser, error: raceError } = await supabase
-                    .from("user_data")
-                    .select("updated_at")
-                    .eq("pubkey_hash", ctx.pubkeyHash)
-                    .single();
-
-                if (raceError || !raceUser) {
-                    handleDatabaseError(
-                        raceError ?? new Error("User not found after race"),
-                        "user.getOrCreate:race"
-                    );
-                }
-
-                return {
-                    isNew: false,
-                    updatedAt: raceUser.updated_at
-                };
-            }
-
-            handleDatabaseError(insertError, "user.getOrCreate:insert");
-        }
-
-        return {
-            isNew: true,
-            updatedAt: newUser.updated_at
-        };
+export const userRouter = router({
+    register: protectedProcedure.input(userRegisterInput).mutation(async ({ ctx }) => {
+        const { isNew } = await registerIdentity(ctx.pubkeyHash);
+        return { success: true, isNew };
     }),
+
+    getOrCreate: protectedProcedure
+        .input(userGetOrCreateInput)
+        .mutation(({ ctx }) => registerIdentity(ctx.pubkeyHash)),
 
     /**
      * Get current user's vaults.
@@ -210,35 +111,27 @@ export const userRouter = router({
             }
         })();
 
-        const query = supabase
-            .from("vault_memberships")
+        const { data, error } = await supabase
+            .rpc("read_vault_memberships", {
+                p_pubkey_hash: ctx.pubkeyHash,
+                p_delegation_id: ctx.delegation?.id
+            })
             .select(
-                `
-        vault_id,
-        role,
-        encrypted_vault_key,
-        vaults:vault_id (
-          id,
-          key_version,
-          created_at
-        )
-      `
-            )
-            .eq("pubkey_hash", ctx.pubkeyHash);
-
-        const delegation = ctx.delegation;
-        const { data, error } = await (delegation
-            ? query.eq("vault_id", delegation.vault_id)
-            : query);
+                "vault_id, role, encrypted_vault_key, created_at, vault_created_at, key_version"
+            );
         if (error) {
             handleDatabaseError(error, "user.myVaults:query");
         }
 
-        return delegation
-            ? (data ?? []).map((row) => ({
-                  ...row,
-                  encrypted_vault_key: delegation.encrypted_vault_key
-              }))
-            : (data ?? []);
+        return (data ?? []).map((row) => ({
+            vault_id: row.vault_id,
+            role: row.role,
+            encrypted_vault_key: row.encrypted_vault_key,
+            vaults: {
+                id: row.vault_id,
+                key_version: row.key_version,
+                created_at: row.vault_created_at
+            }
+        }));
     })
 });

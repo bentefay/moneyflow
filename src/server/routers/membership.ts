@@ -19,10 +19,12 @@ export const membershipRouter = router({
 
         // Verify caller is a member
         const { data: callerMembership, error: callerError } = await supabase
-            .from("vault_memberships")
+            .rpc("read_vault_memberships", {
+                p_pubkey_hash: ctx.pubkeyHash,
+                p_vault_id: input.vaultId,
+                p_delegation_id: ctx.delegation?.id
+            })
             .select("role")
-            .eq("vault_id", input.vaultId)
-            .eq("pubkey_hash", ctx.pubkeyHash)
             .single();
 
         if (callerError || !callerMembership) {
@@ -34,9 +36,12 @@ export const membershipRouter = router({
 
         // Get all members with enc_public_key for re-keying
         const { data: members, error: membersError } = await supabase
-            .from("vault_memberships")
-            .select("pubkey_hash, role, enc_public_key, created_at")
-            .eq("vault_id", input.vaultId);
+            .rpc("read_vault_members", {
+                p_pubkey_hash: ctx.pubkeyHash,
+                p_vault_id: input.vaultId,
+                p_delegation_id: ctx.delegation?.id
+            })
+            .select("pubkey_hash, role, enc_public_key, created_at");
 
         if (membersError) {
             throw new TRPCError({
@@ -69,10 +74,12 @@ export const membershipRouter = router({
 
         // Verify caller is owner
         const { data: callerMembership, error: callerError } = await supabase
-            .from("vault_memberships")
+            .rpc("read_vault_memberships", {
+                p_pubkey_hash: ctx.pubkeyHash,
+                p_vault_id: input.vaultId,
+                p_delegation_id: ctx.delegation?.id
+            })
             .select("role")
-            .eq("vault_id", input.vaultId)
-            .eq("pubkey_hash", ctx.pubkeyHash)
             .single();
 
         if (callerError || !callerMembership) {

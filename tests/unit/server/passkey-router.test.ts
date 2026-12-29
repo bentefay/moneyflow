@@ -12,12 +12,9 @@ const mocks = vi.hoisted(() => ({
     verifyRequest: vi.fn(),
     createSupabaseClient: vi.fn(),
     rpc: vi.fn(),
-    from: vi.fn(),
-    select: vi.fn(),
-    eq: vi.fn(),
-    order: vi.fn(),
-    maybeSingle: vi.fn(),
-    insert: vi.fn(),
+    listCredentials: vi.fn(),
+    readCredential: vi.fn(),
+    recordAuthentication: vi.fn(),
     generateRegistrationOptions: vi.fn(),
     verifyRegistrationResponse: vi.fn(),
     generateAuthenticationOptions: vi.fn(),
@@ -50,6 +47,16 @@ const storedPublicKey = Buffer.from(new Uint8Array(77).fill(7)).toString("base64
 
 /** Structural placeholder, not real ciphertext. */
 const WRAPPED_SECRET = Buffer.from(new Uint8Array(104).fill(3)).toString("base64");
+
+const storedCredential = {
+    credential_id: credentialId,
+    public_key: storedPublicKey,
+    counter: 0,
+    transports: ["internal"],
+    wrapped_secret: WRAPPED_SECRET,
+    wrap_version: 1,
+    pubkey_hash: verifiedHash
+};
 
 function createContext(authenticated: boolean): TRPCContext {
     return {
@@ -113,21 +120,10 @@ function authenticationInput(overrides: Record<string, unknown> = {}) {
 beforeEach(() => {
     vi.clearAllMocks();
 
-    const query = {
-        select: mocks.select,
-        eq: mocks.eq,
-        order: mocks.order,
-        maybeSingle: mocks.maybeSingle,
-        insert: mocks.insert
-    };
-
-    mocks.createSupabaseClient.mockResolvedValue({ rpc: mocks.rpc, from: mocks.from });
-    mocks.from.mockReturnValue(query);
-    mocks.select.mockReturnValue(query);
-    mocks.eq.mockReturnValue(query);
-    mocks.order.mockResolvedValue({ data: [], error: null });
-    mocks.maybeSingle.mockResolvedValue({ data: null, error: null });
-    mocks.insert.mockResolvedValue({ data: null, error: null });
+    mocks.createSupabaseClient.mockResolvedValue({ rpc: mocks.rpc });
+    mocks.listCredentials.mockResolvedValue({ data: [], error: null });
+    mocks.readCredential.mockResolvedValue({ data: [storedCredential], error: null });
+    mocks.recordAuthentication.mockResolvedValue({ data: true, error: null });
 
     // Default: every RPC succeeds. Individual tests narrow this.
     mocks.rpc.mockImplementation((name: string) => {
@@ -153,9 +149,9 @@ beforeEach(() => {
             return Promise.resolve({ data: true, error: null });
         if (name === "revoke_passkey_credential")
             return Promise.resolve({ data: true, error: null });
-        if (name === "record_passkey_authentication") {
-            return Promise.resolve({ data: true, error: null });
-        }
+        if (name === "read_passkey_credentials") return mocks.listCredentials();
+        if (name === "read_passkey_for_authentication") return mocks.readCredential();
+        if (name === "record_passkey_authentication") return mocks.recordAuthentication();
         return Promise.resolve({ data: null, error: null });
     });
 
@@ -256,7 +252,7 @@ describe("registration is protected", () => {
     });
 
     it("excludes already-registered credentials so one authenticator cannot double-register", async () => {
-        mocks.order.mockResolvedValue({
+        mocks.listCredentials.mockResolvedValue({
             data: [{ credential_id: credentialId, transports: ["internal"] }],
             error: null
         });
@@ -264,6 +260,9 @@ describe("registration is protected", () => {
         await passkeyRouter.createCaller(createContext(true)).startRegistration({});
 
         const options = mocks.generateRegistrationOptions.mock.calls[0][0];
+        expect(mocks.rpc).toHaveBeenCalledWith("read_passkey_credentials", {
+            p_pubkey_hash: verifiedHash
+        });
         expect(options.excludeCredentials).toEqual([
             { id: credentialId, transports: ["internal"] }
         ]);
@@ -394,23 +393,13 @@ describe("authentication is public but fails closed", () => {
     });
 
     it("verifies the assertion against the stored credential, origin and RP ID", async () => {
-        mocks.maybeSingle.mockResolvedValue({
-            data: {
-                credential_id: credentialId,
-                public_key: storedPublicKey,
-                counter: 0,
-                transports: ["internal"],
-                wrapped_secret: WRAPPED_SECRET,
-                wrap_version: 1,
-                pubkey_hash: verifiedHash
-            },
-            error: null
-        });
-
         await passkeyRouter
             .createCaller(createContext(false))
             .finishAuthentication(authenticationInput());
 
+        expect(mocks.rpc).toHaveBeenCalledWith("read_passkey_for_authentication", {
+            p_credential_id: credentialId
+        });
         const options = mocks.verifyAuthenticationResponse.mock.calls[0][0];
         expect(options.expectedOrigin).toBe("http://localhost:3000");
         expect(options.expectedRPID).toBe("localhost");
@@ -421,19 +410,6 @@ describe("authentication is public but fails closed", () => {
     });
 
     it("releases the wrapped secret ONLY after a verified assertion", async () => {
-        mocks.maybeSingle.mockResolvedValue({
-            data: {
-                credential_id: credentialId,
-                public_key: storedPublicKey,
-                counter: 0,
-                transports: ["internal"],
-                wrapped_secret: WRAPPED_SECRET,
-                wrap_version: 1,
-                pubkey_hash: verifiedHash
-            },
-            error: null
-        });
-
         await expect(
             passkeyRouter
                 .createCaller(createContext(false))
@@ -446,18 +422,6 @@ describe("authentication is public but fails closed", () => {
     });
 
     it("withholds the wrapped secret when verification fails", async () => {
-        mocks.maybeSingle.mockResolvedValue({
-            data: {
-                credential_id: credentialId,
-                public_key: storedPublicKey,
-                counter: 0,
-                transports: ["internal"],
-                wrapped_secret: WRAPPED_SECRET,
-                wrap_version: 1,
-                pubkey_hash: verifiedHash
-            },
-            error: null
-        });
         mocks.verifyAuthenticationResponse.mockResolvedValue({
             verified: false,
             authenticationInfo: { credentialID: credentialId, newCounter: 1, userVerified: true }
@@ -471,16 +435,8 @@ describe("authentication is public but fails closed", () => {
     });
 
     it("withholds the wrapped secret when the verifier throws a counter replay", async () => {
-        mocks.maybeSingle.mockResolvedValue({
-            data: {
-                credential_id: credentialId,
-                public_key: storedPublicKey,
-                counter: 5,
-                transports: ["internal"],
-                wrapped_secret: WRAPPED_SECRET,
-                wrap_version: 1,
-                pubkey_hash: verifiedHash
-            },
+        mocks.readCredential.mockResolvedValue({
+            data: [{ ...storedCredential, counter: 5 }],
             error: null
         });
         mocks.verifyAuthenticationResponse.mockRejectedValue(
@@ -495,7 +451,7 @@ describe("authentication is public but fails closed", () => {
     });
 
     it("rejects an unknown credential without disclosing why", async () => {
-        mocks.maybeSingle.mockResolvedValue({ data: null, error: null });
+        mocks.readCredential.mockResolvedValue({ data: [], error: null });
 
         await expect(
             passkeyRouter
@@ -521,24 +477,7 @@ describe("authentication is public but fails closed", () => {
     });
 
     it("withholds the wrapper when revocation wins during verification", async () => {
-        mocks.maybeSingle.mockResolvedValue({
-            data: {
-                credential_id: credentialId,
-                public_key: storedPublicKey,
-                counter: 0,
-                transports: ["internal"],
-                wrapped_secret: WRAPPED_SECRET,
-                wrap_version: 1,
-                pubkey_hash: verifiedHash
-            },
-            error: null
-        });
-        mocks.rpc
-            .mockResolvedValueOnce({
-                data: [{ challenge: "Y2hhbGxlbmdlLWJ5dGVz", pubkey_hash: verifiedHash }],
-                error: null
-            })
-            .mockResolvedValueOnce({ data: false, error: null });
+        mocks.recordAuthentication.mockResolvedValue({ data: false, error: null });
         await expect(
             passkeyRouter
                 .createCaller(createContext(false))
@@ -547,19 +486,6 @@ describe("authentication is public but fails closed", () => {
     });
 
     it("persists the advanced signature counter after success", async () => {
-        mocks.maybeSingle.mockResolvedValue({
-            data: {
-                credential_id: credentialId,
-                public_key: storedPublicKey,
-                counter: 0,
-                transports: ["internal"],
-                wrapped_secret: WRAPPED_SECRET,
-                wrap_version: 1,
-                pubkey_hash: verifiedHash
-            },
-            error: null
-        });
-
         await passkeyRouter
             .createCaller(createContext(false))
             .finishAuthentication(authenticationInput());
@@ -597,7 +523,7 @@ describe("revocation", () => {
 
 describe("credential listing never leaks secrets", () => {
     it("returns only non-secret metadata - never the wrapped secret", async () => {
-        mocks.order.mockResolvedValue({
+        mocks.listCredentials.mockResolvedValue({
             data: [
                 {
                     credential_id: credentialId,
@@ -621,7 +547,8 @@ describe("credential listing never leaks secrets", () => {
     it("lists only the verified identity's credentials", async () => {
         await passkeyRouter.createCaller(createContext(true)).listCredentials();
 
-        expect(mocks.eq).toHaveBeenCalledWith("pubkey_hash", verifiedHash);
-        expect(mocks.eq).not.toHaveBeenCalledWith("pubkey_hash", otherHash);
+        expect(mocks.rpc).toHaveBeenCalledWith("read_passkey_credentials", {
+            p_pubkey_hash: verifiedHash
+        });
     });
 });
