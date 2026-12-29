@@ -36,7 +36,7 @@ async function seedRows(page: import("@playwright/test").Page, count: number): P
 }
 
 /**
- * Moves keyboard focus onto a row's Description gridcell without activating it, waiting for the
+ * Selects a row's Description gridcell without activating it, waiting for the
  * virtualizer to mount the row and confirming focus actually landed before returning.
  */
 async function focusRow(
@@ -46,7 +46,7 @@ async function focusRow(
     const row = page.locator(`[data-transaction-id="${transactionId}"]`).first();
     await row.waitFor({ state: "visible", timeout: 30_000 });
     const gridcell = row.locator('[role="gridcell"][data-cell="description"]');
-    await gridcell.focus();
+    await gridcell.click({ position: { x: 1, y: 1 } });
     await expect(gridcell).toHaveAttribute("aria-selected", "true");
     await expect
         .poll(

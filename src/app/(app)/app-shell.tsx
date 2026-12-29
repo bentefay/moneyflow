@@ -8,7 +8,7 @@
  *
  * Features:
  * - Collapsible sidebar on desktop (md+)
- * - Collapsed mode shows vault icon and sync status with tooltips
+ * - Collapsed navigation opens over the page on hover or keyboard focus
  * - Mobile (<md) shows top bar with hamburger menu opening a full-screen drawer
  */
 
@@ -28,6 +28,7 @@ import {
     TextCursorInput,
     Users
 } from "lucide-react";
+import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -35,13 +36,13 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
     CommandRegistryProvider,
     GlobalCommands,
-    ShortcutTooltip,
     useCommandSurfaces,
     useShortcutPlatform
 } from "@/components/features/commands";
 import { ImportFileTransferProvider } from "@/components/features/import/ImportFileTransferProvider";
 import { PresenceAvatarGroup } from "@/components/features/presence/PresenceAvatarGroup";
 import { UndoCommands, UndoControls } from "@/components/features/undo/UndoControls";
+import { VaultLoading } from "@/components/features/vault/VaultLoading";
 import { VaultSelector } from "@/components/features/vault/VaultSelector";
 import { ActiveVaultProvider } from "@/components/providers/active-vault-provider";
 import { DateLocaleProvider } from "@/components/providers/date-locale-provider";
@@ -54,7 +55,6 @@ import { Button } from "@/components/ui/button";
 import { Kbd } from "@/components/ui/kbd";
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { SyncStatus } from "@/components/ui/sync-status";
-import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { useActiveVault } from "@/hooks/use-active-vault";
 import { useSessionLock } from "@/hooks/use-session-lock";
 import { SyncStatusProvider, usePollUnsavedChanges, useSyncStatus } from "@/hooks/use-sync-status";
@@ -86,13 +86,7 @@ const bottomNavItems: NavItem[] = [{ href: "/settings", label: "Vault Settings",
 
 export default function AppLayout({ children }: { children: React.ReactNode }) {
     return (
-        <AuthGuard
-            fallback={
-                <div className="flex h-screen items-center justify-center">
-                    <div className="border-primary h-8 w-8 animate-spin rounded-full border-4 border-t-transparent" />
-                </div>
-            }
-        >
+        <AuthGuard fallback={<VaultLoading />}>
             <SessionBoundary>{children}</SessionBoundary>
         </AuthGuard>
     );
@@ -174,6 +168,21 @@ function AppLayoutContent({
     handleLogout: () => void;
 }) {
     const [isCollapsed, setIsCollapsed] = useState(false);
+    const [previewOpen, setPreviewOpen] = useState(false);
+    const compact = isCollapsed && !previewOpen;
+    const expandButton = useRef<HTMLButtonElement>(null);
+    useEffect(() => {
+        if (!previewOpen) return;
+        const dismiss = (event: KeyboardEvent) => {
+            if (event.key !== "Escape" || event.defaultPrevented) return;
+            const button = expandButton.current;
+            if (button?.closest("aside")?.contains(document.activeElement)) button.focus();
+            setPreviewOpen(false);
+        };
+        document.addEventListener("keydown", dismiss);
+        return () => document.removeEventListener("keydown", dismiss);
+    }, [previewOpen]);
+
     const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
     const { activeVault } = useActiveVault();
 
@@ -226,8 +235,8 @@ function AppLayoutContent({
         };
     }, [presenceRef, disconnectPresence]);
 
-    // Close mobile menu on navigation
-    const handleMobileNavClick = () => {
+    const handleNavClick = () => {
+        setPreviewOpen(false);
         setIsMobileMenuOpen(false);
     };
 
@@ -240,17 +249,14 @@ function AppLayoutContent({
                     <NavLink
                         key={item.href}
                         item={item}
-                        isCollapsed={!isMobile && isCollapsed}
-                        onClick={isMobile ? handleMobileNavClick : undefined}
+                        isCollapsed={!isMobile && compact}
+                        onClick={handleNavClick}
                     />
                 ))}
             </nav>
 
             <div className="p-2 pt-0">
-                <CommandPaletteButton
-                    isCollapsed={!isMobile && isCollapsed}
-                    onClick={isMobile ? handleMobileNavClick : undefined}
-                />
+                <CommandPaletteButton isCollapsed={!isMobile && compact} onClick={handleNavClick} />
             </div>
 
             {/* Bottom Navigation */}
@@ -259,20 +265,18 @@ function AppLayoutContent({
                     <NavLink
                         key={item.href}
                         item={item}
-                        isCollapsed={!isMobile && isCollapsed}
-                        onClick={isMobile ? handleMobileNavClick : undefined}
+                        isCollapsed={!isMobile && compact}
+                        onClick={handleNavClick}
                     />
                 ))}
                 <Button
                     variant="ghost"
+                    aria-label="Lock"
                     onClick={handleLogout}
-                    className={cn(
-                        "text-muted-foreground hover:text-accent-foreground w-full min-w-0 justify-start overflow-hidden font-medium",
-                        !isMobile && isCollapsed && "justify-center"
-                    )}
+                    className="text-muted-foreground hover:text-accent-foreground w-full min-w-0 justify-start overflow-hidden font-medium max-md:min-h-[44px] md:has-[>svg]:pl-4"
                 >
                     <LogOut className="h-4 w-4 shrink-0" />
-                    {(isMobile || !isCollapsed) && (
+                    {(isMobile || !compact) && (
                         <span className="min-w-0 overflow-hidden whitespace-nowrap">Lock</span>
                     )}
                 </Button>
@@ -281,160 +285,172 @@ function AppLayoutContent({
     );
 
     return (
-        <>
-            <div className="flex h-screen flex-col md:flex-row">
-                <UndoCommands />
-                <GlobalCommands />
-                {/* Mobile Top Bar */}
-                <header className="bg-card flex h-14 items-center justify-between border-b px-4 md:hidden">
-                    {/* Logo */}
-                    <Link href="/transactions" className="text-lg font-semibold">
-                        MoneyTag
-                    </Link>
+        <div className="flex h-screen flex-col md:flex-row">
+            <UndoCommands />
+            <GlobalCommands />
+            {/* Mobile Top Bar */}
+            <header className="bg-card flex h-14 shrink-0 items-center justify-between border-b px-3 md:hidden">
+                {/* Logo */}
+                <Link
+                    href="/transactions"
+                    aria-label="MoneyTag"
+                    className="inline-flex min-h-[44px] min-w-[44px] items-center gap-2 text-lg font-semibold"
+                >
+                    <Image src="/icon.svg" alt="" width={22} height={22} />
+                    <span className="max-[375px]:sr-only">MoneyTag</span>
+                </Link>
 
-                    {/* Right side: Presence + Menu */}
-                    <div className="flex items-center gap-2">
-                        <UndoControls />
-                        {isConnected && presentUsers.length > 0 && (
-                            <PresenceAvatarGroup users={presentUsers} size="sm" />
-                        )}
-                        <Button
-                            variant="ghost"
-                            size="icon"
-                            onClick={() => setIsMobileMenuOpen(true)}
-                            aria-label="Open menu"
-                        >
-                            <Menu className="h-5 w-5" />
-                        </Button>
+                {/* Right side: Presence + Menu */}
+                <div className="flex items-center gap-2">
+                    <UndoControls className="gap-0 [&_button]:size-[44px]" />
+                    {isConnected && presentUsers.length > 0 && (
+                        <PresenceAvatarGroup users={presentUsers} size="sm" max={2} />
+                    )}
+                    <Button
+                        variant="ghost"
+                        size="icon"
+                        className="size-[44px]"
+                        onClick={() => setIsMobileMenuOpen(true)}
+                        aria-label="Open menu"
+                    >
+                        <Menu className="h-5 w-5" />
+                    </Button>
+                </div>
+            </header>
+
+            {/* Mobile Drawer */}
+            <Sheet open={isMobileMenuOpen} onOpenChange={setIsMobileMenuOpen}>
+                <SheetContent
+                    side="left"
+                    className="flex w-80 flex-col overflow-y-auto p-0 [&>nav]:shrink-0"
+                >
+                    <SheetHeader className="border-b p-4">
+                        <SheetTitle className="flex items-center gap-2">
+                            <Image src="/icon.svg" alt="" width={22} height={22} />
+                            MoneyTag
+                        </SheetTitle>
+                    </SheetHeader>
+
+                    {/* Vault Selector & Status */}
+                    <div className="space-y-3 border-b p-4">
+                        <VaultSelector
+                            vaults={vaultOptions}
+                            currentVaultName={currentVaultName}
+                            isLoading={isVaultsLoading}
+                        />
+                        <SyncStatus
+                            state={syncState}
+                            hasUnsavedChanges={hasUnsavedChanges}
+                            showLabel
+                        />
                     </div>
-                </header>
 
-                {/* Mobile Drawer */}
-                <Sheet open={isMobileMenuOpen} onOpenChange={setIsMobileMenuOpen}>
-                    <SheetContent side="left" className="flex w-80 flex-col p-0">
-                        <SheetHeader className="border-b p-4">
-                            <SheetTitle className="text-left">MoneyTag</SheetTitle>
-                        </SheetHeader>
+                    {navigationContent(true)}
+                </SheetContent>
+            </Sheet>
 
-                        {/* Vault Selector & Status */}
-                        <div className="space-y-3 border-b p-4">
-                            <VaultSelector
-                                vaults={vaultOptions}
-                                currentVaultName={currentVaultName}
-                                isLoading={isVaultsLoading}
-                            />
-                            <SyncStatus
-                                state={syncState}
-                                hasUnsavedChanges={hasUnsavedChanges}
-                                showLabel
-                            />
-                        </div>
-
-                        {navigationContent(true)}
-                    </SheetContent>
-                </Sheet>
-
-                {/* Desktop Sidebar */}
+            {/* Desktop Sidebar */}
+            <div
+                className={cn(
+                    "relative hidden shrink-0 transition-[width] duration-300 motion-reduce:transition-none md:block",
+                    isCollapsed ? "w-16" : "w-64"
+                )}
+            >
                 <aside
                     className={cn(
-                        "bg-card hidden flex-col border-r transition-all duration-300 md:flex",
-                        isCollapsed ? "w-16" : "w-64"
+                        "bg-card absolute inset-y-0 left-0 flex w-full flex-col overflow-x-hidden overflow-y-auto border-r",
+                        previewOpen && "z-40 w-64 shadow-xl"
                     )}
+                    onPointerEnter={(event) => {
+                        if (isCollapsed && event.pointerType !== "touch") setPreviewOpen(true);
+                    }}
+                    onPointerLeave={(event) => {
+                        if (!event.currentTarget.querySelector(":focus-visible"))
+                            setPreviewOpen(false);
+                    }}
+                    onFocus={(event) => {
+                        if (isCollapsed && event.target.matches(":focus-visible"))
+                            setPreviewOpen(true);
+                    }}
+                    onBlur={(event) => {
+                        if (!event.currentTarget.contains(event.relatedTarget))
+                            setPreviewOpen(false);
+                    }}
                 >
-                    {/* Logo & Collapse Toggle */}
-                    <div className="flex h-12 items-center justify-between border-b px-4">
-                        {!isCollapsed && (
+                    <div className="flex h-12 shrink-0 items-center justify-between gap-1 border-b px-3">
+                        {!compact && (
                             <Link
                                 href="/transactions"
-                                className="min-w-0 overflow-hidden text-lg font-semibold whitespace-nowrap"
+                                onClick={handleNavClick}
+                                aria-label="MoneyTag"
+                                className="hover:bg-accent inline-flex size-10 shrink-0 items-center justify-center rounded-md"
                             >
-                                MoneyTag
+                                <Image src="/icon.svg" alt="" width={28} height={28} />
                             </Link>
                         )}
-                        {!isCollapsed && <UndoControls className="ml-auto" />}
-                        <Tooltip>
-                            <TooltipTrigger asChild>
-                                <Button
-                                    variant="ghost"
-                                    size="icon-sm"
-                                    onClick={() => setIsCollapsed(!isCollapsed)}
-                                    aria-label={isCollapsed ? "Expand sidebar" : "Collapse sidebar"}
-                                    className="shrink-0"
-                                >
-                                    {isCollapsed ? (
-                                        <ChevronRight className="h-4 w-4" />
-                                    ) : (
-                                        <ChevronLeft className="h-4 w-4" />
-                                    )}
-                                </Button>
-                            </TooltipTrigger>
-                            {isCollapsed && (
-                                <TooltipContent side="right">Expand sidebar</TooltipContent>
-                            )}
-                        </Tooltip>
+                        {!compact && <UndoControls className="ml-auto" />}
+                        <Button
+                            ref={expandButton}
+                            variant="ghost"
+                            size="icon-sm"
+                            onClick={() => {
+                                setPreviewOpen(false);
+                                setIsCollapsed(!isCollapsed);
+                            }}
+                            aria-label={isCollapsed ? "Expand sidebar" : "Collapse sidebar"}
+                            className={cn("shrink-0", isCollapsed && "order-first ml-1")}
+                        >
+                            {isCollapsed ? <ChevronRight /> : <ChevronLeft />}
+                        </Button>
                     </div>
 
-                    {/* Vault Selector & Status - Collapsed Mode */}
-                    {isCollapsed && (
-                        <div className="flex flex-col items-center gap-2 border-b py-3">
-                            <VaultSelector
-                                vaults={vaultOptions}
-                                currentVaultName={currentVaultName}
-                                isLoading={isVaultsLoading}
-                                iconMode
-                            />
+                    <div className="flex min-w-0 shrink-0 flex-col items-stretch border-b p-3">
+                        <VaultSelector
+                            classNames={{
+                                button: cn(
+                                    "h-[42px] w-full min-w-0 overflow-hidden whitespace-nowrap",
+                                    isCollapsed && "px-1.5"
+                                )
+                            }}
+                            className="min-w-0"
+                            vaults={vaultOptions}
+                            currentVaultName={currentVaultName}
+                            isLoading={isVaultsLoading}
+                            showAvatar
+                        />
+                        <div
+                            className={cn(
+                                "border-border bg-muted flex h-9 max-w-full min-w-0 items-center justify-between gap-4 self-start overflow-hidden rounded-b-lg border py-1 whitespace-nowrap",
+                                isCollapsed ? "pl-1.5" : "ml-1 pl-2",
+                                compact ? "w-full" : "pr-4"
+                            )}
+                        >
                             <SyncStatus
-                                className="-mt-3"
                                 state={syncState}
                                 hasUnsavedChanges={hasUnsavedChanges}
                                 iconMode
-                                showLabel={false}
+                                showLabel={!compact}
                             />
-                            <UndoControls className="flex-col" />
+                            {!compact && isConnected && presentUsers.length > 0 && (
+                                <PresenceAvatarGroup users={presentUsers} size="sm" />
+                            )}
                         </div>
-                    )}
-
-                    {/* Vault Selector & Status - Expanded Mode */}
-                    {!isCollapsed && (
-                        <div className="flex min-w-0 flex-col items-stretch border-b p-3">
-                            <VaultSelector
-                                classNames={{
-                                    button: "w-full min-w-0 overflow-hidden whitespace-nowrap"
-                                }}
-                                className="min-w-0"
-                                vaults={vaultOptions}
-                                currentVaultName={currentVaultName}
-                                isLoading={isVaultsLoading}
-                                showAvatar
-                            />
-                            <div className="border-border bg-muted ml-1 flex max-w-full min-w-0 items-center justify-between gap-4 self-start overflow-hidden rounded-b-lg border py-1 pr-4 pl-2 whitespace-nowrap">
-                                <SyncStatus
-                                    state={syncState}
-                                    hasUnsavedChanges={hasUnsavedChanges}
-                                    iconMode
-                                    showLabel
-                                />
-                                {isConnected && presentUsers.length > 0 && (
-                                    <PresenceAvatarGroup users={presentUsers} size="sm" />
-                                )}
-                            </div>
-                        </div>
-                    )}
+                    </div>
 
                     {navigationContent(false)}
                 </aside>
-
-                {/* Main Content Area - allows vertical scrolling for non-virtualized pages */}
-                <main className="flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto">
-                    <ImportFileTransferProvider
-                        key={activeVault?.id ?? "no-active-vault"}
-                        scopeKey={activeVault?.id ?? null}
-                    >
-                        {children}
-                    </ImportFileTransferProvider>
-                </main>
             </div>
-        </>
+
+            {/* Main Content Area - allows vertical scrolling for non-virtualized pages */}
+            <main className="flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto">
+                <ImportFileTransferProvider
+                    key={activeVault?.id ?? "no-active-vault"}
+                    scopeKey={activeVault?.id ?? null}
+                >
+                    {children}
+                </ImportFileTransferProvider>
+            </main>
+        </div>
     );
 }
 
@@ -450,7 +466,7 @@ function CommandPaletteButton({
     const platform = useShortcutPlatform();
     const shortcut = formatBinding(GLOBAL_COMMANDS.commandPalette.shortcut.keys[0], platform);
 
-    const button = (
+    return (
         <Button
             variant="ghost"
             onClick={() => {
@@ -460,10 +476,7 @@ function CommandPaletteButton({
             aria-label="Commands"
             aria-keyshortcuts={platform === "mac" ? "Meta+K" : "Control+K"}
             data-testid="command-palette-button"
-            className={cn(
-                "text-muted-foreground hover:text-accent-foreground w-full min-w-0 justify-start overflow-hidden font-medium",
-                isCollapsed && "justify-center"
-            )}
+            className="text-muted-foreground hover:text-accent-foreground w-full min-w-0 justify-start overflow-hidden font-medium max-md:min-h-[44px] md:has-[>svg]:pl-4"
         >
             <Search className="h-4 w-4 shrink-0" />
             {!isCollapsed && (
@@ -473,16 +486,6 @@ function CommandPaletteButton({
                 </>
             )}
         </Button>
-    );
-
-    return (
-        <ShortcutTooltip
-            label="Commands"
-            shortcut={GLOBAL_COMMANDS.commandPalette.shortcut}
-            side="right"
-        >
-            {button}
-        </ShortcutTooltip>
     );
 }
 
@@ -499,15 +502,16 @@ function NavLink({
     const Icon = item.icon;
     const isActive = pathname === item.href || pathname.startsWith(`${item.href}/`);
 
-    const link = (
+    return (
         <Link
             href={item.href}
+            aria-current={isActive ? "page" : undefined}
+            aria-label={item.label}
             onClick={onClick}
             className={cn(
-                "hover:bg-accent hover:text-accent-foreground flex min-w-0 items-center gap-3 overflow-hidden rounded-md px-3 py-2 text-sm whitespace-nowrap",
-                isCollapsed && "justify-center",
+                "hover:bg-accent hover:text-accent-foreground flex min-h-9 min-w-0 items-center gap-3 overflow-hidden rounded-md px-3 py-2 text-sm whitespace-nowrap max-md:min-h-[44px] md:pl-4",
                 isActive
-                    ? "bg-accent text-accent-foreground font-semibold"
+                    ? "bg-violet-500/10 font-semibold text-violet-800 shadow-[inset_3px_0_0_var(--color-violet-500)] dark:text-violet-300"
                     : "text-muted-foreground font-medium"
             )}
         >
@@ -517,16 +521,4 @@ function NavLink({
             )}
         </Link>
     );
-
-    // Wrap in tooltip when collapsed
-    if (isCollapsed) {
-        return (
-            <Tooltip>
-                <TooltipTrigger asChild>{link}</TooltipTrigger>
-                <TooltipContent side="right">{item.label}</TooltipContent>
-            </Tooltip>
-        );
-    }
-
-    return link;
 }

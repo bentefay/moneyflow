@@ -52,7 +52,8 @@ export const DEFAULT_VAULT_STATE = {
     preferences: {
         name: DEFAULT_VAULT_NAME,
         automationCreationPreference: DEFAULT_AUTOMATION_CREATION_PREFERENCE,
-        defaultCurrency: DEFAULT_CURRENCY
+        defaultCurrency: DEFAULT_CURRENCY,
+        lastPaste: undefined
     }
 } as const;
 

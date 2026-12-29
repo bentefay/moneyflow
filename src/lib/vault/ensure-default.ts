@@ -15,7 +15,7 @@ import { Mirror } from "loro-mirror";
 
 import { DEFAULT_VAULT_NAME, getDefaultVaultState } from "@/lib/crdt/defaults";
 import { ensureMemberPerson } from "@/lib/crdt/person";
-import { vaultSchema } from "@/lib/crdt/schema";
+import { type VaultState, vaultSchema } from "@/lib/crdt/schema";
 import { createEncryptedShallowSnapshot, createEncryptedUpdate } from "@/lib/crdt/snapshot";
 import { generateVaultKey } from "@/lib/crypto/encryption";
 import { initCrypto } from "@/lib/crypto/keypair";
@@ -68,8 +68,9 @@ export interface VaultApiMethods {
 export interface EnsureDefaultVaultOptions {
     /** API methods for vault operations */
     api: VaultApiMethods;
-    /** Force creation even if user has vaults (for testing) */
+    /** Reopen this vault only if the identity still has access. */
     preferredVaultId?: string;
+    /** Force creation even if user has vaults (for testing) */
     force?: boolean;
     /** Optional initial contents, applied only to a newly created vault before encryption. */
     initialize?: (state: VaultState) => void;
@@ -160,6 +161,8 @@ export async function ensureDefaultVault(
     mirror.setState(() => {
         return defaultState;
     });
+
+    if (options.initialize) mirror.setState(options.initialize);
 
     // An update from the empty vector includes all Mirror initialization and seeded state.
     const initial = await createEncryptedUpdate(doc, vaultKey, 0);

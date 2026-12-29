@@ -134,36 +134,27 @@ export default function NewUserPage() {
         }
     }, [generateNew, registerIdentity, registerPasskey, revokeCredentialMutation]);
 
-    // The phrase is held only for this step and never persisted; navigating away discards it.
-    const handlePasskeyPhraseAcknowledged = useCallback(() => {
-        setMnemonic(null);
-        router.replace("/settings");
-    }, [router]);
-
-    // -------------------------------------------------------------------------
-    // Complete registration (only after user consents)
-    // -------------------------------------------------------------------------
-
-    // Submitting the credential form is what lets a password manager recognise the generated
-    // phrase as a credential worth saving, so registration runs from the submit event.
-    const handleComplete = useCallback(
-        async (event: FormEvent<HTMLFormElement>) => {
-            event.preventDefault();
-            if (!pendingIdentity.current || !isConfirmed || isRegistering) return;
-
+    const handleVerified = async () => {
+        if (isRegistering) return;
+        if (step === "verify-phrase") {
+            if (!pendingIdentity.current) return;
             setIsRegistering(true);
             try {
                 await registerIdentity(pendingIdentity.current);
-                setStep("complete");
-                router.replace("/settings");
             } catch {
                 // Keep the same pending identity for a retry. The hook supplies the error.
                 setIsRegistering(false);
                 return;
             }
-        },
-        [registerIdentity, isConfirmed, isRegistering, router]
-    );
+        } else if (step !== "verify-passkey") {
+            return;
+        }
+
+        pendingIdentity.current = null;
+        setMnemonic(null);
+        setStep("complete");
+        router.replace("/settings");
+    };
 
     // -------------------------------------------------------------------------
     // Render step content

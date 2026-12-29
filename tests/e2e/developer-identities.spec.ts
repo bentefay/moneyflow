@@ -1,11 +1,7 @@
 import { expect, test } from "@playwright/test";
 
-import {
-    awaitVaultPersistence,
-    clearSession,
-    readActiveVaultId,
-    readBrowserIdentity
-} from "./helpers";
+import { awaitVaultPersistence, clearSession, readActiveVaultId } from "./helpers";
+import { observeIdentityRequests, readSessionPubkeyHash } from "./helpers/auth";
 
 // The developer API returns local test credentials. Avoid retaining response bodies.
 test.use({ trace: "off" });
@@ -15,6 +11,7 @@ test("developer identities reopen the same user and vault, then forget only the 
 }) => {
     test.skip(!process.env.MONEYTAG_DEV_DIR, "Requires an isolated development identity library");
     test.setTimeout(90000);
+    observeIdentityRequests(page);
     const name = "Dev " + crypto.randomUUID().slice(0, 8);
     const renamed = name + " renamed";
     const trigger = page.getByRole("button", { name: "Developer identities" });
@@ -45,7 +42,7 @@ test("developer identities reopen the same user and vault, then forget only the 
         await dialog.getByRole("button", { name: "Create and open" }).click();
         await page.waitForURL("**/transactions");
     });
-    const user = (await readBrowserIdentity(page)).pubkeyHash;
+    const user = await readSessionPubkeyHash(page);
     const vault = await readActiveVaultId(page);
     await test.step("rename, search and reopen", async () => {
         await lock();
@@ -61,7 +58,7 @@ test("developer identities reopen the same user and vault, then forget only the 
         await search.fill(name);
         await button.click();
         await page.waitForURL("**/transactions");
-        expect((await readBrowserIdentity(page)).pubkeyHash).toBe(user);
+        expect(await readSessionPubkeyHash(page)).toBe(user);
         expect(await readActiveVaultId(page)).toBe(vault);
     });
 
@@ -101,7 +98,7 @@ test("developer identities reopen the same user and vault, then forget only the 
         });
         await dialog.getByRole("button", { name: "Import and open" }).click();
         await page.waitForURL("**/transactions");
-        expect((await readBrowserIdentity(page)).pubkeyHash).toBe(user);
+        expect(await readSessionPubkeyHash(page)).toBe(user);
         expect(await readActiveVaultId(page)).toBe(vault);
     });
     await lock();

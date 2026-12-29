@@ -5,11 +5,10 @@ import Link from "next/link";
 
 import { Button } from "@/components/ui/button";
 
+import { AppEntryLink } from "./AppEntryLink";
 import { HouseholdPreview } from "./HouseholdPreview";
 
 import styles from "./Fold.module.css";
-
-import { AppEntryLink } from "./AppEntryLink";
 
 export function HeroSection() {
     return (
@@ -28,14 +27,19 @@ export function HeroSection() {
                         Import a CSV or OFX statement, tag groceries and bills, and split each cost
                         with your partner or housemates. See who owes what.
                     </p>
-
-                    {/* CTA Buttons */}
-                    <div className="mt-10 flex flex-col items-center justify-center gap-4 sm:flex-row">
-                        <Button asChild size="lg" className="rounded-full px-8">
-                            <AppEntryLink href="/new-user">Create a vault</AppEntryLink>
-                        </Button>
-                        <Button asChild variant="outline" size="lg" className="rounded-full px-8">
-                            <Link href="#features">See what it does</Link>
+                    <p className="mt-3 text-base leading-6 text-zinc-700 sm:text-lg sm:leading-7 dark:text-[#dae3ff]">
+                        Next time, drag and drop your statement. MoneyTag applies your saved rules
+                        automatically.
+                    </p>
+                    <div className="mt-7 flex flex-wrap items-center gap-x-6 gap-y-2">
+                        <Button
+                            asChild
+                            size="lg"
+                            className="h-12 rounded-full bg-violet-700 px-6 text-white hover:bg-violet-800 dark:bg-violet-600 dark:hover:bg-violet-700"
+                        >
+                            <AppEntryLink href="/new-user">
+                                Create a vault <ArrowRight aria-hidden="true" />
+                            </AppEntryLink>
                         </Button>
                         <Link
                             className="py-3 text-sm font-semibold underline underline-offset-4"

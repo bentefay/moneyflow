@@ -10,6 +10,7 @@
 import Link from "next/link";
 
 import { AppEntryLink } from "./AppEntryLink";
+import { BrandLink } from "./BrandLink";
 
 const footerLinks = {
     product: [

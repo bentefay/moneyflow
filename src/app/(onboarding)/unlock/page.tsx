@@ -1,6 +1,7 @@
 "use client";
 
 import { useQueryClient } from "@tanstack/react-query";
+import { Loader2 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 
@@ -36,12 +37,7 @@ export default function UnlockPage() {
     const router = useRouter();
     const queryClient = useQueryClient();
     const { status, unlock, error, clearError } = useIdentity();
-    const {
-        capability,
-        isBusy: isPasskeyBusy,
-        error: passkeyError,
-        unlockWithPasskey
-    } = usePasskey();
+    const { capability, error: passkeyError, unlockWithPasskey } = usePasskey();
 
     const [unlocking, setUnlocking] = useState<"phrase" | "passkey" | null>(null);
     const { phase, setPhase } = useUnlockTransition();
@@ -52,7 +48,8 @@ export default function UnlockPage() {
 
     const restoringSession = status === "unlocked" && unlocking == null;
     useEffect(() => {
-        if (status === "unlocked" && !showAnimation) {
+        // An in-flight unlock owns its navigation.
+        if (restoringSession) {
             router.replace(unlockDestination());
         }
     }, [restoringSession, router]);
@@ -64,7 +61,7 @@ export default function UnlockPage() {
             clearError();
             try {
                 await unlock(phrase);
-                router.replace("/transactions");
+                router.replace(unlockDestination());
             } catch {
                 setPhase("closing");
                 setUnlocking(null);
@@ -77,9 +74,8 @@ export default function UnlockPage() {
         setUnlocking("passkey");
         setPhase("pending");
         try {
-            // Discard the previous session, active vault and React Query cache before
-            // the passkey installs a different identity. Keep WebAuthn in the click task.
-            lock();
+            // Start WebAuthn in the click task. Preserve the preferred vault ID for
+            // reconciliation against the newly authenticated identity's memberships.
             await unlockWithPasskey();
             queryClient.clear();
             router.replace(unlockDestination());
@@ -87,19 +83,7 @@ export default function UnlockPage() {
             setPhase("closing");
             setUnlocking(null);
         }
-    }, [unlockWithPasskey, queryClient, router]);
-
-    // -------------------------------------------------------------------------
-    // Handle animation complete
-    // -------------------------------------------------------------------------
-
-    const handleAnimationComplete = useCallback(() => {
-        router.replace(unlockDestination());
-    }, [router]);
-
-    // -------------------------------------------------------------------------
-    // Render
-    // -------------------------------------------------------------------------
+    }, [queryClient, router, setPhase, unlockWithPasskey]);
 
     return (
         <AuroraBackground stars intensity={0.6}>

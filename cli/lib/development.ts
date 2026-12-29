@@ -74,14 +74,9 @@ async function seed(origin: string, selected: readonly Scenario[]) {
             );
             if (!vaultId) throw new Error("vault creation");
             for (const guest of guests) {
-                await owner.page.goto("/settings");
                 await owner.page.getByTestId("generate-invite-button").click();
-                const invite = new URL(
-                    await owner.page.getByTestId("invite-url-input").inputValue()
-                );
-                if (invite.origin !== origin || !invite.pathname.startsWith("/invite/"))
-                    throw new Error("invite");
-                await guest.page.goto(invite.href);
+                const invite = await owner.page.getByTestId("invite-url-input").inputValue();
+                await guest.page.evaluate((url) => window.moneyTagSeed?.openInvite(url), invite);
                 await guest.page.getByRole("button", { name: /accept invitation/i }).click();
                 await guest.page.waitForURL(origin + "/transactions");
                 await guest.page.getByTestId("add-transaction-button").waitFor();

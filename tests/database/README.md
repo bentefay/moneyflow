@@ -54,10 +54,10 @@ platform's Realtime schema and installs permissive Supabase defaults so missing 
 visible. It uses synthetic fixtures, leaves the shared development database untouched and removes
 the temporary databases and container files on completion or failure.
 
-1. The historical chain at `df3f1fd2c5737c2a06b36978bc1913bdeccef30c` loads
+1. The historical chain at `1c1f2e9ddedd50348defe5db0f2f5c83ea87d60c` loads
    `legacy-upgrade-fixture.sql` after 005 and runs `legacy-upgrade-audit.sql` after 009. That audit
    expects migration versions 005–009.
-2. The previous baseline at `655df49281dd61e0cb2d3679b5e76c38b71ee125` must match 005–011. The check
+2. The previous baseline at `0cc913a23049d52b6dfcd2f60b5b965b5ea193b9` must match 005–011. The check
    runs `rls-audit.sql` on 001 before applying the other 15 migrations from that revision.
 3. The fresh baseline must match the resulting schema after accounting for the two table renames and
    associated names and comments. The check compares public and Realtime schema dumps, including

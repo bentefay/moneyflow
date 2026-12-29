@@ -165,7 +165,8 @@ export function getDefaultVaultState(options?: DefaultVaultStateOptions): VaultI
         preferences: {
             name: DEFAULT_VAULT_NAME,
             automationCreationPreference: DEFAULT_AUTOMATION_CREATION_PREFERENCE,
-            defaultCurrency: currency
+            defaultCurrency: currency,
+            lastPaste: undefined
         }
     };
 }
@@ -212,7 +213,8 @@ export function initializeVaultDefaults(
         draft.preferences = {
             name: DEFAULT_VAULT_NAME,
             automationCreationPreference: DEFAULT_AUTOMATION_CREATION_PREFERENCE,
-            defaultCurrency: currency
+            defaultCurrency: currency,
+            lastPaste: undefined
         };
     }
 }

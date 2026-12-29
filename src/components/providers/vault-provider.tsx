@@ -22,6 +22,7 @@ import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "
 import { VaultLoading } from "@/components/features/vault/VaultLoading";
 import { useUnlockTransition } from "@/components/providers/unlock-transition";
 import { useActiveVault } from "@/hooks/use-active-vault";
+import { useIdentity } from "@/hooks/use-identity";
 import { LOCK_EVENT } from "@/hooks/use-session-lock";
 import { TypingSyncContext, useSyncStatusManager } from "@/hooks/use-sync-status";
 import { useAuthGuard } from "@/lib/auth";
@@ -419,6 +420,7 @@ export function VaultProvider({ children, registerDisconnect }: VaultProviderPro
         return (
             <div className="flex h-screen flex-col items-center justify-center gap-4">
                 <p className="text-destructive">Failed to load vaults</p>
+                <UnlockResult failed />
                 <button type="button" className="underline" onClick={requestLock}>
                     Unlock again
                 </button>
@@ -452,6 +454,7 @@ export function VaultProvider({ children, registerDisconnect }: VaultProviderPro
         return (
             <div className="flex h-screen flex-col items-center justify-center gap-4">
                 <p className="text-destructive">Failed to load vault</p>
+                <UnlockResult failed />
                 <button type="button" className="underline" onClick={requestLock}>
                     Unlock again
                 </button>
@@ -476,6 +479,7 @@ export function VaultProvider({ children, registerDisconnect }: VaultProviderPro
             debug={process.env.NODE_ENV === "development"}
         >
             <VaultUndoProvider coordinator={activeInitializedVault.undoCoordinator}>
+                <UnlockResult />
                 <TypingSyncContext value={activeInitializedVault.manager}>
                     {children}
                 </TypingSyncContext>

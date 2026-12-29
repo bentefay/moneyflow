@@ -12,8 +12,7 @@
 
 import { expect, type Page, test } from "@playwright/test";
 
-import { computePubkeyHash } from "@/lib/crypto/identity";
-import { base64ToPublicKey, deriveKeysFromSeed, initCrypto } from "@/lib/crypto/keypair";
+import { deriveKeysFromSeed, initCrypto } from "@/lib/crypto/keypair";
 import { mnemonicToMasterSeed } from "@/lib/crypto/seed";
 
 import {
@@ -25,6 +24,7 @@ import {
     fillRecoveryPhraseCredential,
     readActiveVaultId
 } from "./helpers";
+import { observeIdentityRequests, readSessionPubkeyHash } from "./helpers/auth";
 import {
     addSecondAuthenticator,
     addVirtualAuthenticator,
@@ -99,36 +99,12 @@ async function addPasskeyFromSettings(
     });
 }
 
-// Observe only the public signing header of the current document. A delegated
-// request has a temporary signer and is never proof of the permanent identity.
-const publicKeys = new WeakMap<Page, string>();
-
-async function readSessionPubkeyHash(page: Page): Promise<string> {
-    await expect.poll(() => publicKeys.has(page)).toBe(true);
-    const publicKey = publicKeys.get(page);
-    if (!publicKey) throw new Error("No identity-signed request");
-    await initCrypto();
-    return computePubkeyHash(base64ToPublicKey(publicKey));
-}
-
 test.describe("Passkey", () => {
     let authenticator: VirtualAuthenticator;
 
     test.beforeEach(async ({ page }) => {
         authenticator = await addVirtualAuthenticator(page);
-        page.on("request", (request) => {
-            if (request.isNavigationRequest() && request.frame() === page.mainFrame()) {
-                publicKeys.delete(page);
-            }
-            const headers = request.headers();
-            if (
-                request.url().includes("/api/trpc/") &&
-                headers["x-pubkey"] &&
-                !headers["x-delegation-id"]
-            ) {
-                publicKeys.set(page, headers["x-pubkey"]);
-            }
-        });
+        observeIdentityRequests(page);
         await page.goto("/");
         await page.evaluate(() => {
             sessionStorage.clear();
@@ -242,7 +218,7 @@ test.describe("Passkey", () => {
         await awaitVaultPersistence(page);
         await page.getByRole("button", { name: "Lock", exact: true }).click();
         await page.waitForURL("**/unlock");
-        await page.route(/vault\.list/, async (route) => {
+        await page.route(/vault\.get/, async (route) => {
             const response = await route.fetch();
             const body = (await response.text()).replace(
                 /"encryptedVaultKey":"[^"]+"/g,
@@ -258,7 +234,7 @@ test.describe("Passkey", () => {
         expect(await page.evaluate(() => sessionStorage.getItem("moneyflow_session") == null)).toBe(
             true
         );
-        await page.unroute(/vault\.list/);
+        await page.unroute(/vault\.get/);
         await page.emulateMedia({ reducedMotion: "reduce" });
         await page.getByTestId("passkey-unlock-button").click();
         await expect(page.getByTestId("add-transaction-button")).toBeVisible();

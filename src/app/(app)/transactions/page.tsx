@@ -1115,6 +1115,26 @@ function TransactionsPageContent() {
         clearSelection();
     }, [selectedLocations, deleteTransactions, clearSelection]);
 
+    // Apply the selection in one vault action so Undo restores each row's own tags.
+    const handleBulkSetTags = useVaultAction(
+        (state, edit: BulkTagEdit) => {
+            const selected = collectSelectedTransactions();
+            if (!selected.length) return;
+            const tagsDraft: Record<string, TagInput> = state.tags;
+            for (const tag of edit.createdTags) tagsDraft[tag.id] = materializeCreatedTag(tag);
+            for (const tx of selected) {
+                const tagIds = editedTagIds(tx.tagIds, edit);
+                if (!tagSetChanged(tagIds, tx.tagIds)) continue;
+                updateTransactionInStore(state.transactions, {
+                    location: transactionLocation(tx),
+                    updates: { tagIds }
+                });
+            }
+        },
+        [collectSelectedTransactions],
+        "edit"
+    );
+
     // Handle creating a new tag
     const draftTag = useCallback(
         (name: string, drafts: readonly TagOption[] = []): TagOption => {
@@ -1961,7 +1981,12 @@ function TransactionsPageContent() {
                         />
                     }
                     onDelete={handleBulkDelete}
-                    onSetTags={(tagIds) => updateTransactions(selectedLocations(), { tagIds })}
+                    tagActions={{
+                        tags: tagOptionsForInlineEdit,
+                        collect: collectSelectedTransactions,
+                        create: draftTag,
+                        apply: handleBulkSetTags
+                    }}
                     onSetStatus={(statusId) =>
                         updateTransactions(selectedLocations(), { statusId })
                     }
@@ -1972,7 +1997,6 @@ function TransactionsPageContent() {
                     onSetAmount={(amount) =>
                         updateTransactions(selectedLocations(), { amount: asMinorUnits(amount) })
                     }
-                    availableTags={tagOptions}
                     availableStatuses={statusOptions}
                     availableAccounts={accountOptionsForFilter}
                 />

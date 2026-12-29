@@ -61,7 +61,7 @@ export function SessionSettings({ children }: { children: ReactNode }) {
 
     return (
         <>
-            <section className="max-w-md space-y-4" aria-labelledby="session-title">
+            <section className="max-w-md space-y-4 py-6" aria-labelledby="session-title">
                 <h2 id="session-title" className="text-lg font-medium">
                     Security on this device
                 </h2>
@@ -140,11 +140,12 @@ export function SessionSettings({ children }: { children: ReactNode }) {
                 )}
                 {restored && (
                     <>
-                        <p className="text-muted-foreground text-sm">
+                        <p id="access" className="text-muted-foreground text-sm">
                             Unlock again to switch vaults or manage members, passkeys and security
                             settings.
                         </p>
                         <Button
+                            id="recovery"
                             variant="outline"
                             onClick={() => window.dispatchEvent(new Event(LOCK_EVENT))}
                         >

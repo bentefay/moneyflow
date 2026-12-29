@@ -8,7 +8,7 @@
  * The entire content area is a dropzone for quick file import.
  */
 
-import { Upload } from "lucide-react";
+import { ClipboardPaste, Upload } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useMemo, useRef, useState } from "react";
@@ -139,7 +139,13 @@ export default function ImportsPage() {
                 title="Imports"
                 description="Drop a bank statement here or paste rows from a spreadsheet."
                 action={
-                    <div className="flex flex-wrap gap-2">
+                    <div className="flex flex-wrap items-center gap-2">
+                        <Link
+                            className="inline-flex min-h-[44px] items-center text-sm underline"
+                            href="/imports/new"
+                        >
+                            Open import wizard
+                        </Link>
                         <Button
                             variant="outline"
                             className="min-h-[44px]"
@@ -161,15 +167,8 @@ export default function ImportsPage() {
                             </Button>
                         )}
                     </div>
-                    <Link className="mr-4 ml-auto text-sm underline" href="/imports/new">
-                        Open import wizard
-                    </Link>
-                    <Button ref={pickerButtonRef} onClick={handleButtonClick}>
-                        <Upload className="mr-2 h-4 w-4" />
-                        Import new file
-                    </Button>
-                </div>
-            </div>
+                }
+            />
 
             {pasteState === "manual" && (
                 <textarea

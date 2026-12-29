@@ -1,5 +1,6 @@
 "use client";
 
+import { useRouter } from "next/navigation";
 import { useEffect } from "react";
 
 import { ensureMemberPerson } from "@/lib/crdt/person";
@@ -12,6 +13,7 @@ import { ensureDefaultVault, setActiveVaultStorage } from "@/lib/vault/ensure-de
 
 export function ScenarioSetup() {
     const { client } = trpc.useUtils();
+    const router = useRouter();
     useEffect(() => {
         if (!developmentIdentitiesEnabled(window.location.origin)) return;
         window.moneyTagSeed = {
@@ -35,12 +37,24 @@ export function ScenarioSetup() {
                 });
                 if (!vault.created) throw new Error("Expected a new seed vault");
                 setActiveVaultStorage({ id: vault.vaultId });
+                // Keep each new identity in memory through the ordinary invitation flow.
+                if (hashes.length > 1) router.replace("/settings");
                 return vault.vaultId;
+            },
+            openInvite(link) {
+                const url = new URL(link);
+                if (
+                    url.origin !== window.location.origin ||
+                    !url.pathname.startsWith("/invite/") ||
+                    !url.hash
+                )
+                    throw new Error("Invalid local invitation");
+                router.replace(url.pathname + url.hash);
             }
         };
         return () => {
             delete window.moneyTagSeed;
         };
-    }, [client]);
+    }, [client, router]);
     return <p>Local scenario setup for the MoneyTag CLI.</p>;
 }

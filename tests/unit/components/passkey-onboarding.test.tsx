@@ -9,12 +9,13 @@ const hooks = vi.hoisted(() => ({
     generateNew: vi.fn(),
     registerIdentity: vi.fn(),
     registerPasskey: vi.fn(),
-    lock: vi.fn(),
+    clear: vi.fn(),
     unlockWithPasskey: vi.fn(),
     replace: vi.fn(),
     status: "locked"
 }));
 
+vi.mock("@tanstack/react-query", () => ({ useQueryClient: () => hooks }));
 vi.mock("next/navigation", () => ({ useRouter: () => hooks }));
 vi.mock("@/hooks", () => ({ useIsHydrated: () => true, useIdentity: () => hooks }));
 vi.mock("@/hooks/use-passkey", () => ({
@@ -105,7 +106,8 @@ it("keeps both creation options disabled before and after the passkey ceremony",
     expect(hooks.generateNew).toHaveBeenCalledOnce();
     expect(hooks.registerPasskey).toHaveBeenCalledOnce();
     expect(hooks.registerIdentity).toHaveBeenCalledOnce();
-    expect(assign).toHaveBeenCalledWith("/settings");
+    expect(hooks.replace).toHaveBeenCalledExactlyOnceWith("/settings");
+    expect(assign).not.toHaveBeenCalled();
     expect(screen.queryByTestId("passkey-backup-phrase")).toBeNull();
     expect(screen.getByRole("status")).toBeVisible();
 });
@@ -133,7 +135,7 @@ it("shows the form when the tab has no active session", () => {
     expect(hooks.replace).not.toHaveBeenCalled();
 });
 
-it("clears the previous identity before passkey unlock and navigates once without a reload", async () => {
+it("clears cached data after passkey unlock and navigates once without a reload", async () => {
     const unlock = Promise.withResolvers<void>();
     hooks.unlockWithPasskey.mockReturnValue(unlock.promise);
     const assign = trackNavigation();
@@ -143,7 +145,7 @@ it("clears the previous identity before passkey unlock and navigates once withou
     view.rerender(<UnlockPage />);
     expect(hooks.replace).not.toHaveBeenCalled();
     await act(async () => unlock.resolve());
-    expect(hooks.lock).toHaveBeenCalledBefore(hooks.unlockWithPasskey);
+    expect(hooks.clear).toHaveBeenCalledBefore(hooks.replace);
     expect(hooks.replace).toHaveBeenCalledExactlyOnceWith("/transactions");
     expect(assign).not.toHaveBeenCalled();
     expect(screen.getByTestId("passkey-unlock-button")).toBeDisabled();
@@ -203,6 +205,7 @@ it("registers the original phrase-only identity once after an exact normalized m
         fireEvent.click(submit);
         expect(screen.getByRole("alert")).toBeVisible();
         expect(hooks.registerIdentity).not.toHaveBeenCalled();
+        expect(hooks.replace).not.toHaveBeenCalled();
         expect(assign).not.toHaveBeenCalled();
     }
     fireEvent.change(field, {
@@ -220,5 +223,6 @@ it("registers the original phrase-only identity once after an exact normalized m
     expect(screen.getByTestId("verify-phrase-back")).toBeDisabled();
     expect(assign).not.toHaveBeenCalled();
     await act(async () => registration.resolve());
-    expect(assign).toHaveBeenCalledWith("/settings");
+    expect(hooks.replace).toHaveBeenCalledExactlyOnceWith("/settings");
+    expect(assign).not.toHaveBeenCalled();
 });

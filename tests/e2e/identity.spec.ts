@@ -8,6 +8,7 @@
 import { expect, type Page, test } from "@playwright/test";
 
 import {
+    confirmRecoveryPhrase,
     awaitVaultPersistence,
     createNewIdentity,
     readActiveVaultId,

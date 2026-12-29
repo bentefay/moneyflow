@@ -17,9 +17,9 @@ import uuid
 
 ROOT = Path(__file__).resolve().parents[2]
 CONTAINER = "supabase_db_moneyflow"
-PRE_SQUASH_REVISION = "655df49281dd61e0cb2d3679b5e76c38b71ee125"
+PRE_SQUASH_REVISION = "0cc913a23049d52b6dfcd2f60b5b965b5ea193b9"
 BASELINE = ROOT / "supabase/migrations/20261229123055_initial_schema.sql"
-HISTORICAL_REVISION = "df3f1fd2c5737c2a06b36978bc1913bdeccef30c"
+HISTORICAL_REVISION = "1c1f2e9ddedd50348defe5db0f2f5c83ea87d60c"
 HISTORICAL_MIGRATIONS = (
     "005_vault_ops.sql",
     "006_rls_hardening.sql",

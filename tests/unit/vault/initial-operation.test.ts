@@ -25,7 +25,10 @@ it.each([false, true])(
         if (fail) saveSnapshot.mockRejectedValue(new Error("Unavailable cache"));
         else saveSnapshot.mockResolvedValue({ snapshotId: crypto.randomUUID() });
         const result = await ensureDefaultVault({
-            api: { listVaults: async () => ({ vaults: [] }), createVault, saveSnapshot }
+            api: { listVaults: async () => ({ vaults: [] }), createVault, saveSnapshot },
+            initialize(state) {
+                state.preferences.name = "Seeded scenario";
+            }
         });
         expect(createVault).toHaveBeenCalledOnce();
         expect(result.vaultId).toBe(vaultId);
@@ -41,6 +44,7 @@ it.each([false, true])(
             Array.from(replay.version().toJSON(), ([peerId, end]) => ({ peerId, start: 0, end }))
         );
         expect(replay.toJSON()).toMatchObject({
+            preferences: { name: "Seeded scenario" },
             accounts: { [DEFAULT_ACCOUNT_ID]: { name: "Default" } },
             people: { [DEFAULT_PERSON_ID]: { linkedUserId: owner.pubkeyHash } }
         });

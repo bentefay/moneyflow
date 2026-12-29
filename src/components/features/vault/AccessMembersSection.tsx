@@ -210,6 +210,7 @@ export function AccessMembersSection({ className }: AccessMembersSectionProps) {
                                         <Button
                                             variant="ghost"
                                             size="sm"
+                                            className="size-[44px]"
                                             disabled={removing || !vaultKey || !keyVersion}
                                             onClick={() => {
                                                 setRemovalError(null);

@@ -1013,6 +1013,8 @@ import {
     setTransactionAllocation as setAllocation,
     type SwapDuplicateInput,
     swapDuplicate as swapDup,
+    type DuplicateGroup,
+    resolveDuplicateGroups,
     type TransactionLocation,
     type UnnestDuplicateInput,
     type UpdateTransactionInput,

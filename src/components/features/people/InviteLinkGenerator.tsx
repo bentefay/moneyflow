@@ -261,7 +261,7 @@ export function InviteLinkGenerator({
                 <Button
                     onClick={handleGenerate}
                     disabled={isGenerating || (role === "owner" && !confirmOwner)}
-                    className="w-full sm:w-auto"
+                    className="min-h-[44px] w-full sm:w-auto"
                     data-testid="generate-invite-button"
                 >
                     {isGenerating ? (

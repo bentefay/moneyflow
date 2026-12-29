@@ -6,6 +6,37 @@
 
 import { expect, type Page } from "@playwright/test";
 
+import { computePubkeyHash } from "@/lib/crypto/identity";
+import { base64ToPublicKey, initCrypto } from "@/lib/crypto/keypair";
+
+// Observe only the public signing header of the current document. A delegated
+// request has a temporary signer and is never proof of the permanent identity.
+const publicKeys = new WeakMap<Page, string>();
+
+export async function readSessionPubkeyHash(page: Page): Promise<string> {
+    await expect.poll(() => publicKeys.has(page)).toBe(true);
+    const publicKey = publicKeys.get(page);
+    if (!publicKey) throw new Error("No identity-signed request");
+    await initCrypto();
+    return computePubkeyHash(base64ToPublicKey(publicKey));
+}
+
+export function observeIdentityRequests(page: Page): void {
+    page.on("request", (request) => {
+        if (request.isNavigationRequest() && request.frame() === page.mainFrame()) {
+            publicKeys.delete(page);
+        }
+        const headers = request.headers();
+        if (
+            request.url().includes("/api/trpc/") &&
+            headers["x-pubkey"] &&
+            !headers["x-delegation-id"]
+        ) {
+            publicKeys.set(page, headers["x-pubkey"]);
+        }
+    });
+}
+
 // Only the test runner retains the generated synthetic phrase, never storage in the browser.
 // Each new document unlocks through the same signed flow as a returning user.
 const fixturePhrases = new WeakMap<Page, string>();

@@ -196,15 +196,16 @@ test("activity is shared between tabs and inactivity locks both", async ({ page,
     await expect(other.getByRole("button", { name: "Unlock again" })).toBeVisible();
     expect(await activity()).toBe(initial);
 
-    // Advance both tabs' clocks past the original deadline, keeping the second tab active.
-    // The request signatures stay within their normal window during the first advance.
-    await page.clock.setFixedTime(new Date(initial + 240000));
+    // Record a real interaction before advancing either clock. A future timestamp
+    // from a tab whose clock advances first would correctly trigger a protective lock.
+    await expect.poll(() => other.evaluate(() => Date.now())).toBeGreaterThan(initial + 1000);
     await other.keyboard.press("Tab");
-    await expect.poll(activity).toBeGreaterThan(initial);
-    await page.clock.setFixedTime(new Date(initial + 301000));
+    await expect.poll(activity).toBeGreaterThan(initial + 1000);
+    const updated = await activity();
+    await page.clock.setFixedTime(new Date(initial + 300000));
     await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
     await expect(durationSelector(page)).toHaveValue("720");
-    await page.clock.setFixedTime(new Date(initial + 541000));
+    await page.clock.setFixedTime(new Date(updated + 300000));
     for (const tab of [page, other]) {
         await tab.waitForURL((url) => url.pathname === "/unlock");
         expect(await storedSession(tab)).toEqual({

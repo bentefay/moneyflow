@@ -2588,6 +2588,9 @@ test.describe("Transactions", () => {
                 await dateCell.focus();
                 await dateCell.press("Enter");
                 await expect(dateInput).toBeFocused();
+                // The year dropdown ends in December of the current year. Leave room
+                // for the typed step and the calendar step even on December 30 and 31.
+                await dateInput.fill("6/15/2025");
                 const original = await dateInput.inputValue();
 
                 await page.keyboard.press("ControlOrMeta+ArrowUp");
