@@ -70,7 +70,7 @@ const features = [
     {
         name: "Encrypted on your device",
         description:
-            "Your transactions are encrypted in your browser before they are stored. The server keeps blobs it has no key for, so nobody there can read what you spent.",
+            "Your browser encrypts transactions before syncing them. The server stores encrypted changes without seeing the amounts or tags.",
         icon: Lock,
         color: "text-green-600 dark:text-green-400",
         bgColor: "bg-green-100 dark:bg-green-900/30"

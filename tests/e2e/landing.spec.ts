@@ -124,6 +124,47 @@ test.describe("Public landing page", () => {
         expect(overflows).toBe(false);
     });
 
+    test("explores the household balance and encryption on a narrow phone", async ({ page }) => {
+        await page.setViewportSize({ width: 320, height: 750 });
+        await page.goto("/");
+        await test.step("pause and resume the household preview", async () => {
+            await page.getByRole("button", { name: "Pause household preview" }).click();
+            await page.getByRole("button", { name: "Play household preview" }).click();
+        });
+        await test.step("respect reduced motion", async () => {
+            await page.emulateMedia({ reducedMotion: "reduce" });
+            await expect(
+                page.getByRole("button", { name: "Play household preview" })
+            ).toBeVisible();
+        });
+        await test.step("open the balance breakdown with the keyboard", async () => {
+            const balance = page.locator("summary").filter({ hasText: "Sam owes Alex" });
+            await expect(balance).toContainText("$39.00");
+            await balance.press("Enter");
+            await expect(page.locator("details[open]")).toContainText("$93");
+        });
+        await test.step("follow each path without horizontal scrolling", async () => {
+            const diagram = page.locator("#security figure");
+            for (const [name, algorithm] of [
+                ["Live", "XChaCha20"],
+                ["Unlock", "WebAuthn"],
+                ["Share", "X25519"],
+                ["Sync", "Ed25519"]
+            ] as const) {
+                const button = diagram.getByRole("button", { name });
+                await button.click();
+                await expect(button).toHaveAttribute("aria-pressed", "true");
+                await expect(diagram).toContainText(algorithm);
+                await expect(diagram.getByRole("listitem")).toHaveCount(3);
+                for (const figure of await page.locator("main figure").all()) {
+                    expect(await figure.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(
+                        true
+                    );
+                }
+            }
+        });
+    });
+
     test("exposes no dead placeholder links", async ({ page }) => {
         await page.setViewportSize(DESKTOP);
         await page.goto("/");
