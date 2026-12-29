@@ -117,3 +117,13 @@ it("keeps identical purchases within one statement and follows the template for 
     expect(importRows(0).flatMap((tx) => tx.suspectedDuplicates)).toHaveLength(0);
     expect(importRows(10).flatMap((tx) => tx.suspectedDuplicates)).toHaveLength(2);
 });
+
+it("selects the default account without an OFX account action for paste and CSV", () => {
+    const { mirror, session } = setup();
+    const { accounts } = pasteDefaults(mirror.getState(), session.rawRows);
+    const csv = createImportSession("Date,Amount\n2026-07-25,12.00", "statement.csv", accounts, []);
+    for (const input of [session, csv]) {
+        expect(input.selectedAccountId).toBe(DEFAULT_ACCOUNT.id);
+        expect(input.accountAction).toBeNull();
+    }
+});

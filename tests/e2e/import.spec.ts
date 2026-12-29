@@ -2153,6 +2153,9 @@ for (const source of ["CSV", "paste"]) {
         const third = page.getByLabel(/^Map column 3:/);
         await expect(third).toHaveValue("debit");
         await expect(page.getByLabel(/^Map column 4:/)).toHaveValue("credit");
+        await page.getByRole("tab", { name: /Account/i }).click();
+        await expect(page.locator("#account-select")).toContainText("Default");
+        await expect(page.getByText(/No account ID found/i)).toHaveCount(0);
         await page.getByRole("tab", { name: /Columns/ }).click();
         await expect(page.getByText("All required fields mapped")).toBeVisible();
         const confirm = page.getByRole("button", { name: /Import 2 Transactions/ });

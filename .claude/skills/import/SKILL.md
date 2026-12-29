@@ -48,6 +48,7 @@ large files.
 
 - Grid paste and Imports → Paste share CSV session creation, preview and the virtualized
   `ImportTable`. Keep the clipboard rows in the vault-scoped, in-memory transfer only.
+- Only OFX sessions emit account-matching actions. CSV and paste use the selected account directly.
 - Resolve the paste template from the encrypted vault preference independently of file recency.
   Validate the layout and account before immediate import.
 - Replace a paste only through `commitPaste`. Check the batch fingerprint inside the vault action,

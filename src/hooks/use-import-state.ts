@@ -641,11 +641,7 @@ export function createImportSession(
             }
         }
     } else {
-        // CSV files - default to first account
-        if (activeAccounts.length > 0) {
-            selectedAccountId = activeAccounts[0].id;
-            accountAction = { type: "default-selected" };
-        }
+        selectedAccountId = activeAccounts[0]?.id ?? null;
     }
 
     // Create session
