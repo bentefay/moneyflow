@@ -50,7 +50,7 @@ describe("SeedPhraseDisplay canonical credential field", () => {
         );
 
         expect(identifiers).toHaveLength(1);
-        expect(identifiers[0].value).toBeTruthy();
+        expect(identifiers[0].value).toBe("MoneyTag recovery phrase");
         expect(identifiers[0].value).not.toContain("abandon");
     });
 

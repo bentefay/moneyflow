@@ -11,7 +11,7 @@ import { Footer, Header } from "@/components/features/landing";
 
 // Overrides the root layout's expense-tracking description, which does not describe this product.
 export const metadata: Metadata = {
-    title: "MoneyFlow — categorise and allocate shared transactions",
+    title: "MoneyTag — categorise and allocate shared transactions",
     description:
         "Import CSV and OFX statements, sort transactions with nested tags, and split them across the people who shared the cost. Encrypted in your browser. Not a budgeting app."
 };

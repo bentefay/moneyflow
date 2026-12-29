@@ -133,7 +133,7 @@ export async function getDB(): Promise<IDBPDatabase<VaultDBSchema>> {
                 }
             },
             blocked() {
-                console.warn("IndexedDB open is blocked by another MoneyFlow tab");
+                console.warn("IndexedDB open is blocked by another MoneyTag tab");
             },
             blocking() {
                 // Let another tab upgrade or delete the cache instead of leaving its request

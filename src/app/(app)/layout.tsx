@@ -245,7 +245,7 @@ function AppLayoutContent({
             <header className="bg-card flex h-14 items-center justify-between border-b px-4 md:hidden">
                 {/* Logo */}
                 <Link href="/transactions" className="text-lg font-semibold">
-                    MoneyFlow
+                    MoneyTag
                 </Link>
 
                 {/* Right side: Presence + Menu */}
@@ -269,7 +269,7 @@ function AppLayoutContent({
             <Sheet open={isMobileMenuOpen} onOpenChange={setIsMobileMenuOpen}>
                 <SheetContent side="left" className="flex w-80 flex-col p-0">
                     <SheetHeader className="border-b p-4">
-                        <SheetTitle className="text-left">MoneyFlow</SheetTitle>
+                        <SheetTitle className="text-left">MoneyTag</SheetTitle>
                     </SheetHeader>
 
                     {/* Vault Selector & Status */}
@@ -304,7 +304,7 @@ function AppLayoutContent({
                             href="/transactions"
                             className="min-w-0 overflow-hidden text-lg font-semibold whitespace-nowrap"
                         >
-                            MoneyFlow
+                            MoneyTag
                         </Link>
                     )}
                     {!isCollapsed && <UndoControls className="ml-auto" />}

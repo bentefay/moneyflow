@@ -1,5 +1,5 @@
 /**
- * Base TypeScript types and Zod schemas for MoneyFlow.
+ * Base TypeScript types and Zod schemas for MoneyTag.
  *
  * This file contains shared types that are used across the application.
  * Domain-specific types live closer to their usage (e.g., CRDT schema, API schemas).

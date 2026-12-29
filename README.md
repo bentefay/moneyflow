@@ -1,4 +1,4 @@
-# MoneyFlow
+# MoneyTag
 
 A client-side encrypted, real-time collaborative household expense tracker. All financial data is
 encrypted on your device before storage—the server never sees your plaintext data.
@@ -35,10 +35,13 @@ the repo. Bun installs packages through safe-chain and only accepts versions at 
 
 ### Development Setup
 
+New checkouts use the `moneytag` directory. Existing checkout paths and local Supabase container
+names can remain unchanged; the commands below retain the configured `moneyflow` container name.
+
 ```bash
 # Clone repository
-git clone https://github.com/your-org/moneyflow.git
-cd moneyflow
+git clone https://github.com/bentefay/moneytag.git
+cd moneytag
 
 # Load the dev shell, which puts `run` on PATH
 direnv allow
@@ -192,7 +195,7 @@ run deps outdated          # Updates old enough to pass the minimum release age
 
 ## 🔐 Security Architecture
 
-MoneyFlow implements a **zero-knowledge architecture**:
+MoneyTag implements a **zero-knowledge architecture**:
 
 1. **Identity**: Users generate a BIP39 12-word seed phrase that derives their Ed25519 keypair
 2. **Authentication**: API requests are signed with Ed25519—no passwords, no sessions on server

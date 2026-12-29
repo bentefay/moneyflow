@@ -167,7 +167,7 @@ beforeEach(() => {
     });
 
     mocks.generateRegistrationOptions.mockResolvedValue({
-        rp: { id: "localhost", name: "MoneyFlow" },
+        rp: { id: "localhost", name: "MoneyTag" },
         user: { id: "dXNlcg", name: "u", displayName: "u" },
         challenge: "Y2hhbGxlbmdlLWJ5dGVz",
         pubKeyCredParams: []
@@ -245,6 +245,8 @@ describe("registration is protected", () => {
         await passkeyRouter.createCaller(createContext(true)).startRegistration({});
 
         const options = mocks.generateRegistrationOptions.mock.calls[0][0];
+        expect(options.rpName).toBe("MoneyTag");
+        expect(options.userName).toBe("MoneyTag");
         expect(options.extensions).toMatchObject({ prf: {} });
         expect(options.authenticatorSelection).toMatchObject({
             residentKey: "required",

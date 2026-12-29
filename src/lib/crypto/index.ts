@@ -1,7 +1,7 @@
 /**
  * Crypto Module
  *
- * Client-side cryptography for MoneyFlow:
+ * Client-side cryptography for MoneyTag:
  * - BIP39 seed phrase generation
  * - Ed25519/X25519 keypair derivation
  * - XSalsa20-Poly1305 encryption via crypto_secretbox

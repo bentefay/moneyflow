@@ -38,7 +38,7 @@ export function Footer() {
                                 <span className="text-sm font-bold text-white">M</span>
                             </div>
                             <span className="text-lg font-semibold text-zinc-900 dark:text-white">
-                                MoneyFlow
+                                MoneyTag
                             </span>
                         </Link>
                         <p className="max-w-sm text-sm leading-6 text-zinc-600 dark:text-zinc-400">
@@ -89,7 +89,7 @@ export function Footer() {
                 {/* Copyright */}
                 <div className="mt-12 border-t border-zinc-200 pt-8 dark:border-zinc-800">
                     <p className="text-center text-xs text-zinc-600 dark:text-zinc-400">
-                        &copy; {copyrightYear} MoneyFlow
+                        &copy; {copyrightYear} MoneyTag
                     </p>
                 </div>
             </div>

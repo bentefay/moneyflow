@@ -42,7 +42,7 @@ import {
 } from "../schemas/passkey";
 import { protectedProcedure, publicProcedure, router } from "../trpc";
 
-const RP_NAME = "MoneyFlow";
+const RP_NAME = "MoneyTag";
 const CHALLENGE_TTL_SECONDS = 300;
 
 /**

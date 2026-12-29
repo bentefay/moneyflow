@@ -1,7 +1,7 @@
 # Production infrastructure
 
 Run infrastructure commands through `run infra`; do not log in to Pulumi or 1Password manually. The
-wrapper prompts for a MoneyFlow-vault service-account token and resolves the provider credentials.
+wrapper prompts for a MoneyTag-vault service-account token and resolves the provider credentials.
 Ordinary infrastructure commands need read access to that vault. Announce the command and token
 dialog before invoking it. Review a preview before applying production changes.
 
@@ -21,12 +21,12 @@ and wrapped as a Pulumi secret. Provider tokens and the database password stay o
 Browser-facing configuration and the canonical app origin use Vercel's Config classification. All
 five variables target Production only.
 
-The canonical production origin is `https://moneyflowvault.vercel.app`. Pulumi sets
+The desired canonical production origin is `https://moneytag.me`. Pulumi sets
 `NEXT_PUBLIC_APP_ORIGIN` to this exact origin; passkey verification derives its trusted RP ID from
 that configuration, never request headers. A production rebuild is required after changing it.
-Passkeys created for the previous `moneyflow-bens-projects-6a7cb393.vercel.app` hostname cannot
-transparently migrate: users must recover with their seed phrase and register a passkey on the
-canonical hostname.
+Passkeys created for previous `moneyflowvault.vercel.app` or
+`moneyflow-bens-projects-6a7cb393.vercel.app` hostnames cannot transparently migrate: users must
+recover with their seed phrase and register a passkey on the canonical hostname.
 
 ## Manual GitHub integration setup — 2026-12-28
 
@@ -96,3 +96,32 @@ resource diff as proof that the application or migrations are deployed.
 
 `run check` includes app, CLI and infrastructure type checking, lint, formatting, and the existing
 unit, CLI and browser suites. A live Pulumi preview remains necessary to validate provider behavior.
+
+## MoneyTag production configuration
+
+The public domain is `moneytag.me`; DNS and valid HTTPS are available. Both the apex and `www`
+attachments have been imported into Pulumi. The desired `www` redirect points to the apex with
+HTTP308. The final origin and redirect configuration require a reviewed Pulumi apply, followed by a
+fresh production build; do not infer deployed application readiness from domain attachment alone.
+Existing protected previous-domain attachments remain separate resources.
+
+The desired application origin and repository homepage are `https://moneytag.me`. This determines
+the WebAuthn relying-party ID. Existing passkeys and browser storage remain bound to their original
+hostname; recovery is required on the new hostname. Check actual registration and unlock after
+release.
+
+The repository is `bentefay/moneytag`, stable GitHub ID `140139877`, with production branch `main`.
+Vercel and Supabase display names are configured as `moneytag`; their stable project IDs and Pulumi
+logical identities remain unchanged. Refresh before applying; stop and review any proposed
+repository or ruleset replacement/deletion rather than recreating them.
+
+The 1Password vault is `MoneyTag`. Its six infrastructure item titles have the `MoneyTag ` prefix,
+and its four stored token-name labels are `moneytag-pulumi`. Credential/password values were
+preserved. Secret references use the renamed vault and items. The Supabase item's creation
+instructions list specific project permission levels for the current provider and maintenance
+commands.
+
+Vercel DNS-record inventory and registrant-verification endpoints returned403. Domain ownership,
+project attachments and DNS configuration metadata were readable. Do not infer broader DNS write
+access or modify unknown records. `inspect-domains` emits only allowlisted metadata; a nonnull
+pagination cursor means the DNS inventory is incomplete.

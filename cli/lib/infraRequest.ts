@@ -2,7 +2,6 @@ import { randomUUID } from "node:crypto";
 
 import { z } from "zod";
 
-import { repoRoot } from "./paths";
 import type { SecretPrompt, SecretPromptResult } from "./secretPrompt";
 import { askForSecret } from "./secretPrompt";
 
@@ -49,8 +48,11 @@ const displayedCommands = new Set([
     "stack",
     "inspect-production",
     "inspect-release",
+    "inspect-domains",
+    "inspect-vault-metadata",
     "release-pr",
     "release-origin-pr",
+    "release-moneythread-pr",
     "inspect-migrations",
     "reset-migrations",
     "annotate-secrets"
@@ -66,7 +68,7 @@ export const summarizeInfrastructureCommand = (args: readonly string[]): string 
     const tokens = args.slice(1).map((argument, index) => {
         const previous = args[index];
         if (
-            ["release-pr", "release-origin-pr"].includes(command) &&
+            ["release-pr", "release-origin-pr", "release-moneythread-pr"].includes(command) &&
             index === 0 &&
             /^[a-f0-9]{40}$/.test(argument)
         )
@@ -84,10 +86,16 @@ export const summarizeInfrastructureCommand = (args: readonly string[]): string 
 
 const commandEffect = (args: readonly string[]): string => {
     switch (args[0]) {
+        case "release-moneythread-pr":
+            return "Create or update the fixed MoneyThread release branch PR, mark ready and merge the reviewed SHA into main; this may deploy production.";
         case "release-origin-pr":
             return "Create or update the fixed origin-fix branch PR, mark ready and merge the reviewed SHA into main; this may deploy production.";
         case "release-pr":
             return "Update PR77, mark it ready, and merge its reviewed commit into main; this may trigger production deployment.";
+        case "inspect-vault-metadata":
+            return "Read sanitized metadata for all active MoneyTag vault items; exclude credentials; no writes or provider access.";
+        case "inspect-domains":
+            return "Read MoneyTag domain ownership, DNS configuration and project attachment; no production changes.";
         case "inspect-release":
             return "Read Vercel production deployment metadata and Supabase migration history; no production changes.";
         case "inspect-production":
@@ -97,7 +105,9 @@ const commandEffect = (args: readonly string[]): string => {
         case "reset-migrations":
             return "Discard production application database contents and apply baseline001 without seed data; retain the Supabase project.";
         case "annotate-secrets":
-            return "Append access/usage notes to six MoneyFlow 1Password items; no production changes.";
+            if (args.length === 2 && args[1] === "supabase")
+                return "Update only MoneyTag Supabase token-creation notes; preserve credentials and all other fields.";
+            return "Update six item titles and audited notes plus four nonsecret token-name labels; preserve credentials.";
         case "preview":
             return "Preview infrastructure changes; no production changes are applied.";
         case "import":
@@ -140,22 +150,13 @@ export const createInfrastructureRequest = (
 };
 
 export const infrastructureRequestPrompt = (request: InfrastructureRequest): SecretPrompt => ({
-    title: `MoneyFlow infrastructure | ${request.metadata.requestId}`,
+    title: `MoneyTag Infrastructure - ${request.vaultAccess === "read" ? "Read" : "Write"} Access Request`,
     text: [
-        `Request ID: ${request.metadata.requestId}`,
-        `Requester: ${request.metadata.requester}`,
-        "Requester is caller-supplied, not authenticated. Match this ID with the chat or terminal request.",
-        "",
-        `Why: ${request.metadata.reason}`,
-        `Command: ${request.command}`,
-        `Effect: ${request.effect}`,
-        `1Password: ${request.vaultAccess === "read" ? "Read six credentials from the MoneyFlow vault." : "Write notes on six MoneyFlow items; preserve secret values."}`,
-        `Checkout: ${repoRoot}`,
-        `Process: ${process.pid}`,
-        "",
-        `Paste the MoneyFlow service-account token with ${request.vaultAccess === "read" ? "read" : "write"} access.`,
-        "Cancel if the ID or purpose does not match your request."
-    ].join("\n")
+        `WHY: ${request.metadata.reason}`,
+        `WHAT: ${request.effect}`,
+        `WHO: ${request.metadata.requester} · Request ID: ${request.metadata.requestId}`,
+        `TOKEN: 1Password MoneyTag service-account token with ${request.vaultAccess === "read" ? "read" : "write"} access.`
+    ].join("\n\n")
 });
 
 export const obtainInfrastructureToken = async (

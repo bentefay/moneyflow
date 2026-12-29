@@ -4,7 +4,8 @@ export const production = {
     supabaseProjectRef: "jyzsetsvvhawrbmhzyas",
     vercelTeamId: "team_sgHoGdkKolBj895q2ySsmTsA",
     vercelProjectId: "prj_RZ24F3VbUqOvHQBjGoG4nmF7dh2Z",
-    appOrigin: "https://moneyflowvault.vercel.app"
+    publicDomain: "moneytag.me",
+    appOrigin: "https://moneytag.me"
 } as const;
 
 /** Never include response bodies in failures: management APIs can return credentials. */

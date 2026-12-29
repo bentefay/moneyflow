@@ -54,9 +54,9 @@ const supabaseProvider = new supabase.Provider("supabase", {
 export const repository = new github.Repository(
     "moneyflow",
     {
-        name: "moneyflow",
+        name: "moneytag",
         description: "A web app to help you understand where your money is going.",
-        homepageUrl: "https://moneyflow.azurewebsites.net",
+        homepageUrl: "https://moneytag.me",
         visibility: "public",
         defaultBranch: "main",
         allowForking: true,
@@ -74,11 +74,11 @@ export const repository = new github.Repository(
 export const vercelProject = new vercel.Project(
     "moneyflow",
     {
-        name: "moneyflow",
+        name: "moneytag",
         teamId: production.vercelTeamId,
         framework: "nextjs",
         nodeVersion: "24.x",
-        gitRepository: { type: "github", repo: "bentefay/moneyflow", productionBranch: "main" },
+        gitRepository: { type: "github", repo: "bentefay/moneytag", productionBranch: "main" },
         gitForkProtection: true,
         autoAssignCustomDomains: true,
         automaticallyExposeSystemEnvironmentVariables: true,
@@ -92,10 +92,58 @@ export const vercelProject = new vercel.Project(
     { provider: vercelProvider, protect: true }
 );
 
+// Preserve existing protected attachments while the new domain is provisioned.
+const previousPublicDomain = new vercel.ProjectDomain(
+    "moneythread-apex",
+    {
+        domain: "moneythread.me",
+        projectId: vercelProject.id,
+        teamId: production.vercelTeamId,
+        waitForReady: false
+    },
+    { provider: vercelProvider, protect: true }
+);
+new vercel.ProjectDomain(
+    "moneythread-www",
+    {
+        domain: "www.moneythread.me",
+        projectId: vercelProject.id,
+        teamId: production.vercelTeamId,
+        redirect: previousPublicDomain.domain,
+        redirectStatusCode: 308,
+        waitForReady: false
+    },
+    { provider: vercelProvider, protect: true }
+);
+
+// Attach before switching the canonical origin; DNS/TLS readiness is verified separately.
+const publicDomain = new vercel.ProjectDomain(
+    "moneytag-apex",
+    {
+        domain: production.publicDomain,
+        projectId: vercelProject.id,
+        teamId: production.vercelTeamId,
+        waitForReady: false
+    },
+    { provider: vercelProvider, protect: true }
+);
+new vercel.ProjectDomain(
+    "moneytag-www",
+    {
+        domain: `www.${production.publicDomain}`,
+        projectId: vercelProject.id,
+        teamId: production.vercelTeamId,
+        redirect: publicDomain.domain,
+        redirectStatusCode: 308,
+        waitForReady: false
+    },
+    { provider: vercelProvider, protect: true }
+);
+
 export const supabaseProject = new supabase.Project(
     "moneyflow",
     {
-        name: "moneyflow",
+        name: "moneytag",
         organizationId: "ivarzkjjdqmqxukfyakl",
         region: "ap-southeast-2",
         legacyApiKeysEnabled: true,

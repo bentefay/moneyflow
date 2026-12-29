@@ -1,7 +1,7 @@
 /**
  * Marketing Landing Page
  *
- * The main landing page for MoneyFlow, showcasing features,
+ * The main landing page for MoneyTag, showcasing features,
  * security, and encouraging visitors to get started.
  */
 

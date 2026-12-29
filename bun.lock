@@ -3,7 +3,7 @@
   "configVersion": 1,
   "workspaces": {
     "": {
-      "name": "moneyflow",
+      "name": "moneytag",
       "dependencies": {
         "@f-o-t/ofx": "2.4.6",
         "@noble/hashes": "2.5.1",

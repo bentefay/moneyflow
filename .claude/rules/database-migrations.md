@@ -14,9 +14,9 @@ paths:
   publication ownership even when the exporter assumes them. Keep manual transitions in migrations.
 - `001_initial_schema.sql` consolidates the unreleased 005–011 history. Future released schema
   changes belong in new migrations; do not rewrite an applied baseline.
-- A public-schema dump alone is incomplete: preserve MoneyFlow's policies on `realtime.messages`,
-  its grants and `supabase_realtime` publication membership. Preserve function ACLs, RLS flags,
-  default privileges, append-only triggers and the compatibility view as well.
+- A public-schema dump alone is incomplete: preserve MoneyTag's policies on `realtime.messages`, its
+  grants and `supabase_realtime` publication membership. Preserve function ACLs, RLS flags, default
+  privileges, append-only triggers and the compatibility view as well.
 - Supabase supplies permissive default privileges. Reset inherited application-object grants before
   applying the intended ACLs; merely emitting positive grants from a dump can retain unintended
   access on a fresh project.

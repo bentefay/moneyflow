@@ -1,5 +1,5 @@
 name: moneyflow
-description: GitHub, Vercel and Supabase configuration for MoneyFlow production
+description: GitHub, Vercel and Supabase configuration for MoneyTag production
 runtime: bun
 main: index.ts
 packages:

@@ -4,7 +4,7 @@ applyTo: "src/lib/crypto/**"
 
 # Cryptography Module Guidelines
 
-This module handles all cryptographic operations for MoneyFlow. Security is non-negotiable.
+This module handles all cryptographic operations for MoneyTag. Security is non-negotiable.
 
 ## Architecture Overview
 

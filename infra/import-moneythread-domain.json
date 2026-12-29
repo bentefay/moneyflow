@@ -1,0 +1,13 @@
+{
+    "nameTable": {
+        "vercel": "urn:pulumi:production::moneyflow::pulumi:providers:vercel::vercel"
+    },
+    "resources": [
+        {
+            "type": "vercel:index/projectDomain:ProjectDomain",
+            "name": "moneythread-apex",
+            "id": "team_sgHoGdkKolBj895q2ySsmTsA/prj_RZ24F3VbUqOvHQBjGoG4nmF7dh2Z/moneythread.me",
+            "provider": "vercel"
+        }
+    ]
+}

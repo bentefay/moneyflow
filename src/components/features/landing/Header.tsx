@@ -27,13 +27,13 @@ export function Header() {
                     {/* Logo */}
                     <div className="flex lg:flex-1">
                         <Link href="/" className="-m-1.5 p-1.5">
-                            <span className="sr-only">MoneyFlow</span>
+                            <span className="sr-only">MoneyTag</span>
                             <div className="flex items-center gap-2">
                                 <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-gradient-to-br from-violet-600 to-cyan-600">
                                     <span className="text-sm font-bold text-white">M</span>
                                 </div>
                                 <span className="text-lg font-semibold text-zinc-900 dark:text-white">
-                                    MoneyFlow
+                                    MoneyTag
                                 </span>
                             </div>
                         </Link>
@@ -85,13 +85,13 @@ export function Header() {
                     <div className="fixed inset-y-0 right-0 z-50 w-full overflow-y-auto bg-white px-6 py-6 sm:max-w-sm sm:ring-1 sm:ring-zinc-900/10 dark:bg-zinc-900 dark:sm:ring-zinc-800">
                         <div className="flex items-center justify-between">
                             <Link href="/" className="-m-1.5 p-1.5">
-                                <span className="sr-only">MoneyFlow</span>
+                                <span className="sr-only">MoneyTag</span>
                                 <div className="flex items-center gap-2">
                                     <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-gradient-to-br from-violet-600 to-cyan-600">
                                         <span className="text-sm font-bold text-white">M</span>
                                     </div>
                                     <span className="text-lg font-semibold text-zinc-900 dark:text-white">
-                                        MoneyFlow
+                                        MoneyTag
                                     </span>
                                 </div>
                             </Link>

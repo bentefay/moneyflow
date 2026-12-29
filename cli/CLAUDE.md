@@ -21,11 +21,14 @@ run db schema-export       # local export to a fresh temporary directory
 run db migration NAME      # strict pg-delta sync from history, no apply
 run db schema-check        # same sync in a temporary copy, fails on drift
 run deps outdated [--all]  # updates old enough to pass the minimum release age
-run infra <pulumi args>    # Pulumi with credentials from a MoneyFlow service-account token dialog
+run infra <pulumi args>    # Pulumi with credentials from a MoneyTag service-account token dialog
 run infra annotate-secrets # append access/usage notes to six 1Password items; requires write access
 run infra inspect-production # read-only Vercel metadata and Supabase migration history; hides values
+run infra release-moneythread-pr HEAD # authorized feat-moneythread-domain PR release; reviewed clean SHA
 run infra release-origin-pr HEAD # authorized canonical-origin fix branch PR create/update/ready/merge
 run infra release-pr HEAD # authorized PR77 update/ready/merge guarded by reviewed clean HEAD
+run infra inspect-vault-metadata # read-only sanitized metadata for all active MoneyTag vault items
+run infra inspect-domains # read-only moneytag.me ownership, routing records and project attachment
 run infra inspect-release # read-only Vercel production deployment SHA/status and migration history
 run infra inspect-migrations # read-only Supabase schema fingerprints and aggregate counts
 run infra reset-migrations # explicitly authorized destructive reset to reviewed001; no seeds
@@ -34,7 +37,7 @@ run infra reset-migrations # explicitly authorized destructive reset to reviewed
 `run` is on `PATH` through the flake's `shellHook`, which direnv loads. Outside the dev shell, call
 `cli/bin/run` directly.
 
-`infra annotate-secrets` always prompts for a write-enabled MoneyFlow service account. It preserves
+`infra annotate-secrets` always prompts for a write-enabled MoneyTag service account. It preserves
 existing notes, verifies other item fields after updating, and never logs item values. Ordinary
 Pulumi operations need only read access. Neither operation uses 1Password desktop-app approval.
 
@@ -52,11 +55,11 @@ command, for example:
 run infra --request-id prod-config-preview-01 --requester production_config --reason "Preview production configuration before applying it" preview --stack production --diff --non-interactive
 ```
 
-The CLI prints a request summary before requesting credentials. The dialog repeats its ID, caller
-label, purpose, command summary, effect, vault access, checkout and process ID. The requester is
-caller-supplied attribution, not authenticated identity. Command summaries omit arbitrary arguments
-that could contain secrets. Manual callers may omit the metadata; the CLI generates an ID and uses
-an explicit unspecified-caller label and operation-derived purpose.
+The CLI and dialog show the same compact summary: purpose first, operation effect, requester and
+matching request ID, then the required MoneyTag 1Password token access. The requester remains a
+caller-supplied label, not authenticated identity. Checkout paths, process IDs and command arguments
+are omitted from the dialog. Manual callers may omit metadata; the CLI generates an ID and uses an
+unspecified-caller label and operation-derived purpose.
 
 Agents must supply all three metadata options. A worker sends the coordinator its request ID,
 requester, exact command, plain-language purpose, credential scope and production impact. The
@@ -125,3 +128,12 @@ history001 plus application catalog/RLS/ACL/publication fingerprints before repo
 temporary001 prepends creation of extension namespaces removed by remote reset. Disable automatic
 production deployment before execution; every agent credential request still requires coordinator
 announcement and acknowledgement.
+
+`infra annotate-secrets` also updates the four audited nonsecret Text token-name labels from
+`moneyflow-pulumi` to `moneytag-pulumi`. This changes stored labels only, not provider token names
+or credentials. Exact legacy notes are corrected; unrelated notes and credential fields are
+retained.
+
+`run infra annotate-secrets supabase` updates only the existing MoneyTag Supabase creation/rotation
+instructions. It reads no other full items, does not generate a provider token, and preserves all
+credential and expiry fields. The instructions describe manual token generation and storage.

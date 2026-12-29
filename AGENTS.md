@@ -1,4 +1,4 @@
-# MoneyFlow Agent Instructions
+# MoneyTag Agent Instructions
 
 Follow `.claude/CLAUDE.md` and every applicable file under `.claude/rules/` and `.claude/skills/`.
 Those files are the repository's style, architecture, security, and testing authority.

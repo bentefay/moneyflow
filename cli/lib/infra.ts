@@ -21,7 +21,7 @@ const serviceAccountTokenVariable = "OP_SERVICE_ACCOUNT_TOKEN";
 
 /**
  * Credentials Pulumi must not inherit from the caller's shell: the service account token, which can
- * read the whole MoneyFlow vault, and anything that would override the values resolved here.
+ * read the whole MoneyTag vault, and anything that would override the values resolved here.
  */
 const inheritedCredentialVariables = [
     serviceAccountTokenVariable,
@@ -50,16 +50,24 @@ export const resolveInfraSecrets = async (request: InfrastructureRequest): Promi
     const answer = await obtainInfrastructureToken(request);
     if (answer.kind === "cancelled") return { kind: "stopped", reason: "the prompt was cancelled" };
     if (answer.kind === "failed") {
-        return { kind: "stopped", reason: `the token prompt failed: ${answer.reason}` };
+        const reason =
+            answer.reason === "the dialog timed out" || answer.reason === "nothing was entered"
+                ? answer.reason
+                : "dialog unavailable or unsuccessful; details withheld";
+        return { kind: "stopped", reason: `the token prompt failed: ${reason}` };
     }
 
+    const sdk = await import("@1password/sdk").catch(() => undefined);
+    if (sdk == null)
+        return { kind: "stopped", reason: "1Password SDK loading failed; details withheld" };
+    let phase = "client initialization";
     try {
-        const { createClient } = await import("@1password/sdk");
-        const client = await createClient({
+        const client = await sdk.createClient({
             auth: answer.secret,
             integrationName: "moneyflow-infra",
             integrationVersion: "1.0.0"
         });
+        phase = "secret resolution";
         const resolve = (reference: string): Promise<string> => client.secrets.resolve(reference);
         const [
             pulumiAccessToken,
@@ -88,10 +96,20 @@ export const resolveInfraSecrets = async (request: InfrastructureRequest): Promi
                 }
             }
         };
-    } catch {
+    } catch (error) {
+        // This SDK preserves only these three typed errors; all other codes become plain Error.
+        // Never infer permission/network failures by parsing messages that may contain secrets.
+        const category =
+            error instanceof sdk.AuthExpiredError
+                ? "authentication expired"
+                : error instanceof sdk.RateLimitExceededError
+                  ? "rate limit exceeded"
+                  : error instanceof sdk.DesktopSessionExpiredError
+                    ? "desktop session expired"
+                    : "unclassified SDK failure; authentication, access and network cause unavailable";
         return {
             kind: "stopped",
-            reason: "1Password could not resolve the infrastructure secrets"
+            reason: `1Password ${phase} failed: ${category}; details withheld`
         };
     }
 };
