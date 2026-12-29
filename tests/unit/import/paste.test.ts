@@ -87,3 +87,33 @@ it("preserves the original batch when a replacement fails validation", () => {
         batch.importId
     ]);
 });
+
+it("keeps identical purchases within one statement and follows the template for overlaps", () => {
+    const { mirror, session } = setup();
+    const rows = [...session.rawRows, session.rawRows[1]];
+    const { accounts } = pasteDefaults(mirror.getState(), rows);
+    function importRows(cutoffDays: number) {
+        const input = {
+            ...session,
+            fileId: crypto.randomUUID(),
+            rawRows: rows,
+            config: {
+                ...session.config,
+                oldTransactionFilter: { ...session.config.oldTransactionFilter, cutoffDays }
+            }
+        };
+        const preview = computeImportPreview(
+            input,
+            accounts,
+            "USD",
+            getAllTransactions(mirror.getState().transactions)
+        ).previewTransactions;
+        mirror.setState((state: VaultState) => {
+            commitPaste(state, { session: input, preview });
+        });
+        return getAllTransactions(mirror.getState().transactions);
+    }
+    expect(importRows(10)).toHaveLength(2);
+    expect(importRows(0).flatMap((tx) => tx.suspectedDuplicates)).toHaveLength(0);
+    expect(importRows(10).flatMap((tx) => tx.suspectedDuplicates)).toHaveLength(2);
+});

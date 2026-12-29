@@ -19,7 +19,7 @@ import { Button } from "@/components/ui/button";
 // Hooks and Types
 import { useImportState } from "@/hooks/use-import-state";
 import { useCommitPaste } from "@/lib/crdt/context";
-import { newPasteRows, type PendingPaste } from "@/lib/crdt/paste";
+import type { PendingPaste } from "@/lib/crdt/paste";
 import type { Account, ImportTemplate, Transaction } from "@/lib/crdt/schema";
 import type { ImportConfig, OFXAccountAction } from "@/lib/import/types";
 import { cn } from "@/lib/utils";
@@ -149,11 +149,7 @@ export function ImportPanel({
         : undefined;
     const accountCurrency = selectedAccount?.currency ?? defaultCurrency;
 
-    const total = summaryStats.validCount + summaryStats.duplicateCount;
-    const importCount =
-        paste && selectedAccount
-            ? newPasteRows(existingTransactions, previewTransactions, selectedAccount.id).length
-            : total;
+    const importCount = summaryStats.validCount + summaryStats.duplicateCount;
     const canImport =
         validPreview && importCount > 0 && !(paste?.replacement && summaryStats.errorCount > 0);
 
@@ -322,11 +318,6 @@ export function ImportPanel({
             {failure && (
                 <p role="alert" className="text-destructive">
                     {failure}
-                </p>
-            )}
-            {total > importCount && (
-                <p role="status" className="text-muted-foreground text-sm">
-                    Skipping {total - importCount} exact duplicate rows.
                 </p>
             )}
             {paste?.replacement && summaryStats.errorCount > 0 && (

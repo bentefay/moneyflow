@@ -8,7 +8,7 @@ import type { ImportSession, PreviewTransaction } from "@/lib/import/types";
 import { deleteDescriptionAliasedTransactionsByImport } from "./description-aliases";
 import { commitImportBatch } from "./import-commit";
 import { getActiveItems, iterateActivePublicTransactionRepresentations } from "./queries";
-import type { ImportTemplateInput, Transaction, VaultState } from "./schema";
+import type { ImportTemplateInput, VaultState } from "./schema";
 
 export interface PasteBatch {
     importId: string;
@@ -47,32 +47,6 @@ function signature(rows: string[][], template: ImportTemplateInput, currency: st
         duplicateDetection,
         oldTransactionFilter
     ]);
-}
-
-/** Suppress exact repeats, including duplicates within the pasted table. Fuzzy matches still
- * follow the CSV pipeline's suspected-duplicate handling. */
-export function newPasteRows(
-    existing: Iterable<Transaction>,
-    preview: PreviewTransaction[],
-    accountId: string,
-    replacing?: string
-) {
-    const seen = new Set<string>();
-    for (const row of existing) {
-        if (
-            row.accountId === accountId &&
-            !row.deletedAt &&
-            (!replacing || row.importId !== replacing)
-        )
-            seen.add(JSON.stringify([row.date, row.amount, row.description ?? ""]));
-    }
-    return preview.filter((row) => {
-        if (row.status !== "valid" && row.status !== "duplicate") return false;
-        const key = JSON.stringify([row.date, row.amount, row.description]);
-        if (seen.has(key)) return false;
-        seen.add(key);
-        return true;
-    });
 }
 
 function readSelection(value: string | undefined): unknown {
@@ -140,25 +114,25 @@ export function commitPaste(
         return {
             error: "This paste changed or was undone. Your transactions were left untouched."
         };
-    const importId = crypto.randomUUID();
+    // Replaying confirmation is different from two real purchases with the same values.
+    // Guard the session identity, leaving all row decisions to the shared CSV preview.
+    const importId = replacement ? crypto.randomUUID() : session.fileId;
+    if (state.imports[importId]) return { error: "This paste has already been imported." };
     const creationInstant = Temporal.Now.instant();
     if (replacement && preview.some((row) => row.status === "invalid"))
         return { error: "Correct invalid rows before replacing a paste." };
-    const transactions = newPasteRows(
-        iterateActivePublicTransactionRepresentations(state.transactions),
-        preview,
-        account.id,
-        replacement?.importId
-    ).map((tx) => ({
-        id: crypto.randomUUID(),
-        date: Temporal.PlainDate.from(tx.date),
-        amount: tx.amount,
-        description: tx.description,
-        duplicateOf: tx.duplicateOf,
-        importRowIndex: tx.rowIndex,
-        accountId: account.id,
-        statusId: status.id
-    }));
+    const transactions = preview
+        .filter((tx) => tx.status === "valid" || tx.status === "duplicate")
+        .map((tx) => ({
+            id: crypto.randomUUID(),
+            date: Temporal.PlainDate.from(tx.date),
+            amount: tx.amount,
+            description: tx.description,
+            duplicateOf: tx.duplicateOf,
+            importRowIndex: tx.rowIndex,
+            accountId: account.id,
+            statusId: status.id
+        }));
     if (!transactions.length) return { error: "No new transactions to import." };
     const { formatting, columnMappings, duplicateDetection, oldTransactionFilter } = session.config;
     const templateId = session.templateId ?? crypto.randomUUID();

@@ -2082,8 +2082,9 @@ test("grid paste remembers the template and replaces only the unchanged batch", 
     await page.getByRole("button", { name: "Cancel" }).click();
     await expectTransactionCellDisplay(third, "amount", "40.00");
     await paste("Second shop");
-    await expect(page.getByRole("button", { name: /Import 0 Transactions/ })).toBeDisabled();
-    await page.getByRole("button", { name: "Cancel" }).click();
+    await expect(second.getByTitle("Potential duplicate")).toBeVisible();
+    await page.getByRole("button", { name: "Undo", exact: true }).click();
+    await expect(second.getByTitle("Potential duplicate")).toHaveCount(0);
     await expect(second).toHaveCount(1);
     await pasteTable(target, "Date,Amount,Description\n2026-07-25,not-money,Invalid");
     await expect(page.getByRole("button", { name: /Import 0 Transactions/ })).toBeDisabled();

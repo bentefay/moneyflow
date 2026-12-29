@@ -456,7 +456,7 @@ export function createImportSession(
     clipboard?: ReturnType<typeof parseRawRows>
 ): ImportSession {
     const fileType = clipboard ? "csv" : detectFileType(content);
-    const fileId = generateSessionId();
+    const fileId = clipboard ? crypto.randomUUID() : generateSessionId();
 
     // Parse raw data
     let rawRows: string[][] = [];
