@@ -45,6 +45,7 @@ import { TRANSACTION_GRID_HEADER_CELL_CHROME } from "./cells/cell-chrome";
 import { CheckboxCell } from "./cells/CheckboxCell";
 import type { TransactionGridEditorCommitResult } from "./cells/editor-lifecycle";
 import type { DescriptionAliasEditOrigin } from "./cells/InlineEditableDescriptionAlias";
+import type { ResolveCopies } from "./DuplicateBadge";
 import {
     useTransactionGridControllerSnapshot,
     type TransactionGridEditorProjection,
@@ -190,8 +191,7 @@ export interface TransactionTableProps {
     ) => TransactionGridEditorCommitResult;
     /** Callback when a transaction should be deleted */
     onTransactionDelete?: (id: string) => void;
-    /** Callback when a duplicate is resolved (kept) */
-    onResolveDuplicate?: (id: string) => void;
+    onResolveDuplicate?: (id: string, ...args: Parameters<ResolveCopies>) => void;
     /** Additional CSS classes */
     className?: string;
 }
@@ -833,7 +833,9 @@ export function TransactionTable({
                         onTransactionDelete ? () => onTransactionDelete(transaction.id) : undefined
                     }
                     onResolveDuplicate={
-                        onResolveDuplicate ? () => onResolveDuplicate(transaction.id) : undefined
+                        onResolveDuplicate
+                            ? (action, ids) => onResolveDuplicate(transaction.id, action, ids)
+                            : undefined
                     }
                     onCheckboxChange={() => handleCheckboxChange(transaction.id)}
                     onCheckboxShiftClick={() => handleCheckboxShiftClick(transaction.id)}

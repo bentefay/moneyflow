@@ -52,7 +52,7 @@ import { InlineEditableStatus, type StatusOption } from "./cells/InlineEditableS
 import { InlineEditableTags, type TagOption } from "./cells/InlineEditableTags";
 import { PersonAllocationCell, PersonAllocationDisplay } from "./cells/PersonAllocationCell";
 import { TransactionGridCell } from "./cells/TransactionGridCell";
-import { DuplicateBadge } from "./DuplicateBadge";
+import { DuplicateBadge, type ComparisonRow, type ResolveCopies } from "./DuplicateBadge";
 import type {
     TransactionGridControllerSnapshot,
     TransactionGridEditorProjection,
@@ -91,8 +91,7 @@ export interface TransactionRowData {
     statusId?: string;
     tags?: Array<{ id: string; name: string; color?: string }>;
     balance?: number;
-    /** ID of suspected duplicate transaction */
-    possibleDuplicateOf?: string;
+    duplicateReview?: { original: ComparisonRow; copies: ComparisonRow[] };
     /** Description alias ID (if set) */
     descriptionAliasId?: string;
     /** Resolved alias name (through symlinks) */
@@ -232,8 +231,7 @@ export interface TransactionRowProps {
     onActivationDescendantFocus?: () => void;
     /** Makes the persistent inspector visible before actions-cell keyboard focus enters it. */
     onInspectorOpenRequest?: () => void;
-    /** Callback when resolving duplicate (keep = clear flag, delete = remove) */
-    onResolveDuplicate?: (action: "keep" | "delete") => void;
+    onResolveDuplicate?: ResolveCopies;
     /** Callback when deleting the transaction */
     onDelete?: () => void;
     /** Callback when a field is updated via inline edit */
@@ -430,7 +428,6 @@ export function TransactionRow({
               .join(", ")}`
         : undefined;
 
-    const isDuplicate = !!effectiveData.possibleDuplicateOf;
     const actionFocusChrome =
         gridCellSurface?.interactionKind === "parked"
             ? PARKED_ACTION_FOCUS_CHROME
@@ -626,7 +623,7 @@ export function TransactionRow({
                     "transition-colors",
                     isSelected && "bg-accent",
                     isSelected && "focused selected",
-                    isDuplicate && "bg-yellow-50/50 dark:bg-yellow-950/20",
+
                     className
                 )}
                 style={{ gridTemplateColumns }}
@@ -911,9 +908,9 @@ export function TransactionRow({
                 {renderGridCell(
                     "actions",
                     <>
-                        {isDuplicate && (
+                        {effectiveData.duplicateReview && (
                             <DuplicateBadge
-                                duplicateOfId={effectiveData.possibleDuplicateOf}
+                                {...effectiveData.duplicateReview}
                                 onResolve={onResolveDuplicate}
                             />
                         )}

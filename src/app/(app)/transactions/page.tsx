@@ -53,16 +53,22 @@ import {
     type RetainedHistoricalAllocationPeople,
     retainHistoricalAllocationPersonIds
 } from "@/components/features/transactions/allocation-columns";
+import { editedTagIds, type BulkTagEdit } from "@/components/features/transactions/bulk-tag-edit";
 import {
     TRANSACTION_GRID_EDITOR_COMMIT_FAILURE,
     TRANSACTION_GRID_EDITOR_COMMIT_SUCCESS,
     TRANSACTION_GRID_EDITOR_COMMIT_UNCHANGED,
     type TransactionGridEditorCommitResult
 } from "@/components/features/transactions/cells/editor-lifecycle";
+import { formatOriginalAmount } from "@/components/features/transactions/cells/InlineEditableAmount";
 import { restoreDescriptionAliasEditOrigin } from "@/components/features/transactions/cells/InlineEditableDescriptionAlias";
 import type { DescriptionAliasEditOrigin } from "@/components/features/transactions/cells/InlineEditableDescriptionAlias";
 import { transactionRowOrderFromCursor } from "@/components/features/transactions/cursor-row-order";
 import { DeleteTransactionsDialog } from "@/components/features/transactions/DeleteTransactionsDialog";
+import {
+    BulkDuplicateActions,
+    type DuplicateAction
+} from "@/components/features/transactions/DuplicateBadge";
 import {
     computeFieldRuleRobotState,
     type RobotCurrentValue
@@ -107,6 +113,9 @@ import { useVaultPresenceContext as useVaultPresence } from "@/components/provid
 import { useToast } from "@/components/ui/toast";
 import { usePubkeyHash } from "@/hooks/use-identity";
 import { usePasteTransactions } from "@/hooks/use-paste-transactions";
+import { DEFAULT_CURRENCY } from "@/lib/crdt/defaults";
+import type { DuplicateGroup } from "@/lib/crdt/mutations";
+import type { NestedDuplicate } from "@/lib/crdt/schema";
 /** Threshold for showing warning when selecting all */
 const LARGE_SELECTION_THRESHOLD = 500;
 
@@ -127,7 +136,8 @@ import {
     useTransactionIndex,
     usePersistTransactionInspectorOpen,
     useUserTransactionInspectorOpen,
-    useVaultAction
+    useVaultAction,
+    useVaultPreferences
 } from "@/lib/crdt/context";
 import type { DescriptionAliasTarget } from "@/lib/crdt/description-aliases";
 import {
@@ -247,6 +257,18 @@ function newlyMatchingTransactionIds(
  * `useSearchParams` requires a Suspense boundary during prerendering, so the interactive page is
  * mounted underneath one.
  */
+function duplicateGroup(
+    tx: Transaction,
+    duplicateIds: readonly string[] = tx.suspectedDuplicates
+        .filter((copy) => copy.deletedAt == null)
+        .map((copy) => copy.id)
+): DuplicateGroup {
+    return {
+        parentLocation: { accountId: tx.accountId, date: tx.date, transactionId: tx.id },
+        duplicateIds
+    };
+}
+
 export default function TransactionsPage() {
     return (
         <Suspense fallback={null}>
@@ -280,6 +302,7 @@ function TransactionsPageContent() {
     // windows and positions without a matching list ever existing.
     const transactionIndex = useTransactionIndex();
     const accounts = useActiveAccounts();
+    const defaultCurrency = useVaultPreferences()?.defaultCurrency ?? DEFAULT_CURRENCY;
     const tags = useActiveTags();
     const aliases = useDescriptionAliases();
     const aliasLookup = useDescriptionAliasLookup(aliases);
@@ -294,7 +317,7 @@ function TransactionsPageContent() {
         setTransactionAllocation,
         moveTransaction,
         deleteTransaction,
-        unnestDuplicate
+        resolveDuplicates
     } = useTransactionActions();
 
     // Locally-created tags and the transaction assignment share one validated CRDT action.
@@ -739,8 +762,53 @@ function TransactionsPageContent() {
             rows: windowTransactions.rows.map((tx) => {
                 const acc = accounts[tx.accountId];
                 const stat = statuses[tx.statusId];
-                // Check if this transaction has suspected duplicates (is a parent with nested dups)
-                const hasDuplicates = tx.suspectedDuplicates && tx.suspectedDuplicates.length > 0;
+                const copies = tx.suspectedDuplicates.filter((copy) => copy.deletedAt == null);
+                function comparisonRow(row: NestedDuplicate) {
+                    const account = accounts[row.accountId];
+                    const status = statuses[row.statusId];
+                    const currency = typeof account === "object" ? account.currency : undefined;
+                    const alias = row.descriptionAliasId
+                        ? aliasLookup.resolve(row.descriptionAliasId)
+                        : undefined;
+                    return {
+                        id: row.id,
+                        fields: {
+                            Date: row.date.toString(),
+                            Description: row.description,
+                            Amount:
+                                row.amount == null
+                                    ? ""
+                                    : formatOriginalAmount(row.amount, currency ?? defaultCurrency),
+                            Account: typeof account === "object" ? account.name : row.accountId,
+                            Status: typeof status === "object" ? status.name : row.statusId,
+                            Tags: row.tagIds
+                                .map((id) => {
+                                    const tag = tags[id];
+                                    return typeof tag === "object" ? tag.name : id;
+                                })
+                                .sort()
+                                .join(", "),
+                            Notes: row.notes,
+                            Alias: alias?.name ?? "",
+                            Allocations: Object.entries(
+                                materializeAllocationRecord(row.allocations)
+                            )
+                                .map(([id, value]) => {
+                                    const person = people[id];
+                                    return (
+                                        (typeof person === "object"
+                                            ? resolvePersonDisplayName(person)
+                                            : id) +
+                                        " " +
+                                        value +
+                                        "%"
+                                    );
+                                })
+                                .sort()
+                                .join(", ")
+                        }
+                    };
+                }
                 // Resolve description alias through symlinks
                 const resolvedAlias = tx.descriptionAliasId
                     ? aliasLookup.resolve(tx.descriptionAliasId)
@@ -766,10 +834,9 @@ function TransactionsPageContent() {
                         };
                     }),
                     balance: 0, // Will be calculated separately
-                    // For now, mark as having duplicates if it has nested suspected duplicates
-                    possibleDuplicateOf: hasDuplicates ? "has-duplicates" : undefined,
-                    // Include the nested duplicates for rendering
-                    suspectedDuplicates: tx.suspectedDuplicates,
+                    duplicateReview: copies.length
+                        ? { original: comparisonRow(tx), copies: copies.map(comparisonRow) }
+                        : undefined,
                     // Description alias fields
                     descriptionAliasId: tx.descriptionAliasId,
                     descriptionAliasName: resolvedAlias?.name,
@@ -780,7 +847,7 @@ function TransactionsPageContent() {
                 };
             })
         }),
-        [windowTransactions, accounts, statuses, tags, aliasLookup]
+        [windowTransactions, accounts, statuses, tags, aliasLookup, people, defaultCurrency]
     );
 
     const automationContextFor = useCallback(
@@ -1000,11 +1067,13 @@ function TransactionsPageContent() {
         clearSelection();
     }, [collectSelectedTransactions, deleteTransaction, clearSelection]);
 
-    // Handle bulk set tags
-    const handleBulkSetTags = useCallback(
-        (tagIds: string[]) => {
+    // Apply the selection in one vault action so Undo restores each row's own tags.
+    const handleBulkSetTags = useVaultAction(
+        (state, edit: BulkTagEdit) => {
             for (const tx of collectSelectedTransactions()) {
-                updateTransaction({
+                const tagIds = editedTagIds(tx.tagIds, edit);
+                if (!tagSetChanged(tagIds, tx.tagIds)) continue;
+                updateTransactionInStore(state.transactions, {
                     location: {
                         accountId: tx.accountId,
                         date: tx.date,
@@ -1014,7 +1083,8 @@ function TransactionsPageContent() {
                 });
             }
         },
-        [collectSelectedTransactions, updateTransaction]
+        [collectSelectedTransactions],
+        "edit"
     );
 
     // Handle bulk set status
@@ -1417,28 +1487,12 @@ function TransactionsPageContent() {
         [deleteTransaction, findTransaction]
     );
 
-    // Handle resolve duplicate (unnest from parent)
     const handleResolveDuplicate = useCallback(
-        (id: string) => {
-            // Find the parent transaction that contains this duplicate. Canonical copies only, so a
-            // losing copy of a concurrently moved row cannot be unnested from.
-            for (const tx of transactionIndex.canonicalById.values()) {
-                if (tx.deletedAt != null) continue;
-                const dupIndex = tx.suspectedDuplicates?.findIndex((d) => d.id === id);
-                if (dupIndex !== undefined && dupIndex >= 0) {
-                    unnestDuplicate({
-                        parentLocation: {
-                            accountId: tx.accountId,
-                            date: tx.date,
-                            transactionId: tx.id
-                        },
-                        duplicateId: id
-                    });
-                    return;
-                }
-            }
+        (id: string, action: DuplicateAction, ids: readonly string[]) => {
+            const tx = findTransaction(id);
+            if (tx) resolveDuplicates([duplicateGroup(tx, ids)], action);
         },
-        [transactionIndex, unnestDuplicate]
+        [findTransaction, resolveDuplicates]
     );
 
     // Handle inline edit update (from TransactionTable)
@@ -1687,12 +1741,13 @@ function TransactionsPageContent() {
         const transactionId = snapshot.focusRetentionTransactionId ?? snapshot.activeTransactionId;
         if (transactionId == null) return null;
         const duplicates = findTransaction(transactionId)?.suspectedDuplicates ?? [];
-        return duplicates.length > 0 ? transactionId : null;
+        return duplicates.some((copy) => copy.deletedAt == null) ? transactionId : null;
     }, [findTransaction, gridController]);
     const keepDuplicate = useCallback(() => {
         const transactionId = duplicateOwnerId();
-        if (transactionId != null) handleResolveDuplicate(transactionId);
-    }, [duplicateOwnerId, handleResolveDuplicate]);
+        const tx = transactionId == null ? undefined : findTransaction(transactionId);
+        if (tx) resolveDuplicates([duplicateGroup(tx)], "keep");
+    }, [duplicateOwnerId, findTransaction, resolveDuplicates]);
 
     const pageCommands = useMemo(
         (): readonly AppCommand[] => [
@@ -1896,6 +1951,19 @@ function TransactionsPageContent() {
                 <BulkEditToolbar
                     selectedCount={selectedCount}
                     onClearSelection={clearSelection}
+                    duplicateActions={
+                        <BulkDuplicateActions
+                            collect={() =>
+                                collectSelectedTransactions()
+                                    .map((tx) => duplicateGroup(tx))
+                                    .filter((group) => group.duplicateIds.length > 0)
+                            }
+                            resolve={(groups, action) => {
+                                resolveDuplicates(groups, action);
+                                clearSelection();
+                            }}
+                        />
+                    }
                     onDelete={handleBulkDelete}
                     onSetTags={handleBulkSetTags}
                     onSetStatus={handleBulkSetStatus}

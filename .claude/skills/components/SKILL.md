@@ -33,6 +33,8 @@ description:
 
 ## Transaction grid
 
+- Bulk tags use row checkboxes. Add keeps existing assignments. Remove, Replace and Clear are
+  explicit choices, and one vault action covers the entire selection.
 - An unmodified click opens Account, Tags and Status. Dragging and modified clicks keep grid
   selection. Text and numeric editors retain double-click entry and native text selection.
 
@@ -56,3 +58,7 @@ description:
   listed (Undo keeps Ctrl+Z and Cmd+Z on every platform). Do not take Cmd+N/T/W or plain Cmd+F.
 - Keys the grid handles itself are listed as `GRID_REFERENCE_COMMANDS` so the cheat sheet stays
   complete; update them alongside `table-model/grid-key-intent.ts`.
+
+- The duplicate badge counts active nested copies. Compare transaction fields against the original,
+  excluding import metadata. Resolve by nested ID within the parent. Bulk review snapshots copies
+  under checked rows when opened and applies one undoable vault action.

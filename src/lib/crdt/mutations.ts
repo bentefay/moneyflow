@@ -709,48 +709,78 @@ export function deleteTransaction(store: TransactionStore, input: DeleteTransact
  * Removes from parent's suspectedDuplicates and inserts into appropriate day bucket.
  */
 export function unnestDuplicate(store: TransactionStore, input: UnnestDuplicateInput): void {
-    const { parentLocation, duplicateId } = input;
-    const parents = findParentTransactions(store, parentLocation);
-    const duplicates = parents
-        .flatMap((parent) =>
-            parent.suspectedDuplicates.filter((duplicate) => duplicate.id === duplicateId)
-        )
-        .sort(comparePhysicalIdentity);
-    const duplicate = duplicates[0];
-    if (!duplicate) return;
+    resolveDuplicateGroups(
+        store,
+        [{ parentLocation: input.parentLocation, duplicateIds: [input.duplicateId] }],
+        "keep"
+    );
+}
 
-    const remainingById = new Map<string, NestedDuplicate>();
-    for (const parent of parents) {
-        for (const nested of parent.suspectedDuplicates) {
-            if (nested.id === duplicateId) continue;
-            const existing = remainingById.get(nested.id);
-            if (!existing || comparePhysicalIdentity(nested, existing) < 0) {
-                remainingById.set(nested.id, nested);
-            }
-        }
-    }
-    const remaining = Array.from(remainingById.values()).sort(comparePhysicalIdentity);
+export interface DuplicateGroup {
+    readonly parentLocation: TransactionLocation;
+    readonly duplicateIds: readonly string[];
+}
 
-    for (const parent of parents) {
-        parent.suspectedDuplicates.splice(
-            0,
-            parent.suspectedDuplicates.length,
-            ...remaining.map((nested) => withCid(copyNestedDuplicate(nested)))
+export function resolveDuplicateGroups(
+    store: TransactionStore,
+    groups: readonly DuplicateGroup[],
+    action: "keep" | "delete"
+): void {
+    const now = Temporal.Now.instant();
+    for (const { parentLocation, duplicateIds } of groups) {
+        const parents = findParentTransactions(store, parentLocation).filter(
+            (parent) => parent.deletedAt == null
         );
-    }
-    for (const dayBucket of getDayBuckets(store, duplicate.accountId, duplicate.date)) {
-        for (let index = dayBucket.transactions.length - 1; index >= 0; index -= 1) {
-            if (dayBucket.transactions[index].id === duplicateId) {
-                dayBucket.transactions.splice(index, 1);
+        const selected = new Set(duplicateIds);
+        const copies = new Map<string, NestedDuplicate>();
+        for (const parent of parents) {
+            for (const copy of parent.suspectedDuplicates) {
+                if (copy.deletedAt != null || !selected.has(copy.id)) continue;
+                if (action === "delete") {
+                    copy.deletedAt = now;
+                    continue;
+                }
+                const existing = copies.get(copy.id);
+                if (!existing || comparePhysicalIdentity(copy, existing) < 0)
+                    copies.set(copy.id, copy);
             }
         }
-    }
+        if (!copies.size) continue;
+        const remainingById = new Map<string, NestedDuplicate>();
+        for (const parent of parents) {
+            for (const nested of parent.suspectedDuplicates) {
+                if (copies.has(nested.id)) continue;
+                const existing = remainingById.get(nested.id);
+                if (!existing || comparePhysicalIdentity(nested, existing) < 0) {
+                    remainingById.set(nested.id, nested);
+                }
+            }
+        }
+        const remaining = Array.from(remainingById.values()).sort(comparePhysicalIdentity);
 
-    // Insert as standalone transaction at its own date
-    insertStoredTransaction(store, {
-        ...copyNestedDuplicate(duplicate),
-        suspectedDuplicates: []
-    });
+        for (const parent of parents) {
+            parent.suspectedDuplicates.splice(
+                0,
+                parent.suspectedDuplicates.length,
+                ...remaining.map((nested) => withCid(copyNestedDuplicate(nested)))
+            );
+        }
+        for (const [duplicateId, duplicate] of copies) {
+            for (const dayBucket of getDayBuckets(store, duplicate.accountId, duplicate.date)) {
+                for (let index = dayBucket.transactions.length - 1; index >= 0; index -= 1) {
+                    if (dayBucket.transactions[index].id === duplicateId) {
+                        dayBucket.transactions.splice(index, 1);
+                    }
+                }
+            }
+
+            // Insert as standalone transaction at its own date
+            insertStoredTransaction(store, {
+                ...copyNestedDuplicate(duplicate),
+                suspectedDuplicates: []
+            });
+        }
+    }
 }
 
 /**

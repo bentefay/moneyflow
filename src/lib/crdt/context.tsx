@@ -1009,6 +1009,8 @@ import {
     setTransactionAllocation as setAllocation,
     type SwapDuplicateInput,
     swapDuplicate as swapDup,
+    type DuplicateGroup,
+    resolveDuplicateGroups,
     type UnnestDuplicateInput,
     type UpdateTransactionInput,
     unnestDuplicate as unnestDup
@@ -1060,6 +1062,12 @@ export function useTransactionActions() {
         "delete"
     );
 
+    const resolveDuplicates = useInternalVaultAction(
+        (state, groups: readonly DuplicateGroup[], action: "keep" | "delete") =>
+            resolveDuplicateGroups(state.transactions, groups, action),
+        [],
+        "edit"
+    );
     const unnestDuplicate = useInternalVaultAction(
         (state, input: UnnestDuplicateInput) => {
             unnestDup(state.transactions, input);
@@ -1089,6 +1097,7 @@ export function useTransactionActions() {
         updateTransaction,
         moveTransaction,
         deleteTransaction,
+        resolveDuplicates,
         unnestDuplicate,
         swapDuplicate,
         deleteTransactionsByImport

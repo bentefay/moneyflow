@@ -125,7 +125,7 @@ export const TRANSACTION_COMMANDS = {
         id: "transactions:keep-duplicate",
         keywords: ["resolve", "duplicate", "not a duplicate"],
         scope: "page",
-        title: "Resolve duplicate (keep)"
+        title: "Keep all duplicates on this row"
     }
 } as const satisfies Record<string, ActionCommandDefinition>;
 

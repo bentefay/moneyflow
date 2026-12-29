@@ -290,7 +290,7 @@ export function createTransactionFilterPredicate(filter: TransactionFilter): Tra
             ? [
                   (transaction: Transaction) =>
                       transaction.suspectedDuplicates != null &&
-                      transaction.suspectedDuplicates.length > 0
+                      transaction.suspectedDuplicates.some((copy) => copy.deletedAt == null)
               ]
             : [])
     ];

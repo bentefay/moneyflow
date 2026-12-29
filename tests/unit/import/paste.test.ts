@@ -4,8 +4,9 @@ import { it, expect } from "vitest";
 import { createImportSession, computeImportPreview } from "@/hooks/use-import-state";
 import { DEFAULT_ACCOUNT, initializeVaultDefaults } from "@/lib/crdt/defaults";
 import { createVaultMirror } from "@/lib/crdt/mirror";
+import { resolveDuplicateGroups } from "@/lib/crdt/mutations";
 import { pasteDefaults, commitPaste, type PasteBatch } from "@/lib/crdt/paste";
-import { getAllTransactions } from "@/lib/crdt/queries";
+import { getAllTransactions, getTransactionsWithDuplicates } from "@/lib/crdt/queries";
 import type { AccountInput, VaultState } from "@/lib/crdt/schema";
 import { parseClipboard } from "@/lib/import/clipboard";
 
@@ -126,4 +127,49 @@ it("selects the default account without an OFX account action for paste and CSV"
         expect(input.selectedAccountId).toBe(DEFAULT_ACCOUNT.id);
         expect(input.accountAction).toBeNull();
     }
+});
+
+it("resolves only the chosen nested copies and keeps their original", () => {
+    const { mirror, session, commit } = setup();
+    commit();
+    const original = getAllTransactions(mirror.getState().transactions)[0];
+    const { accounts } = pasteDefaults(mirror.getState(), session.rawRows);
+    for (let i = 0; i < 3; i++) {
+        const input = { ...session, fileId: crypto.randomUUID() };
+        const preview = computeImportPreview(input, accounts, "USD", [
+            original
+        ]).previewTransactions;
+        mirror.setState((state: VaultState) => {
+            commitPaste(state, { session: input, preview });
+        });
+    }
+    const parents = () => getTransactionsWithDuplicates(mirror.getState().transactions);
+    const ids = parents()[0].suspectedDuplicates.map((copy) => copy.id);
+    expect(ids).toHaveLength(3);
+    const resolve = (action: "keep" | "delete", duplicateIds: string[]) =>
+        mirror.setState((state: VaultState) => {
+            resolveDuplicateGroups(
+                state.transactions,
+                [
+                    {
+                        parentLocation: {
+                            transactionId: original.id,
+                            date: original.date,
+                            accountId: original.accountId
+                        },
+                        duplicateIds
+                    }
+                ],
+                action
+            );
+        });
+    resolve("delete", [ids[0]]);
+    expect(parents()).toHaveLength(1);
+    resolve("keep", ids);
+    expect(parents()).toHaveLength(0);
+    expect(
+        getAllTransactions(mirror.getState().transactions)
+            .map((tx) => tx.id)
+            .sort()
+    ).toEqual([original.id, ...ids.slice(1)].sort());
 });

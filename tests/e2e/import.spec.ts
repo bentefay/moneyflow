@@ -2204,3 +2204,74 @@ for (const source of ["CSV", "paste"]) {
         }
     });
 }
+
+test("review repeated pastes by copy and resolve only checked groups in one undo", async ({
+    page
+}) => {
+    await createNewIdentity(page);
+    await goToTransactions(page);
+    const target = page.getByTestId("transaction-import-drop-target");
+    const paste = () =>
+        pasteTable(
+            target,
+            "Date\tDescription\tAmount\n2026-07-25\tCafe\t12.00\n2026-07-25\tPark\t13.00\n2026-07-25\tFuel\t14.00"
+        );
+    await paste();
+    await page.getByRole("button", { name: /Import 3 Transactions/i }).click();
+    await expect(page).toHaveURL(/transactions$/);
+    const cafe = page.getByRole("row", { name: /Cafe/ });
+    const park = page.getByRole("row", { name: /Park/ });
+    const fuel = page.getByRole("row", { name: /Fuel/ });
+    const badge = cafe.getByTitle("Potential duplicate");
+    await paste();
+    await expect(badge).toHaveText("1");
+    await paste();
+    await expect(badge).toHaveText("2");
+    await badge.hover();
+    const review = page.getByRole("dialog", { name: "Review duplicates" });
+    await expect(review.getByText("All rows are the same")).toBeVisible();
+    await review.hover();
+    await expect(review.getByText("Copy 2", { exact: true })).toBeVisible();
+    await review.getByRole("button", { name: "Delete copy 2" }).click();
+    await expect(badge).toHaveText("1");
+    await review.getByRole("button", { name: "Keep copy 1" }).click();
+    await expect(cafe).toHaveCount(2);
+    await expect(badge).toHaveCount(0);
+    const undo = page.getByRole("button", { name: "Undo", exact: true });
+    await undo.click();
+    await expect(badge).toHaveText("1");
+    await undo.click();
+    await expect(badge).toHaveText("2");
+    const select = async () => {
+        for (const row of [cafe, park])
+            await row.getByRole("checkbox", { name: "Select transaction" }).click();
+        await page
+            .getByTestId("bulk-edit-toolbar")
+            .getByRole("button", { name: "Duplicates", exact: true })
+            .click();
+    };
+    await select();
+    const bulk = page.getByRole("dialog", { name: "Selected duplicates" });
+    await expect(bulk).toContainText("4 suspected duplicates");
+    await bulk.getByRole("button", { name: "Delete all duplicates" }).click();
+    await bulk.getByRole("button", { name: "Confirm deletion" }).click();
+    await expect(page.getByTitle("Potential duplicate")).toHaveCount(1);
+    await expect(fuel.getByTitle("Potential duplicate")).toHaveText("2");
+    await expect(cafe).toHaveCount(1);
+    await undo.click();
+    await expect(badge).toHaveText("2");
+    await select();
+    await bulk.getByRole("button", { name: "Keep all duplicates" }).click();
+    await expect(cafe).toHaveCount(3);
+    await expect(park).toHaveCount(3);
+    await expect(fuel).toHaveCount(1);
+    await undo.click();
+    await expect(badge).toHaveText("2");
+    await pasteTable(target, "Date\tDescription\tAmount\n2026-07-25\tCAFE\t12.00");
+    await expect(badge).toHaveText("3");
+    await badge.click();
+    await expect(review.getByText("Identical", { exact: true })).toHaveCount(2);
+    await expect(review.getByRole("cell", { name: "Description Cafe → CAFE" })).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(review).toHaveCount(0);
+});

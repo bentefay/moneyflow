@@ -79,6 +79,7 @@ vi.mock("@/lib/crdt/context", async () => {
         useTransactionActions: () => transactionActions,
         useDescriptionAliasActions: () => aliasActions,
         useVaultAction: () => noop,
+        useVaultPreferences: () => ({}),
         useApplyFieldRulesToTransaction: () => noop,
         useUserAutomationChoice: () => empty,
         usePersistAutomationPreference: () => noop,

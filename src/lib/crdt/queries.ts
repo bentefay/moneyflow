@@ -457,7 +457,10 @@ export function getTransactionsWithDuplicates(
     for (const accId of accountIds) {
         const transactions = getAccountTransactions(store, accId);
         for (const tx of transactions) {
-            if (tx.suspectedDuplicates && tx.suspectedDuplicates.length > 0) {
+            if (
+                tx.suspectedDuplicates &&
+                tx.suspectedDuplicates.some((copy) => copy.deletedAt == null)
+            ) {
                 result.push(tx);
             }
         }
@@ -569,7 +572,9 @@ export function filterTransactions(
     // Duplicates filter - show transactions with suspected duplicates
     if (options.showDuplicatesOnly) {
         results = results.filter(
-            (tx) => tx.suspectedDuplicates && tx.suspectedDuplicates.length > 0
+            (tx) =>
+                tx.suspectedDuplicates &&
+                tx.suspectedDuplicates.some((copy) => copy.deletedAt == null)
         );
     }
 

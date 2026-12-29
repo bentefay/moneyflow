@@ -1069,6 +1069,13 @@ test.describe("Transaction grid structure", () => {
         await expect(duplicate).toHaveAttribute("aria-expanded", "false");
         await expect(page.getByRole("dialog")).toHaveCount(0, { timeout: 3_000 });
 
+        await duplicate.press("Enter");
+        await page.keyboard.press("Tab");
+        await expect(page.getByRole("button", { name: "Keep copy 1" })).toBeFocused();
+        await page.keyboard.press("Escape");
+        await expect(duplicate).toBeFocused();
+        await expect(duplicate).toHaveAttribute("aria-expanded", "false");
+
         const duplicateTransactionId = await row.getAttribute("data-transaction-id");
         if (duplicateTransactionId == null) throw new Error("duplicate row has no stable identity");
         await actionsCell.focus();
