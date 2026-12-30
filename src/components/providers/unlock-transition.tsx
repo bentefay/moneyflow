@@ -25,8 +25,7 @@ export function UnlockTransitionProvider({ children }: { children: ReactNode }) 
     useEffect(() => {
         if (!active) return;
         // A route error boundary or interrupted navigation can prevent the vault
-        // provider from mounting. Allow the full 90s WebAuthn prompt plus navigation
-        // before handing control back to the underlying page in that case.
+        // provider from mounting. Restore interaction if the transition stalls.
         const timeout = setTimeout(
             finish,
             path === "/unlock" || path === "/transactions" ? 120_000 : 0
